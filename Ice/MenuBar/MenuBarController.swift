@@ -30,6 +30,7 @@ final class MenuBarController {
     /// The hidden item shown while its menu is open, from the Ice Bar.
     @ObservationIgnored private var revealing: String?
     @ObservationIgnored private var revealTask: Task<Void, Never>?
+    @ObservationIgnored private var macOSHiddenApps = MacOSHiddenApps()
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private let logger = Logger(category: "MenuBar")
 
@@ -86,10 +87,21 @@ final class MenuBarController {
         installNotificationCenterBridgeIfNeeded()
         isRefreshing = true
         defer { isRefreshing = false }
+        let concealedBefore = isConcealing
+        let generationBefore = generation
         let snapshot = await Task.detached(priority: .utility) { ICEMenuBarAgentSnapshot() }.value
+        // Only a snapshot taken under one unchanged assertion state says what that state shows.
+        if generation == generationBefore, isConcealing == concealedBefore {
+            macOSHiddenApps.record(
+                onScreen: Set(snapshot.compactMap { $0["bundle"] }),
+                concealing: concealedBefore,
+                running: Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)),
+                hidden: model.settings.hidden
+            )
+        }
         model.update(discovered: snapshot.compactMap { row in
             MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
-        })
+        }, hiddenByMacOS: macOSHiddenApps.itemIDs)
         synchronize()
     }
 

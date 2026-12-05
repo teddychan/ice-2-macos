@@ -62,15 +62,16 @@ extension IceSettings {
     }
 
     /// The items Settings lists, in order: everything on screen now, plus hidden items whose
-    /// app isn't running so they can still be shown again. A shown app that quit drops out of
-    /// the list but keeps its place in the order for when it returns.
-    func listedItems(discovered: [MenuBarItem]) -> [MenuBarItem] {
+    /// app isn't running so they can still be shown again, plus the items macOS hides on its
+    /// own (`hiddenByMacOS`, see ``MacOSHiddenApps``). A shown app that quit drops out of the
+    /// list but keeps its place in the order for when it returns.
+    func listedItems(discovered: [MenuBarItem], hiddenByMacOS: Set<String> = []) -> [MenuBarItem] {
         let present = Dictionary(discovered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return order.compactMap { id in
             if let item = present[id] {
                 return item
             }
-            guard hidden.contains(id) else {
+            guard hidden.contains(id) || hiddenByMacOS.contains(id) else {
                 return nil
             }
             return MenuBarItem(id: id, name: names[id] ?? "")

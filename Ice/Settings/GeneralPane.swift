@@ -82,7 +82,14 @@ private struct ItemRow: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
             ItemIcon(item: item, size: 20)
-            Text(ItemAppearance.name(for: item))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ItemAppearance.name(for: item))
+                if model.isHiddenByMacOS(item) {
+                    Text(L("app.general.items.hiddenByMacOS"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Spacer()
             Picker(ItemAppearance.name(for: item), selection: Binding(
                 get: { model.isHidden(item) },

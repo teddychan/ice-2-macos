@@ -69,15 +69,23 @@ final class SettingsModel {
         }
     }
 
+    /// The ids of shown items whose icons macOS hides while Ice hides others. Not saved.
+    private(set) var hiddenByMacOS: Set<String> = []
+
     /// Records the items discovered on screen; new ones join the order as shown.
-    func update(discovered items: [MenuBarItem]) {
+    func update(discovered items: [MenuBarItem], hiddenByMacOS: Set<String> = []) {
         discovered = items
+        self.hiddenByMacOS = hiddenByMacOS
         settings.merge(discovered: items)
     }
 
     /// The items Settings lists, in order.
     var listedItems: [MenuBarItem] {
-        settings.listedItems(discovered: discovered)
+        settings.listedItems(discovered: discovered, hiddenByMacOS: hiddenByMacOS)
+    }
+
+    func isHiddenByMacOS(_ item: MenuBarItem) -> Bool {
+        hiddenByMacOS.contains(item.id) && !isHidden(item)
     }
 
     func isHidden(_ item: MenuBarItem) -> Bool {
