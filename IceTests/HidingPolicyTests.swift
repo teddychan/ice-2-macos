@@ -60,3 +60,61 @@ struct HidingPolicyTests {
         #expect(configuration.systemItems == [0, 1, 2, 3, 4, 5, 7, 8])
     }
 }
+
+/// macOS hides some apps' items whenever any assertion is active (see ``MacOSHiddenApps``).
+/// Settings keeps listing such an app with a note, but only when its item was on screen without
+/// an assertion and goes missing only while Ice hides, so an app with no icon gets no note.
+struct MacOSHiddenAppsTests {
+    private let probe = "com.example.probe"
+    private let dropbox = "com.getdropbox.dropbox"
+    private let stats = "eu.exelban.Stats"
+
+    @Test func anItemSeenWithoutAnAssertionAndMissingUnderOneIsHiddenByMacOS() {
+        var apps = MacOSHiddenApps()
+        apps.record(onScreen: [probe, dropbox, stats], concealing: false, running: [probe, dropbox, stats], hidden: [])
+        apps.record(onScreen: [stats], concealing: true, running: [probe, dropbox, stats], hidden: ["bundle:\(dropbox)"])
+        #expect(apps.bundles == [probe])
+        #expect(apps.itemIDs == ["bundle:\(probe)"])
+    }
+
+    @Test func anAppNeverSeenWithoutAnAssertionGetsNoNote() {
+        var apps = MacOSHiddenApps()
+        apps.record(onScreen: [stats], concealing: false, running: [stats], hidden: [])
+        apps.record(onScreen: [stats], concealing: true, running: [probe, stats], hidden: ["system:1"])
+        #expect(apps.bundles.isEmpty)
+    }
+
+    @Test func anAppThatQuitGetsNoNote() {
+        var apps = MacOSHiddenApps()
+        apps.record(onScreen: [probe, stats], concealing: false, running: [probe, stats], hidden: [])
+        apps.record(onScreen: [stats], concealing: true, running: [stats], hidden: ["system:1"])
+        #expect(apps.bundles.isEmpty)
+    }
+
+    @Test func anItemStillOnScreenUnderAnAssertionGetsNoNote() {
+        var apps = MacOSHiddenApps()
+        apps.record(onScreen: [probe, stats], concealing: false, running: [probe, stats], hidden: [])
+        apps.record(onScreen: [probe, stats], concealing: true, running: [probe, stats], hidden: ["system:1"])
+        #expect(apps.bundles.isEmpty)
+    }
+
+    @Test func aSnapshotWithoutAnAssertionClearsTheNotes() {
+        var apps = MacOSHiddenApps()
+        apps.record(onScreen: [probe], concealing: false, running: [probe], hidden: [])
+        apps.record(onScreen: [], concealing: true, running: [probe], hidden: ["system:1"])
+        apps.record(onScreen: [probe], concealing: false, running: [probe], hidden: [])
+        #expect(apps.bundles.isEmpty)
+    }
+
+    @Test func settingsListsAShownAppThatMacOSHides() {
+        var settings = IceSettings()
+        settings.order = ["bundle:\(stats)", "bundle:\(probe)"]
+        settings.names = ["bundle:\(probe)": "Probe"]
+        let onScreen = MenuBarItem(id: "bundle:\(stats)", name: "Stats")!
+
+        #expect(settings.listedItems(discovered: [onScreen]).map(\.id) == ["bundle:\(stats)"])
+        let listed = settings.listedItems(discovered: [onScreen], hiddenByMacOS: ["bundle:\(probe)"])
+        #expect(listed.map(\.id) == ["bundle:\(stats)", "bundle:\(probe)"])
+        #expect(listed.last?.name == "Probe")
+    }
+}
