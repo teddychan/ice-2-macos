@@ -28,6 +28,7 @@
 "app.general.items.hide" = "Masquer";
 "app.general.items.empty" = "Aucun élément de la barre des menus trouvé pour l’instant.";
 "app.general.items.hiddenByMacOS" = "macOS masque l’icône de cette app pendant qu’Ice 2 masque d’autres éléments.";
+"app.general.items.controlCenterHiddenByMacOS" = "macOS masque Concentration, les commandes audio et vidéo et d’autres icônes du Centre de contrôle pendant qu’Ice 2 masque des éléments.";
 "app.general.items.note" = "Les éléments masqués attendent dans la Ice Bar. Cliquez sur l’icône d’Ice pour l’ouvrir. Faites glisser pour changer l’ordre. Astuce : faites glisser les apps masquées avec Commande à côté de l’icône d’Ice dans la barre des menus pour que leurs menus s’ouvrent tout près.";
 "app.system.battery" = "Batterie";
 "app.system.bluetooth" = "Bluetooth";

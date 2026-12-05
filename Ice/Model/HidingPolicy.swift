@@ -18,7 +18,9 @@ enum HidingPolicy {
     }
 
     /// Every system item number assessment mode knows, including the clock (2) and Control
-    /// Center (8), which are always allowed.
+    /// Center (8), which are always allowed. macOS 27's `MBSystemItemIdentifier` has exactly
+    /// these 9 cases, so other Control Center icons (Focus, Audio and Video Controls, …) can't
+    /// be allowed and macOS hides them under any assertion (seen on 27.2.1).
     static let allSystemItems = Array(0...8)
 
     /// Both Ice builds are always allowed, so the Ice icon can't hide itself or the other build.

@@ -28,6 +28,7 @@
 "app.general.items.hide" = "隱藏";
 "app.general.items.empty" = "尚未找到選單列項目。";
 "app.general.items.hiddenByMacOS" = "Ice 2 隱藏其他項目時，macOS 會隱藏此 App 的圖示。";
+"app.general.items.controlCenterHiddenByMacOS" = "Ice 2 隱藏項目時，macOS 會隱藏「專注模式」、「音訊和視訊控制項目」及部分其他「控制中心」圖示。";
 "app.general.items.note" = "隱藏的項目都放在 Ice Bar 裡。按一下 Ice 圖示即可打開。拖移可更改順序。提示：按住 Command 鍵把隱藏的 App 拖到選單列中 Ice 圖示旁邊，它們的選單就會在附近打開。";
 "app.system.battery" = "電池";
 "app.system.bluetooth" = "藍牙";

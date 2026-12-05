@@ -72,10 +72,19 @@ final class SettingsModel {
     /// The ids of shown items whose icons macOS hides while Ice hides others. Not saved.
     private(set) var hiddenByMacOS: Set<String> = []
 
+    /// Whether the menu bar has Control Center icons (Focus, …) that macOS hides while Ice hides
+    /// anything. Not saved.
+    private(set) var controlCenterIconsHiddenByMacOS = false
+
     /// Records the items discovered on screen; new ones join the order as shown.
-    func update(discovered items: [MenuBarItem], hiddenByMacOS: Set<String> = []) {
+    func update(
+        discovered items: [MenuBarItem],
+        hiddenByMacOS: Set<String> = [],
+        controlCenterIconsHiddenByMacOS: Bool = false
+    ) {
         discovered = items
         self.hiddenByMacOS = hiddenByMacOS
+        self.controlCenterIconsHiddenByMacOS = controlCenterIconsHiddenByMacOS
         settings.merge(discovered: items)
     }
 
