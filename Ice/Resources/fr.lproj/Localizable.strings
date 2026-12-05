@@ -48,7 +48,7 @@
 "app.whatsNew.added1" = "Cliquez sur l’icône d’Ice pour ouvrir la Ice Bar. Cliquez sur un élément pour ouvrir son menu.";
 "app.whatsNew.added2" = "Faites glisser les éléments dans la Ice Bar ou dans les Réglages pour changer leur ordre.";
 "app.whatsNew.removed1" = "Les éléments toujours masqués, les raccourcis, les profils de disposition, les espaceurs, la recherche et le style de la barre des menus ont disparu.";
-"app.whatsNew.fixed1" = "Les apps dont macOS masque l’icône pendant qu’Ice 2 masque d’autres éléments, comme les apps signées ad hoc ou lancées en dehors du dossier Applications, restent désormais listées dans les Réglages, avec une note qui explique pourquoi.";
+"app.whatsNew.fixed1" = "Les Réglages indiquent désormais quand macOS masque Concentration, les commandes audio et vidéo ou d’autres icônes du Centre de contrôle pendant qu’Ice 2 masque des éléments. Ice 2 ne peut pas réafficher ces icônes.";
 "app.whatsNew.fixed2" = "Cliquer sur l’horloge pendant qu’Ice 2 masque des éléments ouvre désormais le centre de notifications et le laisse ouvert.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";

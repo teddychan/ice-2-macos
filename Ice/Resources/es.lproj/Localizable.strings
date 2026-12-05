@@ -48,7 +48,7 @@
 "app.whatsNew.added1" = "Haz clic en el icono de Ice para abrir la Ice Bar. Haz clic en un elemento para abrir su menú.";
 "app.whatsNew.added2" = "Arrastra elementos en la Ice Bar o en Ajustes para cambiar su orden.";
 "app.whatsNew.removed1" = "Se han quitado los elementos siempre ocultos, los atajos, los perfiles de disposición, los separadores, la búsqueda y el estilo de la barra de menús.";
-"app.whatsNew.fixed1" = "Las apps cuyos iconos oculta macOS mientras Ice 2 oculta otros elementos, como las apps con firma ad hoc o las que se ejecutan fuera de Aplicaciones, ahora siguen apareciendo en Ajustes, con una nota que explica el motivo.";
+"app.whatsNew.fixed1" = "Ajustes ahora avisa cuando macOS oculta Concentración, los controles de audio y vídeo u otros iconos del Centro de control mientras Ice 2 oculta elementos. Ice 2 no puede volver a mostrar esos iconos.";
 "app.whatsNew.fixed2" = "Al hacer clic en el reloj mientras Ice 2 oculta elementos, ahora se abre el centro de notificaciones y se queda abierto.";
 "app.system.inputMenu" = "Menú de teclado";
 "app.system.screenSharing" = "Compartir pantalla";

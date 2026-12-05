@@ -48,7 +48,7 @@
 "app.whatsNew.added1" = "Click the Ice icon to open the Ice Bar. Click an item there to open its menu.";
 "app.whatsNew.added2" = "Drag items in the Ice Bar or in Settings to change their order.";
 "app.whatsNew.removed1" = "Always hidden items, hotkeys, layout profiles, spacers, search and menu bar styling are gone.";
-"app.whatsNew.fixed1" = "Apps whose icons macOS hides while Ice 2 is hiding other items, such as ad-hoc signed apps or apps run from outside Applications, now stay listed in Settings, with a note saying why.";
+"app.whatsNew.fixed1" = "Settings now says when macOS hides Focus, Audio and Video Controls or some other Control Center icons while Ice 2 is hiding items. Ice 2 can't bring those icons back.";
 "app.whatsNew.fixed2" = "Clicking the clock while Ice 2 is hiding items now opens Notification Center and keeps it open.";
 "app.system.inputMenu" = "Input Menu";
 "app.system.screenSharing" = "Screen Sharing";
