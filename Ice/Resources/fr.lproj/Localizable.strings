@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Caches et fichiers de prise en charge";
 "app.settings.windowTitle" = "Réglages de %@";
 "app.general.startup" = "Démarrage";
-"app.whatsNew.summary" = "Mise à jour de maintenance.";
+"app.whatsNew.summary" = "Corrections de bugs.";
 "app.menuBar.unavailable" = "Le masquage n’est pas disponible sur cette version de macOS. Tout est affiché.";
 "app.menuBar.needsAccessibility" = "Ice 2 a besoin de l’autorisation Accessibilité pour masquer des éléments de la barre des menus. Tout reste affiché tant que vous ne l’accordez pas.";
 "app.menuBar.timeout" = "macOS n’a pas confirmé le masquage, tout est donc affiché. Ice 2 réessaiera.";
@@ -47,6 +47,8 @@
 "app.whatsNew.added1" = "Cliquez sur l’icône d’Ice pour ouvrir la Ice Bar. Cliquez sur un élément pour ouvrir son menu.";
 "app.whatsNew.added2" = "Faites glisser les éléments dans la Ice Bar ou dans les Réglages pour changer leur ordre.";
 "app.whatsNew.removed1" = "Les éléments toujours masqués, les raccourcis, les profils de disposition, les espaceurs, la recherche et le style de la barre des menus ont disparu.";
+"app.whatsNew.fixed1" = "Les apps dont macOS masque l’icône pendant qu’Ice 2 masque d’autres éléments, comme les apps signées ad hoc ou lancées en dehors du dossier Applications, restent désormais listées dans les Réglages, avec une note qui explique pourquoi.";
+"app.whatsNew.fixed2" = "Cliquer sur l’horloge pendant qu’Ice 2 masque des éléments ouvre désormais le centre de notifications et le laisse ouvert.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
 "app.general.language" = "Langue";

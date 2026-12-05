@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "缓存和支持文件";
 "app.settings.windowTitle" = "%@ 设置";
 "app.general.startup" = "启动";
-"app.whatsNew.summary" = "维护更新。";
+"app.whatsNew.summary" = "错误修正。";
 "app.menuBar.unavailable" = "此版本的 macOS 无法隐藏项目，已全部显示。";
 "app.menuBar.needsAccessibility" = "Ice 2 需要“辅助功能”权限才能隐藏菜单栏项目。在你允许之前，所有项目都会显示。";
 "app.menuBar.timeout" = "macOS 未确认隐藏，因此已全部显示。Ice 2 会再试一次。";
@@ -47,6 +47,8 @@
 "app.whatsNew.added1" = "点按 Ice 图标即可打开 Ice Bar。点按其中的项目即可打开它的菜单。";
 "app.whatsNew.added2" = "在 Ice Bar 或设置中拖移项目即可更改顺序。";
 "app.whatsNew.removed1" = "“始终隐藏”项目、快捷键、布局描述文件、间隔、搜索和菜单栏样式已移除。";
+"app.whatsNew.fixed1" = "Ice 2 隐藏其他项目时，macOS 会隐藏某些 App 的图标（例如临时签名的 App，或不是从“应用程序”文件夹运行的 App）。这些 App 现在会继续显示在设置中，并附有说明原因的注释。";
+"app.whatsNew.fixed2" = "Ice 2 隐藏项目时点按时钟，现在会打开通知中心并保持打开。";
 "app.system.inputMenu" = "输入法菜单";
 "app.system.screenSharing" = "屏幕共享";
 "app.general.language" = "语言";
