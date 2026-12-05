@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.1.1 - 2026-12-05
+
+### Fixed
+
+- **Apps whose icons macOS hides stay listed in Settings.** While Ice 2 is hiding other items,
+  macOS also hides the icons of some apps, such as ad-hoc signed apps and apps run from outside
+  Applications, and Ice 2 can't show them. These apps used to drop out of Settings ▸ General too.
+  They now stay in the Menu Bar Items list, with a note saying macOS hides their icon while Ice 2
+  is hiding other items ([#198](https://github.com/teddychan/ice-2-macos/issues/198)).
+- **Notification Center stays open after you click the clock.** While Ice 2 was hiding items, one
+  click on the clock could open Notification Center and then close it again. It now opens and stays
+  open ([#196](https://github.com/teddychan/ice-2-macos/issues/196)).
+
 ## 3.1.0 - 2026-11-08
 
 ### Internal
