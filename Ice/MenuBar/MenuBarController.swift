@@ -100,10 +100,14 @@ final class MenuBarController {
                 hidden: model.settings.hidden
             )
         }
-        model.update(discovered: snapshot.compactMap { row in
+        let discovered = snapshot.compactMap { row in
             MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
-        }, hiddenByMacOS: macOSHiddenApps.itemIDs,
-           controlCenterIconsHiddenByMacOS: macOSHiddenApps.hasControlCenterIconsMacOSHides)
+        }
+        model.update(
+            discovered: discovered,
+            hiddenByMacOS: macOSHiddenApps.itemIDs,
+            controlCenterIconsHiddenByMacOS: macOSHiddenApps.hasControlCenterIconsMacOSHides
+        )
         synchronize()
     }
 
