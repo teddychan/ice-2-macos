@@ -3,12 +3,12 @@
     <channel>
         <title>Ice 2</title>
         <item>
-            <title>3.1.1</title>
-            <pubDate>Sat, 05 Dec 2026 08:39:13 +0000</pubDate>
-            <sparkle:version>1462</sparkle:version>
-            <sparkle:shortVersionString>3.1.1</sparkle:shortVersionString>
+            <title>3.1.2</title>
+            <pubDate>Sat, 05 Dec 2026 10:49:20 +0000</pubDate>
+            <sparkle:version>1466</sparkle:version>
+            <sparkle:shortVersionString>3.1.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/teddychan/ice-2-macos/releases/download/v3.1.1/Ice-2-v3.1.1.zip" length="1549443" type="application/octet-stream" sparkle:edSignature="MG3NuTCX6rgClLfxlbGtAiw1Eq+cbtRL/3jfjeh++eLd3Ztu1HTVpIoPT4j+Wk8NEWMKiIflMeuBG1BX+echAA=="/>
+            <enclosure url="https://github.com/teddychan/ice-2-macos/releases/download/v3.1.2/Ice-2-v3.1.2.zip" length="1551476" type="application/octet-stream" sparkle:edSignature="AHfE1q3aOVNfW5/Ddd+He2/h3JEzXx42BIAalCAz/N1Bs4kmcUHCxPu7QBQvczgF0eikoxR+maCpU5BT2RLLDw=="/>
         </item>
     </channel>
 </rss>
