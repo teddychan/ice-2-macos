@@ -117,4 +117,28 @@ struct MacOSHiddenAppsTests {
         #expect(listed.map(\.id) == ["bundle:\(stats)", "bundle:\(probe)"])
         #expect(listed.last?.name == "Probe")
     }
+
+    @Test func aFocusIconSeenWithoutAnAssertionGetsTheControlCenterNote() {
+        var apps = MacOSHiddenApps()
+        apps.record(
+            onScreen: [stats],
+            identifiers: ["com.apple.menuextra.wifi", "com.apple.menuextra.clock", "com.apple.menuextra.focusmode"],
+            concealing: false, running: [stats], hidden: []
+        )
+        #expect(apps.hasControlCenterIconsMacOSHides)
+        // Under an assertion the icon is gone, but the note stays.
+        apps.record(onScreen: [stats], concealing: true, running: [stats], hidden: ["system:1"])
+        #expect(apps.hasControlCenterIconsMacOSHides)
+    }
+
+    @Test func onlyTheNineSystemItemsGetNoControlCenterNote() {
+        var apps = MacOSHiddenApps()
+        apps.record(
+            onScreen: [stats],
+            identifiers: ["com.apple.menuextra.wifi", "com.apple.menuextra.bluetooth",
+                          "com.apple.menuextra.clock", "com.apple.menuextra.controlcenter"],
+            concealing: false, running: [stats], hidden: []
+        )
+        #expect(!apps.hasControlCenterIconsMacOSHides)
+    }
 }

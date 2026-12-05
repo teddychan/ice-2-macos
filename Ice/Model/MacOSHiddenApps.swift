@@ -25,17 +25,29 @@ struct MacOSHiddenApps: Equatable {
     private(set) var seenWithoutAssertion: Set<String> = []
     /// Bundles whose item macOS hides now, although they aren't set to Hide.
     private(set) var bundles: Set<String> = []
+    /// Whether the last snapshot taken while Ice held no assertion showed a Control Center icon
+    /// that macOS hides whenever Ice hides anything (see
+    /// ``MenuBarItem/isHiddenByMacOSWhileHiding(identifier:)``).
+    private(set) var hasControlCenterIconsMacOSHides = false
 
     /// Records one MenuBarAgent snapshot.
     ///
     /// - Parameters:
     ///   - onScreen: the bundles that have an item in the snapshot.
+    ///   - identifiers: the system items' identifiers in the snapshot.
     ///   - concealing: whether Ice held an assertion for the whole snapshot.
     ///   - running: the running apps' bundles.
     ///   - hidden: the hidden item ids (see ``MenuBarItem/id``).
-    mutating func record(onScreen: Set<String>, concealing: Bool, running: Set<String>, hidden: Set<String>) {
+    mutating func record(
+        onScreen: Set<String>,
+        identifiers: Set<String> = [],
+        concealing: Bool,
+        running: Set<String>,
+        hidden: Set<String>
+    ) {
         guard concealing else {
             seenWithoutAssertion = onScreen
+            hasControlCenterIconsMacOSHides = identifiers.contains(where: MenuBarItem.isHiddenByMacOSWhileHiding)
             bundles = []
             return
         }

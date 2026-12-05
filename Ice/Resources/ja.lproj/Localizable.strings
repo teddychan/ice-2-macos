@@ -28,6 +28,7 @@
 "app.general.items.hide" = "非表示";
 "app.general.items.empty" = "メニューバー項目はまだ見つかっていません。";
 "app.general.items.hiddenByMacOS" = "Ice 2 がほかの項目を非表示にしている間、macOS はこのアプリのアイコンを非表示にします。";
+"app.general.items.controlCenterHiddenByMacOS" = "Ice 2 が項目を非表示にしている間、macOS は集中モード、オーディオとビデオのコントロール、その他一部のコントロールセンターのアイコンを非表示にします。";
 "app.general.items.note" = "非表示の項目は Ice Bar にまとまります。Ice アイコンをクリックすると開きます。ドラッグで順番を変更できます。ヒント：非表示のアプリを command キーを押しながらメニューバーの Ice アイコンの隣にドラッグすると、そのメニューが近くに開きます。";
 "app.system.battery" = "バッテリー";
 "app.system.bluetooth" = "Bluetooth";

@@ -66,7 +66,12 @@ private struct GeneralPaneView: View {
                 }
                 .onMove { model.moveListed(fromOffsets: $0, toOffset: $1) }
             } footer: {
-                Text(L("app.general.items.note"))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("app.general.items.note"))
+                    if model.controlCenterIconsHiddenByMacOS {
+                        Text(L("app.general.items.controlCenterHiddenByMacOS"))
+                    }
+                }
             }
         }
     }

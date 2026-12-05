@@ -28,6 +28,7 @@
 "app.general.items.hide" = "숨기기";
 "app.general.items.empty" = "아직 찾은 메뉴 막대 항목이 없습니다.";
 "app.general.items.hiddenByMacOS" = "Ice 2가 다른 항목을 숨기는 동안 macOS가 이 앱의 아이콘을 숨깁니다.";
+"app.general.items.controlCenterHiddenByMacOS" = "Ice 2가 항목을 숨기는 동안 macOS가 집중 모드, 오디오 및 비디오 제어기와 일부 다른 제어 센터 아이콘을 숨깁니다.";
 "app.general.items.note" = "숨긴 항목은 Ice Bar에 모입니다. Ice 아이콘을 클릭해 여세요. 드래그해서 순서를 바꿀 수 있습니다. 팁: 숨긴 앱을 Command 키를 누른 채 메뉴 막대의 Ice 아이콘 옆으로 드래그하면 메뉴가 가까이에서 열립니다.";
 "app.system.battery" = "배터리";
 "app.system.bluetooth" = "Bluetooth";

@@ -29,6 +29,21 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
         "sound": 5, "volume": 5, "wifi": 6, "screen-mirroring": 7, "screenmirroring": 7,
     ]
 
+    /// Whether `identifier` is a Control Center icon that macOS hides whenever Ice hides anything.
+    ///
+    /// Assessment mode allows system items only by number, and macOS 27's
+    /// `MBSystemItemIdentifier` has just the 9 that ``HidingPolicy/allSystemItems`` lists.
+    /// Every other `com.apple.menuextra.*` icon (Focus, Audio and Video Controls, …) has no
+    /// number, so no assertion can allow it.
+    static func isHiddenByMacOSWhileHiding(identifier: String) -> Bool {
+        let prefix = "com.apple.menuextra."
+        guard identifier.hasPrefix(prefix) else {
+            return false
+        }
+        let suffix = identifier.dropFirst(prefix.count).lowercased()
+        return suffix != "clock" && suffix != "controlcenter" && systemIdentifierSuffixes[suffix] == nil
+    }
+
     /// An item from a MenuBarAgent snapshot row: an owning app's bundle id, or a system
     /// extra's accessibility identifier.
     init?(bundle: String?, identifier: String?, name: String) {

@@ -94,6 +94,7 @@ final class MenuBarController {
         if generation == generationBefore, isConcealing == concealedBefore {
             macOSHiddenApps.record(
                 onScreen: Set(snapshot.compactMap { $0["bundle"] }),
+                identifiers: Set(snapshot.compactMap { $0["identifier"] }),
                 concealing: concealedBefore,
                 running: Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)),
                 hidden: model.settings.hidden
@@ -101,7 +102,8 @@ final class MenuBarController {
         }
         model.update(discovered: snapshot.compactMap { row in
             MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
-        }, hiddenByMacOS: macOSHiddenApps.itemIDs)
+        }, hiddenByMacOS: macOSHiddenApps.itemIDs,
+           controlCenterIconsHiddenByMacOS: macOSHiddenApps.hasControlCenterIconsMacOSHides)
         synchronize()
     }
 
