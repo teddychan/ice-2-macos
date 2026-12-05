@@ -29,7 +29,6 @@ enum WhatsNewConfig {
             sections: [
                 ChangeSection(kind: .fixed, entries: [
                     L("app.whatsNew.fixed1"),
-                    L("app.whatsNew.fixed2"),
                 ]),
             ]
         )

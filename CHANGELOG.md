@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.2 - 2026-12-05
+
+### Fixed
+
+- **Settings says when macOS hides Focus and other Control Center icons.** While Ice 2 is hiding
+  items, macOS also hides Focus, Audio and Video Controls and some other Control Center icons, and
+  Ice 2 can't bring them back. Settings ▸ General now shows a note saying so when one of these
+  icons is in the menu bar.
+
 ## 3.1.1 - 2026-12-05
 
 ### Fixed

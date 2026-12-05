@@ -48,7 +48,7 @@
 "app.whatsNew.added1" = "按一下 Ice 圖示即可打開 Ice Bar。按一下其中的項目即可打開它的選單。";
 "app.whatsNew.added2" = "在 Ice Bar 或設定中拖移項目即可更改順序。";
 "app.whatsNew.removed1" = "「永遠隱藏」項目、快速鍵、佈局描述檔、間隔、搜尋和選單列樣式已移除。";
-"app.whatsNew.fixed1" = "Ice 2 隱藏其他項目時，macOS 會隱藏某些 App 的圖示（例如臨時簽署的 App，或不是從「應用程式」檔案夾執行的 App）。這些 App 現在會繼續顯示在設定中，並附有說明原因的註解。";
+"app.whatsNew.fixed1" = "Ice 2 隱藏項目時，如果 macOS 隱藏了「專注模式」、「音訊和視訊控制項目」或部分其他「控制中心」圖示，設定中現在會加以說明。Ice 2 無法讓這些圖示重新顯示。";
 "app.whatsNew.fixed2" = "Ice 2 隱藏項目時按一下時鐘，現在會打開通知中心並保持打開。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";

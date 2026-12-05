@@ -48,7 +48,7 @@
 "app.whatsNew.added1" = "Ice 아이콘을 클릭하면 Ice Bar가 열립니다. 항목을 클릭하면 해당 메뉴가 열립니다.";
 "app.whatsNew.added2" = "Ice Bar나 설정에서 항목을 드래그해 순서를 바꿀 수 있습니다.";
 "app.whatsNew.removed1" = "항상 숨김 항목, 단축키, 레이아웃 프로파일, 간격, 검색, 메뉴 막대 스타일이 없어졌습니다.";
-"app.whatsNew.fixed1" = "Ice 2가 다른 항목을 숨기는 동안 macOS가 아이콘을 숨기는 앱(애드혹 서명 앱이나 응용 프로그램 폴더 밖에서 실행한 앱 등)도 이제 설정 목록에 남아 있으며, 그 이유를 알려 주는 안내가 표시됩니다.";
+"app.whatsNew.fixed1" = "Ice 2가 항목을 숨기는 동안 macOS가 집중 모드, 오디오 및 비디오 제어기 또는 일부 다른 제어 센터 아이콘을 숨기면 이제 설정에서 알려 줍니다. Ice 2는 이 아이콘들을 다시 표시할 수 없습니다.";
 "app.whatsNew.fixed2" = "Ice 2가 항목을 숨기는 동안 시계를 클릭하면 이제 알림 센터가 열리고 열린 상태로 유지됩니다.";
 "app.system.inputMenu" = "입력 메뉴";
 "app.system.screenSharing" = "화면 공유";
