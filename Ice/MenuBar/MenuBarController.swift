@@ -290,8 +290,9 @@ final class MenuBarController {
 // Center: clicking the clock and the "Show Notification Center" keyboard shortcut do
 // nothing, whatever system items and bundles the configuration allows (the restriction
 // comes from assessment mode itself). So the bridge watches for those two gestures,
-// releases the assertion, replays the gesture, and keeps the assertion released while
-// the panel is open. Hidden items are visible during that time, then concealed again.
+// releases the assertion, replays the gesture unless the original one opened the panel
+// after all, and keeps the assertion released while the panel is open. Hidden items are
+// visible during that time, then concealed again.
 // The trackpad gesture cannot be detected and is not bridged.
 extension MenuBarController {
     /// Marks events posted by the bridge so that its own tap ignores them.
@@ -429,7 +430,18 @@ extension MenuBarController {
             guard let self, !Task.isCancelled else {
                 return
             }
-            self.replay(gesture)
+            // Once the assertion is gone, the original click can still reach Notification
+            // Center and open it. Replaying on top of that closes the panel again (#196), so
+            // replay only when the panel didn't open by itself.
+            if case .click = gesture {
+                await self.waitForOriginalClickToFinish()
+            }
+            guard !Task.isCancelled else {
+                return
+            }
+            if !self.isNotificationCenterOpen() {
+                self.replay(gesture)
+            }
             await self.waitForNotificationCenterToClose()
             guard !Task.isCancelled else {
                 return
@@ -457,6 +469,20 @@ extension MenuBarController {
         for event in events.compactMap({ $0 }) {
             event.setIntegerValueField(.eventSourceUserData, value: Self.replayMarker)
             event.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// Waits for the left button to come up (at most two seconds), then up to 250 ms for the
+    /// original click to open the panel, which it did about 100 ms after the button came up.
+    private func waitForOriginalClickToFinish() async {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while CGEventSource.buttonState(.combinedSessionState, button: .left),
+              ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        let released = ContinuousClock.now
+        while ContinuousClock.now - released < .milliseconds(250), !isNotificationCenterOpen(), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(20))
         }
     }
 
