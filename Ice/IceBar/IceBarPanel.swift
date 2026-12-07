@@ -17,6 +17,7 @@ final class IceBarPanel: NSPanel {
     private let hostingView: NSHostingView<IceBarView>
     private var monitors = [Any]()
     private var anchor: (x: CGFloat, screen: NSScreen)?
+    private var closingClick: (time: Date, location: CGPoint)?
 
     init(model: SettingsModel, onPress: @escaping (MenuBarItem) -> Void) {
         self.model = model
@@ -49,7 +50,17 @@ final class IceBarPanel: NSPanel {
     /// Opens the Ice Bar under the Ice icon at `anchorX`, or closes it when it is open.
     func toggle(anchorX: CGFloat) {
         if isVisible {
+            closingClick = nil
             hide()
+            return
+        }
+        let isClosingClick = IceBarClickClose.isSameClick(
+            previous: closingClick,
+            now: Date(),
+            mouse: NSEvent.mouseLocation
+        )
+        closingClick = nil
+        guard !isClosingClick else {
             return
         }
         let mouse = NSEvent.mouseLocation
@@ -86,7 +97,7 @@ final class IceBarPanel: NSPanel {
     private func installMonitors() {
         removeMonitors()
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
-            self?.hide()
+            self?.hideFromClick()
         }) {
             monitors.append(monitor)
         }
@@ -104,12 +115,17 @@ final class IceBarPanel: NSPanel {
             // A click in another of Ice's windows, such as Settings. Not the Ice icon's own
             // window: its click toggles the Ice Bar, which would reopen it right away.
             if let window = event.window, window !== self, !window.className.contains("StatusBar") {
-                hide()
+                hideFromClick()
             }
             return event
         }) {
             monitors.append(monitor)
         }
+    }
+
+    private func hideFromClick() {
+        closingClick = (Date(), NSEvent.mouseLocation)
+        hide()
     }
 
     private func removeMonitors() {
