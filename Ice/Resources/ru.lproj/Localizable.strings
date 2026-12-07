@@ -64,3 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "Скрытие приостановлено, пока работает приложение, которое macOS не может показать.";
 "app.general.items.forget" = "Забыть";
 "app.general.items.forgetHelp" = "Забыть, что macOS убирает значок этого приложения, чтобы Ice 2 снова скрывал объекты, пока оно работает.";
+"app.general.largeIceBar" = "Увеличенная Ice Bar";
+"app.general.largeIceBarHint" = "Рисует Ice Bar и её значки в 1,5 раза крупнее.";
+"app.backup.contents.largeIceBar" = "Увеличенная Ice Bar";

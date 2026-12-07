@@ -64,3 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "La ocultación está en pausa mientras se ejecuta una app que macOS no puede mostrar.";
 "app.general.items.forget" = "Olvidar";
 "app.general.items.forgetHelp" = "Olvidar que macOS quita el icono de esta app, para que Ice 2 vuelva a ocultar mientras se ejecuta.";
+"app.general.largeIceBar" = "Ice Bar más grande";
+"app.general.largeIceBarHint" = "Dibuja la Ice Bar y sus iconos un 50 % más grandes.";
+"app.backup.contents.largeIceBar" = "Ice Bar más grande";

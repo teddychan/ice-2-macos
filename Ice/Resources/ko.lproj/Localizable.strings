@@ -64,3 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "macOS가 표시할 수 없는 앱이 실행 중이어서 숨기기가 일시 정지되었습니다.";
 "app.general.items.forget" = "잊기";
 "app.general.items.forgetHelp" = "macOS가 이 앱의 아이콘을 없앤다는 기록을 잊고, 이 앱이 실행 중일 때도 Ice 2가 다시 숨기게 합니다.";
+"app.general.largeIceBar" = "Ice Bar 크게 표시";
+"app.general.largeIceBarHint" = "Ice Bar와 아이콘을 1.5배 크게 표시합니다.";
+"app.backup.contents.largeIceBar" = "Ice Bar 크게 표시";

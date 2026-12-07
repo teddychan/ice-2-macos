@@ -64,3 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "macOS が表示できないアプリが実行中のため、非表示を一時停止しています。";
 "app.general.items.forget" = "忘れる";
 "app.general.items.forgetHelp" = "macOS がこのアプリのアイコンを消すことを忘れ、このアプリの実行中も Ice 2 が非表示を続けるようにします。";
+"app.general.largeIceBar" = "Ice Bar を大きくする";
+"app.general.largeIceBarHint" = "Ice Bar とそのアイコンを 1.5 倍の大きさで表示します。";
+"app.backup.contents.largeIceBar" = "Ice Bar を大きくする";
