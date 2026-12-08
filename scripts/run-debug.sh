@@ -40,7 +40,10 @@
 # DragonBuildChannel and renders the label beside the version instead.
 #
 # Usage: bash scripts/run-debug.sh <build-number> <commit-date>
-#   e.g. bash scripts/run-debug.sh "$(git rev-list --count HEAD)" "$(git log -1 --format=%cI)"
+#
+#   git rev-list --count HEAD                                  # prints e.g. 1468
+#   git log -1 --format=%cI                                    # prints e.g. 2026-12-08T16:55:11+08:00
+#   bash scripts/run-debug.sh 1468 2026-12-08T16:55:11+08:00   # then, as its own command
 #
 # The build number and commit date come in as arguments, so the script itself never runs git.
 # A sandboxed caller that refuses git on the same command line as a build and file writes can
@@ -76,8 +79,22 @@ if [[ ! "$build_number" =~ ^[0-9]+$ ]]; then
   echo "error: build number must be the git commit count, got '$build_number'." >&2
   exit 2
 fi
-if [[ ! "$commit_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]]; then
+# The whole of git's %cI form: 2026-12-08T16:55:11+08:00, or Z for UTC.
+commit_date_form='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$'
+if [[ ! "$commit_date" =~ $commit_date_form ]]; then
   echo "error: commit date must be the commit's ISO 8601 timestamp (git log -1 --format=%cI), got '$commit_date'." >&2
+  exit 2
+fi
+
+# The install goes under $HOME, so an empty or relative HOME must not turn it into
+# /Applications or a path under the checkout, and a symlinked ~/Applications could point anywhere.
+absolute_path_form='^[/][^/]'
+if [[ ! "$HOME" =~ $absolute_path_form ]]; then
+  echo "error: HOME must be set to an absolute path." >&2
+  exit 2
+fi
+if [[ -L "$HOME/Applications" ]]; then
+  echo "error: refusing to install through a symlinked Applications folder." >&2
   exit 2
 fi
 
@@ -88,7 +105,7 @@ xcodebuild -scheme "$SCHEME" -configuration "$CONFIG" \
 
 build_settings=$(xcodebuild -scheme "$SCHEME" -configuration "$CONFIG" \
   -destination 'generic/platform=macOS' -showBuildSettings)
-products_dir=$(echo "$build_settings" | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')
+products_dir=$(echo "$build_settings" | awk -F' = ' '/ BUILT_PRODUCTS_DIR = / && !found {print $2; found = 1}')
 
 app="$products_dir/$DEBUG_NAME.app"
 
@@ -161,7 +178,8 @@ fi
 # survives rebuilds. "ClipMenu Dev" is the one clipmenu-2's scripts already sign with; the
 # bundle id still keeps each app's grant separate. Without it, fall back to ad-hoc.
 SIGN_IDENTITY="ClipMenu Dev"
-if security find-identity -p codesigning 2>/dev/null | grep -q "\"$SIGN_IDENTITY\""; then
+identities=$(security find-identity -p codesigning 2>/dev/null || true)
+if [[ "$identities" =~ "\"$SIGN_IDENTITY\"" ]]; then
   identity="$SIGN_IDENTITY"
 else
   identity="-"

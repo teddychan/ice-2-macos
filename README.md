@@ -160,10 +160,18 @@ To try a local build alongside an installed copy of Ice 2, use the debug runner.
 builds the **Ice** scheme, installs the product as `~/Applications/Ice 2 Debug.app`
 (replacing the previous copy) and launches it from there. It already has its own
 name, permissions, and settings, so it runs alongside the release app. It takes the
-build number and commit date as arguments, so the script itself never runs git:
+build number and commit date as arguments, so the script itself never runs git.
+Read both with git first:
 
 ```sh
-bash scripts/run-debug.sh "$(git rev-list --count HEAD)" "$(git log -1 --format=%cI)"
+git rev-list --count HEAD
+git log -1 --format=%cI
+```
+
+then pass the two printed values to the script as its own command, for example:
+
+```sh
+bash scripts/run-debug.sh 1468 2026-12-08T16:55:11+08:00
 ```
 
 Swift sources are linted with [SwiftLint](https://github.com/realm/SwiftLint)
