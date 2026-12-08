@@ -62,3 +62,5 @@
 "app.general.items.pauseForAppsMacOSHidesHint" = "macOS quita el icono de las apps que no puede verificar, como las que no están notarizadas, siempre que Ice 2 oculta algo. Mientras una de ellas se ejecuta, Ice 2 deja de ocultar para que su icono se vea. Tus elementos ocultos también se ven hasta que se cierra.";
 "app.backup.contents.pausesHidingForAppsMacOSHides" = "Pausar la ocultación mientras se ejecuta una app que macOS no puede mostrar";
 "app.general.items.pausedForAppsMacOSHides" = "La ocultación está en pausa mientras se ejecuta una app que macOS no puede mostrar.";
+"app.general.items.forget" = "Olvidar";
+"app.general.items.forgetHelp" = "Olvidar que macOS quita el icono de esta app, para que Ice 2 vuelva a ocultar mientras se ejecuta.";

@@ -62,3 +62,5 @@
 "app.general.items.pauseForAppsMacOSHidesHint" = "macOS removes the icons of apps it can't verify, such as apps that aren't notarized, whenever Ice 2 hides anything. While one of them runs, Ice 2 stops hiding so its icon shows. Your hidden items show too until it quits.";
 "app.backup.contents.pausesHidingForAppsMacOSHides" = "Pause hiding while an app macOS can't show is running";
 "app.general.items.pausedForAppsMacOSHides" = "Hiding is paused while an app macOS can't show is running.";
+"app.general.items.forget" = "Forget";
+"app.general.items.forgetHelp" = "Forget that macOS removes this app's icon, so Ice 2 hides again while it runs.";

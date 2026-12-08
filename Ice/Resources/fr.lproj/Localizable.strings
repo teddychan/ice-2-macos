@@ -62,3 +62,5 @@
 "app.general.items.pauseForAppsMacOSHidesHint" = "macOS retire l’icône des apps qu’il ne peut pas vérifier, comme celles qui ne sont pas notariées, dès qu’Ice 2 masque quelque chose. Tant que l’une d’elles est ouverte, Ice 2 cesse de masquer pour que son icône s’affiche. Vos éléments masqués s’affichent aussi jusqu’à ce qu’elle soit fermée.";
 "app.backup.contents.pausesHidingForAppsMacOSHides" = "Suspendre le masquage pendant qu’une app que macOS ne peut pas afficher est ouverte";
 "app.general.items.pausedForAppsMacOSHides" = "Le masquage est suspendu pendant qu’une app que macOS ne peut pas afficher est ouverte.";
+"app.general.items.forget" = "Oublier";
+"app.general.items.forgetHelp" = "Oublier que macOS retire l’icône de cette app, pour qu’Ice 2 masque de nouveau pendant qu’elle est ouverte.";

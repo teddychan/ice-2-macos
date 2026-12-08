@@ -62,3 +62,5 @@
 "app.general.items.pauseForAppsMacOSHidesHint" = "Ice 2 が何かを非表示にしていると、macOS は検証できないアプリ（公証されていないアプリなど）のアイコンを消します。そのようなアプリの実行中は Ice 2 が非表示をやめるので、そのアイコンが表示されます。アプリを終了するまで、非表示にした項目も表示されます。";
 "app.backup.contents.pausesHidingForAppsMacOSHides" = "macOS が表示できないアプリの実行中は非表示を一時停止";
 "app.general.items.pausedForAppsMacOSHides" = "macOS が表示できないアプリが実行中のため、非表示を一時停止しています。";
+"app.general.items.forget" = "忘れる";
+"app.general.items.forgetHelp" = "macOS がこのアプリのアイコンを消すことを忘れ、このアプリの実行中も Ice 2 が非表示を続けるようにします。";
