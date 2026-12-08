@@ -183,16 +183,30 @@ fi
 # rebuild is a new app and Accessibility / Screen Recording must be granted again. Signed
 # with a stable self-signed certificate it is "this identifier + this certificate", which
 # survives rebuilds. "ClipMenu Dev" is the one clipmenu-2's scripts already sign with; the
-# bundle id still keeps each app's grant separate. Without it, fall back to ad-hoc.
+# bundle id still keeps each app's grant separate.
+#
+# There is no ad-hoc fallback: an ad-hoc install replaces the stable one and silently costs
+# every grant on its next launch. A missing identity, or a keychain this caller can't read,
+# stops the script before anything is installed.
 SIGN_IDENTITY="ClipMenu Dev"
-if identities=$(security find-identity -p codesigning 2>/dev/null) \
-  && [[ "$identities" =~ "\"$SIGN_IDENTITY\"" ]]; then
-  identity="$SIGN_IDENTITY"
-else
-  identity="-"
+if ! identities=$(security find-identity -p codesigning 2>&1) \
+  || [[ ! "$identities" =~ "\"$SIGN_IDENTITY\"" ]]; then
+  echo "error: no \"$SIGN_IDENTITY\" code-signing identity in this user's keychain." >&2
+  echo "       Signed any other way, the debug build loses its Accessibility and Screen" >&2
+  echo "       Recording grants on every rebuild, so nothing was installed. Import the shared" >&2
+  echo "       \"$SIGN_IDENTITY\" certificate (dragon-mac-ops skill) and run this again." >&2
+  exit 1
 fi
-echo "==> Re-signing after stamping Debug channel, v$short_version ($build_number), as: $identity"
-codesign --force --deep --sign "$identity" "$app"
+echo "==> Re-signing after stamping Debug channel, v$short_version ($build_number), as: $SIGN_IDENTITY"
+codesign --force --deep --sign "$SIGN_IDENTITY" "$app"
+
+# Check the signature is the stable one before it replaces the installed copy.
+requirement=$(codesign -d -r - "$app" 2>&1)
+if [[ "$requirement" != *"designated => identifier \"$DEBUG_ID\" and certificate leaf = H\""* ]]; then
+  echo "error: signed app has an unexpected designated requirement:" >&2
+  echo "$requirement" >&2
+  exit 1
+fi
 
 # Every running copy, wherever it was started from (an older install, a DerivedData folder),
 # found by its exact process name "Ice 2 Debug", so the installed release "Ice 2" is never
@@ -245,10 +259,6 @@ echo "- v$short_version is the numeric candidate for the next public release; \"
 echo "  build channel, not part of the version."
 echo "- Grant Accessibility and Screen Recording to \"$DEBUG_NAME\" in its Permissions"
 echo "  window for full functionality; its grants are separate from the release Ice 2."
-if [[ "$identity" == "-" ]]; then
-  echo "- Signed ad-hoc, no \"$SIGN_IDENTITY\" identity found, so every rebuild must be re-granted."
-else
-  echo "- Signed with \"$SIGN_IDENTITY\", so grants survive rebuilds."
-fi
+echo "- Signed with \"$SIGN_IDENTITY\", so grants survive rebuilds."
 echo "- Updating is disabled in this build: no scheduled checks, no Check for Updates…"
 echo "  item in the menu, and no production feed in the bundle."
