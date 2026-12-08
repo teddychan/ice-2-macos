@@ -56,6 +56,11 @@ id ICEMenuBarAgentActivate(NSArray<NSNumber *> *systemItems, NSArray<NSString *>
     }
 }
 
+// Set when a read of the tree's shape on this thread failed in a way that can leave a snapshot
+// partial (a timeout, an element that went away mid-walk, Accessibility turned off), as opposed
+// to an element that simply has no children. ICEMenuBarAgentSnapshot runs on one thread.
+static _Thread_local BOOL ICEReadIncomplete;
+
 static id ICEAttribute(AXUIElementRef element, CFStringRef key) {
     CFTypeRef value = NULL;
     if (AXUIElementCopyAttributeValue(element, key, &value) != kAXErrorSuccess) return nil;
@@ -63,8 +68,14 @@ static id ICEAttribute(AXUIElementRef element, CFStringRef key) {
 }
 
 static NSArray *ICEChildren(AXUIElementRef element) {
-    id value = ICEAttribute(element, kAXChildrenAttribute);
-    return [value isKindOfClass:NSArray.class] ? value : @[];
+    CFTypeRef value = NULL;
+    AXError error = AXUIElementCopyAttributeValue(element, kAXChildrenAttribute, &value);
+    if (error != kAXErrorSuccess) {
+        if (error != kAXErrorNoValue && error != kAXErrorAttributeUnsupported) ICEReadIncomplete = YES;
+        return @[];
+    }
+    id children = CFBridgingRelease(value);
+    return [children isKindOfClass:NSArray.class] ? children : @[];
 }
 
 /// Adds the names of the SystemUIServer extras at or below `element` to `extras`.
@@ -93,6 +104,7 @@ static void ICECollectSystemUIExtras(AXUIElementRef element, NSUInteger depth,
 
 static void ICECollect(AXUIElementRef element, pid_t agentPID, NSUInteger depth,
                        NSMutableDictionary<NSString *, NSDictionary *> *items, NSUInteger *budget) {
+    if (*budget == 0) ICEReadIncomplete = YES;
     if (depth > 4 || *budget == 0) return;
     (*budget)--;
     pid_t pid = 0;
@@ -118,7 +130,10 @@ static void ICECollect(AXUIElementRef element, pid_t agentPID, NSUInteger depth,
                 items[bundle] = @{@"bundle": bundle, @"name": name, @"extras": extras, @"unnamed": @(unnamed)};
                 return;
             }
-            items[bundle] = @{@"bundle": bundle, @"name": name};
+            // The first process found keeps the row, so its pid belongs to the item it names.
+            if (!items[bundle]) {
+                items[bundle] = @{@"bundle": bundle, @"name": name, @"pid": [NSString stringWithFormat:@"%d", pid]};
+            }
             return;
         }
     }
@@ -137,18 +152,22 @@ static void ICECollect(AXUIElementRef element, pid_t agentPID, NSUInteger depth,
     }
 }
 
-NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(void) {
+NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL *complete) {
+    if (complete) *complete = NO;
     if (!AXIsProcessTrusted()) return @[];
     NSRunningApplication *agent = [NSRunningApplication
         runningApplicationsWithBundleIdentifier:@"com.apple.MenuBarAgent"].firstObject;
     if (!agent) return @[];
+    ICEReadIncomplete = NO;
     AXUIElementRef root = AXUIElementCreateApplication(agent.processIdentifier);
     AXUIElementSetMessagingTimeout(root, 0.1);
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
     NSUInteger budget = 256;
+    BOOL sawWindow = NO;
     for (id window in ICEChildren(root)) {
         AXUIElementRef element = (__bridge AXUIElementRef)window;
         if (![ICEAttribute(element, kAXRoleAttribute) isEqual:@"AXWindow"]) continue;
+        sawWindow = YES;
         for (id group in ICEChildren(element)) {
             ICECollect((__bridge AXUIElementRef)group, agent.processIdentifier, 0, items, &budget);
         }
@@ -162,6 +181,8 @@ NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(void) {
         [clean removeObjectsForKeys:@[@"extras", @"unnamed"]];
         [rows addObject:clean];
     }
+    // A menu bar always has items (the clock, Ice's own icon), so an empty walk is a failed one.
+    if (complete) *complete = sawWindow && rows.count > 0 && !ICEReadIncomplete;
     return rows;
 }
 

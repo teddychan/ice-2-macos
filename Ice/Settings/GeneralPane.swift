@@ -65,7 +65,7 @@ private struct GeneralPaneView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if model.isHidingPausedForAppsMacOSHides {
+                if !model.pausedFor.isEmpty {
                     Label(L("app.general.items.pausedForAppsMacOSHides"), systemImage: "pause.circle")
                         .foregroundStyle(.secondary)
                 }
@@ -74,7 +74,7 @@ private struct GeneralPaneView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(model.listedItems) { item in
-                    ItemRow(item: item, model: model)
+                    ItemRow(item: item, model: model, menuBar: menuBar)
                 }
                 .onMove { model.moveListed(fromOffsets: $0, toOffset: $1) }
             } footer: {
@@ -92,6 +92,7 @@ private struct GeneralPaneView: View {
 private struct ItemRow: View {
     let item: MenuBarItem
     let model: SettingsModel
+    let menuBar: MenuBarController
 
     var body: some View {
         HStack(spacing: 10) {
@@ -108,6 +109,12 @@ private struct ItemRow: View {
                 }
             }
             Spacer()
+            // Learning can be wrong; forgetting one app resumes hiding without turning the
+            // whole pause off.
+            if model.isAppMacOSHides(item) {
+                Button(L("app.general.items.forget")) { menuBar.forget(item) }
+                    .help(L("app.general.items.forgetHelp"))
+            }
             Picker(ItemAppearance.name(for: item), selection: Binding(
                 get: { model.isHidden(item) },
                 set: { model.setHidden($0, for: item) }

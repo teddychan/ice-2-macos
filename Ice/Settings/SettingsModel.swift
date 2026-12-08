@@ -24,7 +24,9 @@ final class SettingsModel {
                 return
             }
             store.save(settings)
-            if settings.hidden != oldValue.hidden || settings.appsThatPauseHiding != oldValue.appsThatPauseHiding {
+            if settings.hidden != oldValue.hidden
+                || settings.pausesHidingForAppsMacOSHides != oldValue.pausesHidingForAppsMacOSHides
+                || settings.appsMacOSHides != oldValue.appsMacOSHides {
                 onHiddenChange()
             }
             if settings.showInMenuBar != oldValue.showInMenuBar {
@@ -89,8 +91,23 @@ final class SettingsModel {
     }
 
     /// Remembers which apps' icons macOS drops while Ice hides (see ``MacOSHiddenApps``).
-    func recordAppsMacOSHides(dropped: Set<String>, shownWhileHiding: Set<String>) {
-        settings.recordAppsMacOSHides(dropped: dropped, shownWhileHiding: shownWhileHiding)
+    func recordAppsMacOSHides(learned: [String: String], forgotten: Set<String>) {
+        settings.recordAppsMacOSHides(learned: learned, forgotten: forgotten)
+    }
+
+    /// Forgets that macOS drops `bundle`'s icon (Forget in Settings).
+    func forgetAppMacOSHides(_ bundle: String) {
+        settings.recordAppsMacOSHides(learned: [:], forgotten: [bundle])
+    }
+
+    /// The running apps hiding is paused for right now, as the menu bar controller last decided
+    /// it: empty when Ice hides, or would have nothing to hide anyway. Not saved.
+    private(set) var pausedFor: Set<String> = []
+
+    func setPausedFor(_ bundles: Set<String>) {
+        if pausedFor != bundles {
+            pausedFor = bundles
+        }
     }
 
     /// Whether Settings offers the pause: only once macOS has dropped an app's icon.
@@ -98,10 +115,14 @@ final class SettingsModel {
         !settings.appsMacOSHides.isEmpty
     }
 
-    /// Whether hiding is paused right now because such an app is running.
-    var isHidingPausedForAppsMacOSHides: Bool {
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        return !settings.appsThatPauseHiding.isDisjoint(with: running)
+    /// Whether `item` is an app Ice learned that macOS drops, so Settings offers to forget it.
+    func isAppMacOSHides(_ item: MenuBarItem) -> Bool {
+        item.bundleIdentifier.map { settings.appsMacOSHides[$0] != nil } ?? false
+    }
+
+    /// Whether `item` shows only because hiding is paused for it.
+    func isPausingHiding(_ item: MenuBarItem) -> Bool {
+        item.bundleIdentifier.map(pausedFor.contains) ?? false
     }
 
     var pausesHidingForAppsMacOSHides: Bool {
@@ -114,8 +135,10 @@ final class SettingsModel {
         settings.listedItems(discovered: discovered, hiddenByMacOS: hiddenByMacOS)
     }
 
+    /// Whether `item`'s row gives the cause: macOS hides its icon now, or would if hiding weren't
+    /// paused for it.
     func isHiddenByMacOS(_ item: MenuBarItem) -> Bool {
-        hiddenByMacOS.contains(item.id) && !isHidden(item)
+        (hiddenByMacOS.contains(item.id) || isPausingHiding(item)) && !isHidden(item)
     }
 
     func isHidden(_ item: MenuBarItem) -> Bool {

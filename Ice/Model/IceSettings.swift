@@ -33,10 +33,11 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// worse than hidden items showing for a while.
     var pausesHidingForAppsMacOSHides = true
 
-    /// The apps (bundle identifiers) whose icons macOS was seen to drop while Ice hid other
-    /// items (see ``MacOSHiddenApps``). Remembered across launches: once Ice hides, it can no
-    /// longer see a newly launched one.
-    var appsMacOSHides: Set<String> = []
+    /// The apps whose icons macOS was seen to drop while Ice hid other items (see
+    /// ``MacOSHiddenApps``): bundle identifier → the build that showed it (versions and code
+    /// signature, see `MenuBarController.build(of:)`). Remembered across launches, because once
+    /// Ice hides it can no longer see a newly launched one; forgotten when the build changes.
+    var appsMacOSHides: [String: String] = [:]
 }
 
 // MARK: Language
@@ -113,23 +114,36 @@ extension IceSettings {
 // MARK: Apps macOS hides
 
 extension IceSettings {
-    /// Records one MenuBarAgent snapshot's verdict: `dropped` are apps whose icons macOS hid
-    /// while Ice hid others; `shownWhileHiding` are apps whose icons stayed on screen under
-    /// Ice's assertion, so macOS matches them now (after a notarized update, say).
-    mutating func recordAppsMacOSHides(dropped: Set<String>, shownWhileHiding: Set<String> = []) {
-        let updated = appsMacOSHides.union(dropped).subtracting(shownWhileHiding)
+    /// Applies one read's verdict: `learned` maps each newly proven app to its build, and
+    /// `forgotten` lists apps to drop.
+    mutating func recordAppsMacOSHides(learned: [String: String], forgotten: Set<String> = []) {
+        var updated = appsMacOSHides.merging(learned) { _, new in new }
+        for bundle in forgotten {
+            updated[bundle] = nil
+        }
         if updated != appsMacOSHides {
             appsMacOSHides = updated
         }
     }
 
-    /// The apps that pause hiding while they run: none unless the setting is on, and never an
-    /// app set to Hide, since hiding that one is what the user asked for.
-    var appsThatPauseHiding: Set<String> {
+    /// The learned apps whose running build differs from the one that showed the bug: that
+    /// evidence says nothing about the new build. `runningBuilds` maps a running app to its build.
+    func staleAppsMacOSHides(runningBuilds: [String: String]) -> Set<String> {
+        Set(appsMacOSHides.compactMap { bundle, build in
+            runningBuilds[bundle].flatMap { $0 == build ? nil : bundle }
+        })
+    }
+
+    /// The running apps that pause hiding: none unless the setting is on, only learned apps
+    /// running the build that showed the bug, and never an app set to Hide, since hiding that
+    /// one is what the user asked for. `suspects` (see ``MacOSHiddenApps/suspects``) pause too,
+    /// so Ice can check that their icon comes back.
+    func appsThatPauseHiding(runningBuilds: [String: String], suspects: Set<String> = []) -> Set<String> {
         guard pausesHidingForAppsMacOSHides else {
             return []
         }
-        return appsMacOSHides.filter { !hidden.contains("bundle:\($0)") }
+        let learned = appsMacOSHides.compactMap { bundle, build in runningBuilds[bundle] == build ? bundle : nil }
+        return Set(learned).union(suspects.intersection(runningBuilds.keys)).filter { !hidden.contains("bundle:\($0)") }
     }
 }
 

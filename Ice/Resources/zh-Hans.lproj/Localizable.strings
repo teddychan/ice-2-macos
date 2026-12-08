@@ -62,3 +62,5 @@
 "app.general.items.pauseForAppsMacOSHidesHint" = "只要 Ice 2 隐藏了任何项目，macOS 就会去掉它无法验证的 App（例如未经公证的 App）的图标。这类 App 运行期间，Ice 2 会停止隐藏，让它的图标显示。在它退出之前，你隐藏的项目也会显示。";
 "app.backup.contents.pausesHidingForAppsMacOSHides" = "运行 macOS 无法显示的 App 时暂停隐藏";
 "app.general.items.pausedForAppsMacOSHides" = "有 macOS 无法显示的 App 正在运行，隐藏已暂停。";
+"app.general.items.forget" = "忘记";
+"app.general.items.forgetHelp" = "忘记 macOS 会去掉此 App 的图标，让 Ice 2 在它运行时也继续隐藏。";
