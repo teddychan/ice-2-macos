@@ -92,13 +92,17 @@ final class MenuBarController {
         let snapshot = await Task.detached(priority: .utility) { ICEMenuBarAgentSnapshot() }.value
         // Only a snapshot taken under one unchanged assertion state says what that state shows.
         if generation == generationBefore, isConcealing == concealedBefore {
+            let onScreen = Set(snapshot.compactMap { $0["bundle"] })
             macOSHiddenApps.record(
-                onScreen: Set(snapshot.compactMap { $0["bundle"] }),
+                onScreen: onScreen,
                 identifiers: Set(snapshot.compactMap { $0["identifier"] }),
                 concealing: concealedBefore,
                 running: Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)),
                 hidden: model.settings.hidden
             )
+            if concealedBefore {
+                model.recordAppsMacOSHides(dropped: macOSHiddenApps.bundles, shownWhileHiding: onScreen)
+            }
         }
         let discovered = snapshot.compactMap { row in
             MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
@@ -128,7 +132,8 @@ final class MenuBarController {
         apply(HidingPolicy.configuration(
             hidden: model.settings.hidden,
             runningBundles: Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)),
-            revealing: revealing
+            revealing: revealing,
+            pausingFor: model.settings.appsThatPauseHiding
         ))
     }
 

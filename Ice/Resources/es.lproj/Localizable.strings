@@ -27,7 +27,7 @@
 "app.general.items.show" = "Mostrar";
 "app.general.items.hide" = "Ocultar";
 "app.general.items.empty" = "Aún no se han encontrado elementos en la barra de menús.";
-"app.general.items.hiddenByMacOS" = "macOS oculta el icono de esta app mientras Ice 2 oculta otros elementos.";
+"app.general.items.hiddenByMacOS" = "macOS quita el icono de esta app siempre que Ice 2 oculta algo, porque no puede verificar la app (por ejemplo, no está notarizada).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS oculta Concentración, los controles de audio y vídeo y otros iconos del Centro de control mientras Ice 2 oculta elementos.";
 "app.general.items.note" = "Los elementos ocultos esperan en la Ice Bar. Haz clic en el icono de Ice para abrirla. Arrastra para cambiar el orden. Consejo: arrastra con Comando las apps ocultas junto al icono de Ice en la barra de menús para que sus menús se abran cerca.";
 "app.system.battery" = "Batería";
@@ -58,3 +58,7 @@
 "app.general.showInMenuBarHint" = "Mientras el icono de Ice está oculto, no puedes abrir la Ice Bar y los elementos ocultos siguen ocultos. Si Ice 2 se abre con el icono oculto, se abren los Ajustes para que puedas volver a activarlo.";
 "app.backup.contents.language" = "Idioma";
 "app.backup.contents.showInMenuBar" = "Mostrar en la barra de menús";
+"app.general.items.pauseForAppsMacOSHides" = "Pausar la ocultación mientras se ejecuta una app que macOS no puede mostrar";
+"app.general.items.pauseForAppsMacOSHidesHint" = "macOS quita el icono de las apps que no puede verificar, como las que no están notarizadas, siempre que Ice 2 oculta algo. Mientras una de ellas se ejecuta, Ice 2 deja de ocultar para que su icono se vea. Tus elementos ocultos también se ven hasta que se cierra.";
+"app.backup.contents.pausesHidingForAppsMacOSHides" = "Pausar la ocultación mientras se ejecuta una app que macOS no puede mostrar";
+"app.general.items.pausedForAppsMacOSHides" = "La ocultación está en pausa mientras se ejecuta una app que macOS no puede mostrar.";

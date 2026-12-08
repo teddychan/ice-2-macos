@@ -27,7 +27,7 @@
 "app.general.items.show" = "보기";
 "app.general.items.hide" = "숨기기";
 "app.general.items.empty" = "아직 찾은 메뉴 막대 항목이 없습니다.";
-"app.general.items.hiddenByMacOS" = "Ice 2가 다른 항목을 숨기는 동안 macOS가 이 앱의 아이콘을 숨깁니다.";
+"app.general.items.hiddenByMacOS" = "macOS가 이 앱을 확인할 수 없어서(예: 공증되지 않음) Ice 2가 무언가를 숨기는 동안 이 앱의 아이콘을 없앱니다.";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2가 항목을 숨기는 동안 macOS가 집중 모드, 오디오 및 비디오 제어기와 일부 다른 제어 센터 아이콘을 숨깁니다.";
 "app.general.items.note" = "숨긴 항목은 Ice Bar에 모입니다. Ice 아이콘을 클릭해 여세요. 드래그해서 순서를 바꿀 수 있습니다. 팁: 숨긴 앱을 Command 키를 누른 채 메뉴 막대의 Ice 아이콘 옆으로 드래그하면 메뉴가 가까이에서 열립니다.";
 "app.system.battery" = "배터리";
@@ -58,3 +58,7 @@
 "app.general.showInMenuBarHint" = "Ice 아이콘이 숨겨져 있는 동안에는 Ice Bar를 열 수 없고 숨긴 항목도 계속 숨겨집니다. 아이콘이 숨겨진 상태로 Ice 2가 시작되면 다시 켤 수 있도록 설정이 열립니다.";
 "app.backup.contents.language" = "언어";
 "app.backup.contents.showInMenuBar" = "메뉴 막대에 표시";
+"app.general.items.pauseForAppsMacOSHides" = "macOS가 표시할 수 없는 앱이 실행 중일 때 숨기기 일시 정지";
+"app.general.items.pauseForAppsMacOSHidesHint" = "Ice 2가 무언가를 숨기면 macOS는 확인할 수 없는 앱(공증되지 않은 앱 등)의 아이콘을 없앱니다. 그런 앱이 실행 중인 동안 Ice 2가 숨기기를 멈추므로 그 아이콘이 보입니다. 앱을 종료할 때까지 숨긴 항목도 함께 보입니다.";
+"app.backup.contents.pausesHidingForAppsMacOSHides" = "macOS가 표시할 수 없는 앱이 실행 중일 때 숨기기 일시 정지";
+"app.general.items.pausedForAppsMacOSHides" = "macOS가 표시할 수 없는 앱이 실행 중이어서 숨기기가 일시 정지되었습니다.";

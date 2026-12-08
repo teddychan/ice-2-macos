@@ -27,7 +27,7 @@
 "app.general.items.show" = "Show";
 "app.general.items.hide" = "Hide";
 "app.general.items.empty" = "No menu bar items found yet.";
-"app.general.items.hiddenByMacOS" = "macOS hides this app's icon while Ice 2 is hiding other items.";
+"app.general.items.hiddenByMacOS" = "macOS removes this app's icon whenever Ice 2 hides anything, because it can't verify the app (for example, it isn't notarized).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS hides Focus, Audio and Video Controls and some other Control Center icons while Ice 2 is hiding items.";
 "app.general.items.note" = "Hidden items wait in the Ice Bar. Click the Ice icon to open it. Drag to change the order. Tip: Command-drag hidden apps next to the Ice icon in the menu bar so their menus open close by.";
 "app.system.battery" = "Battery";
@@ -58,3 +58,7 @@
 "app.general.showInMenuBarHint" = "While the Ice icon is hidden, you can't open the Ice Bar, and hidden items stay hidden. If Ice 2 starts with the icon hidden, Settings opens so you can turn it back on.";
 "app.backup.contents.language" = "Language";
 "app.backup.contents.showInMenuBar" = "Show in menu bar";
+"app.general.items.pauseForAppsMacOSHides" = "Pause hiding while an app macOS can't show is running";
+"app.general.items.pauseForAppsMacOSHidesHint" = "macOS removes the icons of apps it can't verify, such as apps that aren't notarized, whenever Ice 2 hides anything. While one of them runs, Ice 2 stops hiding so its icon shows. Your hidden items show too until it quits.";
+"app.backup.contents.pausesHidingForAppsMacOSHides" = "Pause hiding while an app macOS can't show is running";
+"app.general.items.pausedForAppsMacOSHides" = "Hiding is paused while an app macOS can't show is running.";

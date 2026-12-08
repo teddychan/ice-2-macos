@@ -27,6 +27,16 @@ struct IceSettings: Codable, Equatable, Sendable {
 
     /// The last name seen for each item, so an app that isn't running stays readable.
     var names: [String: String] = [:]
+
+    /// Whether Ice stops hiding while an app in ``appsMacOSHides`` is running, so that app's
+    /// icon shows (and every hidden item with it). On by default: an icon macOS drops is
+    /// worse than hidden items showing for a while.
+    var pausesHidingForAppsMacOSHides = true
+
+    /// The apps (bundle identifiers) whose icons macOS was seen to drop while Ice hid other
+    /// items (see ``MacOSHiddenApps``). Remembered across launches: once Ice hides, it can no
+    /// longer see a newly launched one.
+    var appsMacOSHides: Set<String> = []
 }
 
 // MARK: Language
@@ -100,6 +110,29 @@ extension IceSettings {
     }
 }
 
+// MARK: Apps macOS hides
+
+extension IceSettings {
+    /// Records one MenuBarAgent snapshot's verdict: `dropped` are apps whose icons macOS hid
+    /// while Ice hid others; `shownWhileHiding` are apps whose icons stayed on screen under
+    /// Ice's assertion, so macOS matches them now (after a notarized update, say).
+    mutating func recordAppsMacOSHides(dropped: Set<String>, shownWhileHiding: Set<String> = []) {
+        let updated = appsMacOSHides.union(dropped).subtracting(shownWhileHiding)
+        if updated != appsMacOSHides {
+            appsMacOSHides = updated
+        }
+    }
+
+    /// The apps that pause hiding while they run: none unless the setting is on, and never an
+    /// app set to Hide, since hiding that one is what the user asked for.
+    var appsThatPauseHiding: Set<String> {
+        guard pausesHidingForAppsMacOSHides else {
+            return []
+        }
+        return appsMacOSHides.filter { !hidden.contains("bundle:\($0)") }
+    }
+}
+
 // MARK: Order
 
 extension IceSettings {
@@ -146,5 +179,6 @@ extension IceSettings {
         ("showInMenuBar", "app.backup.contents.showInMenuBar"),
         ("hidden", "app.backup.contents.hidden"),
         ("order", "app.backup.contents.order"),
+        ("pausesHidingForAppsMacOSHides", "app.backup.contents.pausesHidingForAppsMacOSHides"),
     ]
 }

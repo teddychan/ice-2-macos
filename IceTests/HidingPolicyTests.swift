@@ -142,3 +142,72 @@ struct MacOSHiddenAppsTests {
         #expect(!apps.hasControlCenterIconsMacOSHides)
     }
 }
+
+/// macOS drops an unverified app's icon under any assertion, also one created while Ice already
+/// held it, so the only way to keep that icon is to hold none while the app runs. Ice learns
+/// such an app the first time its icon goes missing while Ice hides, remembers it, and by
+/// default takes no assertion while it runs (issue 572).
+struct PauseForAppsMacOSHidesTests {
+    private let unverified = "com.example.unverified"
+    private let dropbox = "com.getdropbox.dropbox"
+    private let stats = "eu.exelban.Stats"
+
+    @Test func theDefaultPausesHidingForAppsMacOSHides() {
+        #expect(IceSettings().pausesHidingForAppsMacOSHides)
+    }
+
+    @Test func aRunningAppThatPausesHidingTakesNoAssertion() {
+        #expect(HidingPolicy.configuration(
+            hidden: ["bundle:\(dropbox)"],
+            runningBundles: [dropbox, stats, unverified],
+            pausingFor: [unverified]
+        ) == nil)
+    }
+
+    @Test func anAppThatPausesHidingButIsNotRunningLeavesHidingOn() throws {
+        let configuration = try #require(HidingPolicy.configuration(
+            hidden: ["bundle:\(dropbox)"],
+            runningBundles: [dropbox, stats],
+            pausingFor: [unverified]
+        ))
+        #expect(!configuration.bundles.contains(dropbox))
+    }
+
+    @Test func anAppWhoseIconWentMissingWhileIceHidPausesHiding() {
+        var apps = MacOSHiddenApps()
+        apps.record(onScreen: [unverified, stats], concealing: false, running: [unverified, stats, dropbox], hidden: [])
+        apps.record(onScreen: [stats], concealing: true, running: [unverified, stats, dropbox], hidden: ["bundle:\(dropbox)"])
+        var settings = IceSettings()
+        settings.hidden = ["bundle:\(dropbox)"]
+
+        settings.recordAppsMacOSHides(dropped: apps.bundles, shownWhileHiding: [stats])
+
+        #expect(settings.appsMacOSHides == [unverified])
+        #expect(HidingPolicy.configuration(
+            hidden: settings.hidden,
+            runningBundles: [unverified, stats, dropbox],
+            pausingFor: settings.appsThatPauseHiding
+        ) == nil)
+    }
+
+    @Test func turningThePauseOffKeepsHiding() {
+        var settings = IceSettings()
+        settings.appsMacOSHides = [unverified]
+        settings.pausesHidingForAppsMacOSHides = false
+        #expect(settings.appsThatPauseHiding.isEmpty)
+    }
+
+    @Test func anAppSetToHideNeverPausesHiding() {
+        var settings = IceSettings()
+        settings.appsMacOSHides = [unverified]
+        settings.hidden = ["bundle:\(unverified)"]
+        #expect(settings.appsThatPauseHiding.isEmpty)
+    }
+
+    @Test func anAppShownUnderAnAssertionIsForgotten() {
+        var settings = IceSettings()
+        settings.appsMacOSHides = [unverified, stats]
+        settings.recordAppsMacOSHides(dropped: [], shownWhileHiding: [stats])
+        #expect(settings.appsMacOSHides == [unverified])
+    }
+}

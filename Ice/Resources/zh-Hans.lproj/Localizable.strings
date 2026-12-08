@@ -27,7 +27,7 @@
 "app.general.items.show" = "显示";
 "app.general.items.hide" = "隐藏";
 "app.general.items.empty" = "还没有找到菜单栏项目。";
-"app.general.items.hiddenByMacOS" = "Ice 2 隐藏其他项目时，macOS 会隐藏此 App 的图标。";
+"app.general.items.hiddenByMacOS" = "macOS 无法验证此 App（例如未经公证），所以只要 Ice 2 隐藏了任何项目，macOS 就会去掉它的图标。";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2 隐藏项目时，macOS 会隐藏“专注模式”、“音频和视频控制”及部分其他“控制中心”图标。";
 "app.general.items.note" = "隐藏的项目都放在 Ice Bar 里。点按 Ice 图标即可打开。拖移可更改顺序。提示：按住 Command 键把隐藏的 App 拖到菜单栏中 Ice 图标旁边，它们的菜单就会在附近打开。";
 "app.system.battery" = "电池";
@@ -58,3 +58,7 @@
 "app.general.showInMenuBarHint" = "Ice 图标隐藏时，无法打开 Ice Bar，隐藏的项目也会保持隐藏。如果 Ice 2 启动时图标处于隐藏状态，会打开设置以便你重新开启。";
 "app.backup.contents.language" = "语言";
 "app.backup.contents.showInMenuBar" = "在菜单栏中显示";
+"app.general.items.pauseForAppsMacOSHides" = "运行 macOS 无法显示的 App 时暂停隐藏";
+"app.general.items.pauseForAppsMacOSHidesHint" = "只要 Ice 2 隐藏了任何项目，macOS 就会去掉它无法验证的 App（例如未经公证的 App）的图标。这类 App 运行期间，Ice 2 会停止隐藏，让它的图标显示。在它退出之前，你隐藏的项目也会显示。";
+"app.backup.contents.pausesHidingForAppsMacOSHides" = "运行 macOS 无法显示的 App 时暂停隐藏";
+"app.general.items.pausedForAppsMacOSHides" = "有 macOS 无法显示的 App 正在运行，隐藏已暂停。";

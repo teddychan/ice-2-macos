@@ -27,7 +27,7 @@
 "app.general.items.show" = "表示";
 "app.general.items.hide" = "非表示";
 "app.general.items.empty" = "メニューバー項目はまだ見つかっていません。";
-"app.general.items.hiddenByMacOS" = "Ice 2 がほかの項目を非表示にしている間、macOS はこのアプリのアイコンを非表示にします。";
+"app.general.items.hiddenByMacOS" = "macOS はこのアプリを検証できないため（公証されていないなど）、Ice 2 が何かを非表示にしている間はこのアプリのアイコンを消します。";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2 が項目を非表示にしている間、macOS は集中モード、オーディオとビデオのコントロール、その他一部のコントロールセンターのアイコンを非表示にします。";
 "app.general.items.note" = "非表示の項目は Ice Bar にまとまります。Ice アイコンをクリックすると開きます。ドラッグで順番を変更できます。ヒント：非表示のアプリを command キーを押しながらメニューバーの Ice アイコンの隣にドラッグすると、そのメニューが近くに開きます。";
 "app.system.battery" = "バッテリー";
@@ -58,3 +58,7 @@
 "app.general.showInMenuBarHint" = "Ice アイコンを非表示にしている間は Ice Bar を開けず、非表示の項目も非表示のままです。アイコンが非表示の状態で Ice 2 が起動すると、再び表示できるように設定が開きます。";
 "app.backup.contents.language" = "言語";
 "app.backup.contents.showInMenuBar" = "メニューバーに表示";
+"app.general.items.pauseForAppsMacOSHides" = "macOS が表示できないアプリの実行中は非表示を一時停止";
+"app.general.items.pauseForAppsMacOSHidesHint" = "Ice 2 が何かを非表示にしていると、macOS は検証できないアプリ（公証されていないアプリなど）のアイコンを消します。そのようなアプリの実行中は Ice 2 が非表示をやめるので、そのアイコンが表示されます。アプリを終了するまで、非表示にした項目も表示されます。";
+"app.backup.contents.pausesHidingForAppsMacOSHides" = "macOS が表示できないアプリの実行中は非表示を一時停止";
+"app.general.items.pausedForAppsMacOSHides" = "macOS が表示できないアプリが実行中のため、非表示を一時停止しています。";
