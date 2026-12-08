@@ -111,7 +111,7 @@ private struct ItemRow: View {
             Spacer()
             // Learning can be wrong; forgetting one app resumes hiding without turning the
             // whole pause off.
-            if model.isAppMacOSHides(item) {
+            if model.isAppMacOSHides(item) || model.isPausingHiding(item) {
                 Button(L("app.general.items.forget")) { menuBar.forget(item) }
                     .help(L("app.general.items.forgetHelp"))
             }

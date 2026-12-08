@@ -64,6 +64,9 @@ struct MacOSHiddenApps: Equatable {
         /// The running apps just before and just after the read: bundle → process.
         var runningBefore: [String: Process]
         var runningAfter: [String: Process]
+        /// Every running process after the read, including second copies of one bundle that
+        /// `runningAfter` leaves out. Nil means just `runningAfter`'s.
+        var alive: Set<Process>?
         /// The hidden item ids (see ``MenuBarItem/id``).
         var hidden: Set<String>
         /// The apps already learned (see ``IceSettings/appsMacOSHides``).
@@ -120,7 +123,7 @@ struct MacOSHiddenApps: Equatable {
     /// Records one read and returns what it proves.
     mutating func record(_ observation: Observation) -> Verdict {
         // A process that quit or was replaced is no longer under suspicion, nor ruled out.
-        let alive = Set(observation.runningAfter.values)
+        let alive = observation.alive ?? Set(observation.runningAfter.values)
         suspects = suspects.filter { alive.contains($0.value) }
         cleared = cleared.intersection(alive)
         guard observation.isComplete else {
