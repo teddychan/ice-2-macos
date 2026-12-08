@@ -59,6 +59,12 @@ struct HidingPolicyTests {
         ))
         #expect(configuration.systemItems == [0, 1, 2, 3, 4, 5, 7, 8])
     }
+
+    @Test func aCameraInUseTakesNoAssertion() {
+        #expect(HidingPolicy.configuration(
+            hidden: ["bundle:com.getdropbox.dropbox", "system:1"], runningBundles: running, cameraInUse: true
+        ) == nil)
+    }
 }
 
 /// macOS hides some apps' items whenever any assertion is active (see ``MacOSHiddenApps``).
