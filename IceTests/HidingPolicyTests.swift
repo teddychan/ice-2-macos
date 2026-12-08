@@ -3,6 +3,7 @@
 //  IceTests
 //
 
+import ApplicationServices
 import DragonKit
 import Foundation
 import Testing
@@ -163,8 +164,8 @@ private extension MacOSHiddenApps {
             identifiers: identifiers,
             isComplete: true,
             hiding: concealing ? .confirmed(allowed: running) : .nothing,
-            runningBefore: pids.filter { running.contains($0.key) },
-            runningAfter: pids.filter { running.contains($0.key) },
+            runningBefore: pids.filter { running.contains($0.key) }.mapValues { Process(pid: $0) },
+            runningAfter: pids.filter { running.contains($0.key) }.mapValues { Process(pid: $0) },
             hidden: hidden
         ))
     }
@@ -194,12 +195,17 @@ struct PauseForAppsMacOSHidesTests {
             onScreen: onScreen,
             isComplete: isComplete,
             hiding: hiding,
-            runningBefore: running,
-            runningAfter: runningAfter ?? running,
+            runningBefore: running.mapValues(proc),
+            runningAfter: (runningAfter ?? running).mapValues(proc),
             hidden: ["bundle:\(dropbox)"],
             learned: learned,
-            settled: Set(running.values)
+            settled: Set(running.values.map(proc))
         )
+    }
+
+    /// The test's processes all have no launch time unless a test says otherwise.
+    private func proc(_ pid: Int32) -> MacOSHiddenApps.Process {
+        MacOSHiddenApps.Process(pid: pid)
     }
 
     private var allowed: MacOSHiddenApps.Hiding { .confirmed(allowed: [unverified, stats]) }
@@ -263,11 +269,11 @@ struct PauseForAppsMacOSHidesTests {
         _ = apps.record(observation(onScreen: [unverified: pid, stats: 700, dropbox: 600], hiding: .nothing))
         let under = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
         #expect(under.learn.isEmpty, "one missing row only makes a suspect")
-        #expect(apps.suspects == [unverified: pid])
+        #expect(apps.suspects == [unverified: proc(pid)])
 
         let after = apps.record(observation(onScreen: [unverified: pid, stats: 700, dropbox: 600], hiding: .nothing))
 
-        #expect(after.learn == [unverified: pid])
+        #expect(after.learn == [unverified: proc(pid)])
         #expect(apps.suspects.isEmpty)
     }
 
@@ -280,7 +286,7 @@ struct PauseForAppsMacOSHidesTests {
         let after = apps.record(observation(onScreen: [stats: 700], hiding: .nothing))
 
         #expect(after.learn.isEmpty)
-        #expect(apps.cleared.contains(pid))
+        #expect(apps.cleared.contains(proc(pid)))
         _ = apps.record(observation(onScreen: [unverified: pid, stats: 700], hiding: .nothing))
         _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
         #expect(apps.suspects.isEmpty, "a cleared process is never suspected again")
@@ -300,7 +306,7 @@ struct PauseForAppsMacOSHidesTests {
         // The after read fails: no verdict, the suspect waits for a good one.
         let failed = apps.record(observation(onScreen: [:], hiding: .nothing, isComplete: false))
         #expect(failed.learn.isEmpty)
-        #expect(apps.suspects == [unverified: pid])
+        #expect(apps.suspects == [unverified: proc(pid)])
     }
 
     @Test func aRelaunchedProcessIsNotTheSameEvidence() {
@@ -313,7 +319,7 @@ struct PauseForAppsMacOSHidesTests {
         #expect(apps.suspects.isEmpty)
 
         _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
-        #expect(apps.suspects == [unverified: pid])
+        #expect(apps.suspects == [unverified: proc(pid)])
         // Relaunched before the after read: the suspect is dropped, nothing is learned.
         let after = apps.record(observation(onScreen: [unverified: pid + 1, stats: 700], hiding: .nothing, runningAfter: relaunched))
         #expect(after.learn.isEmpty)
@@ -344,7 +350,7 @@ struct PauseForAppsMacOSHidesTests {
     @Test func forgettingAProcessStopsItBeingSuspected() {
         var apps = MacOSHiddenApps()
         _ = apps.record(observation(onScreen: [unverified: pid, stats: 700], hiding: .nothing))
-        apps.clear(pid)
+        apps.clear(proc(pid))
         _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
         #expect(apps.suspects.isEmpty)
     }
@@ -384,8 +390,306 @@ struct PauseForAppsMacOSHidesTests {
         let verdict = learnUnverified(&apps)
         settings.recordAppsMacOSHides(learned: verdict.learn.mapValues { _ in build }, forgotten: verdict.forget)
         #expect(settings.appsMacOSHides == [unverified: build])
+        #expect(settings.order.contains("bundle:\(unverified)"), "so Settings can list it with Forget")
 
         settings.recordAppsMacOSHides(learned: [:], forgotten: [unverified])
         #expect(settings.appsMacOSHides.isEmpty)
+    }
+}
+
+/// Process identity and the baseline gate (issue 572, second review).
+struct MacOSHiddenAppsLifecycleTests {
+    private let unverified = "com.example.unverified"
+    private let stats = "eu.exelban.Stats"
+
+    private func observation(
+        onScreen: [String: Int32],
+        hiding: MacOSHiddenApps.Hiding,
+        running: [String: MacOSHiddenApps.Process],
+        isComplete: Bool = true
+    ) -> MacOSHiddenApps.Observation {
+        MacOSHiddenApps.Observation(
+            onScreen: onScreen, isComplete: isComplete, hiding: hiding,
+            runningBefore: running, runningAfter: running, hidden: ["system:1"]
+        )
+    }
+
+    @Test func aReusedPIDDoesNotInheritAnExclusion() {
+        let first = MacOSHiddenApps.Process(pid: 501, launched: Date(timeIntervalSince1970: 100))
+        let reused = MacOSHiddenApps.Process(pid: 501, launched: Date(timeIntervalSince1970: 900))
+        let allowed = MacOSHiddenApps.Hiding.confirmed(allowed: [unverified, stats])
+        var apps = MacOSHiddenApps()
+        apps.clear(first)
+        _ = apps.record(observation(onScreen: [unverified: 501], hiding: .nothing, running: [unverified: first]))
+        _ = apps.record(observation(onScreen: [:], hiding: allowed, running: [unverified: first]))
+        #expect(apps.suspects.isEmpty, "the forgotten process stays excluded")
+
+        // The app quits, and a new process gets the same pid: the exclusion went with the old one.
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed, running: [stats: .init(pid: 700)]))
+        #expect(apps.cleared.isEmpty, "pruned when the process exits")
+        _ = apps.record(observation(onScreen: [unverified: 501], hiding: .nothing, running: [unverified: reused]))
+        _ = apps.record(observation(onScreen: [:], hiding: allowed, running: [unverified: reused]))
+        #expect(apps.suspects == [unverified: reused])
+    }
+
+    @Test func onlyACompleteSettledReadWithoutAnAssertionIsABaseline() {
+        let running: [String: MacOSHiddenApps.Process] = [stats: .init(pid: 700)]
+        var apps = MacOSHiddenApps()
+        #expect(!apps.hasBaseline)
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .unsettled, running: running))
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: running, isComplete: false))
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .confirmed(allowed: [stats]), running: running))
+        #expect(!apps.hasBaseline)
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: running))
+        #expect(apps.hasBaseline)
+        apps.requireBaseline()
+        #expect(!apps.hasBaseline)
+    }
+
+    @Test func droppedSuspectsAreClearedSoTheirPauseEnds() {
+        let process = MacOSHiddenApps.Process(pid: 501)
+        let running = [unverified: process]
+        var apps = MacOSHiddenApps()
+        _ = apps.record(observation(onScreen: [unverified: 501], hiding: .nothing, running: running))
+        _ = apps.record(observation(onScreen: [:], hiding: .confirmed(allowed: [unverified]), running: running))
+        #expect(apps.suspects == [unverified: process])
+        apps.dropSuspects()
+        #expect(apps.suspects.isEmpty)
+        #expect(apps.cleared == [process])
+    }
+
+    @Test @MainActor func settingsListsARememberedAppThatIsNotOnScreenWithItsForget() throws {
+        let (_, suite) = ScratchDefaults.make(label: "Settings")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.recordAppsMacOSHides(learned: [unverified: "1.0"], forgotten: [])
+
+        let row = try #require(model.listedItems.first { $0.id == "bundle:\(unverified)" })
+        #expect(model.isAppMacOSHides(row))
+        #expect(model.isHiddenByMacOS(row))
+
+        model.forgetAppMacOSHides(unverified)
+        #expect(!model.listedItems.contains { $0.id == "bundle:\(unverified)" })
+    }
+}
+
+/// The bridge's walk over MenuBarAgent's tree, on a fake tree: any failed read of the tree's
+/// shape, or a walk the caps cut short, makes the snapshot incomplete.
+struct MenuBarAgentWalkTests {
+    private let apps: [NSNumber: [AnyHashable: Any]] = [42: ["bundle": "com.example.app", "name": "App"]]
+    private let clock: [String: Any] = ["AXIdentifier": "com.apple.menuextra.clock", "AXTitle": "Clock"]
+    private let app: [String: Any] = ["pid": 42]
+
+    private func failure(_ error: AXError) -> NSNumber {
+        NSNumber(value: error.rawValue)
+    }
+
+    private func walk(_ windows: [[String: Any]]) -> (rows: [[String: String]], complete: Bool) {
+        var complete: ObjCBool = false
+        let rows = ICEMenuBarAgentSnapshotOfFakeTree(["AXChildren": windows], apps, &complete)
+        return (rows, complete.boolValue)
+    }
+
+    private func window(_ groups: [[String: Any]]) -> [String: Any] {
+        ["AXRole": "AXWindow", "AXChildren": groups]
+    }
+
+    @Test func aWholeReadIsComplete() {
+        let result = walk([window([["AXChildren": [app, clock]]])])
+        #expect(result.complete)
+        #expect(result.rows.contains { $0["bundle"] == "com.example.app" && $0["pid"] == "42" })
+        #expect(result.rows.contains { $0["identifier"] == "com.apple.menuextra.clock" })
+    }
+
+    @Test func aFailedRoleReadIsIncomplete() {
+        let unreadable: [String: Any] = ["errors": ["AXRole": failure(.cannotComplete)], "AXChildren": [app]]
+        #expect(!walk([unreadable, window([["AXChildren": [clock]]])]).complete)
+    }
+
+    @Test func aFailedOwnerReadIsIncomplete() {
+        let item: [String: Any] = ["pidError": failure(.cannotComplete)]
+        #expect(!walk([window([["AXChildren": [item, clock]]])]).complete)
+    }
+
+    @Test func anOwnerThatQuitIsIncomplete() {
+        #expect(!walk([window([["AXChildren": [["pid": 77], clock]]])]).complete)
+    }
+
+    @Test func aFailedChildrenReadIsIncomplete() {
+        let group: [String: Any] = ["errors": ["AXChildren": failure(.invalidUIElement)]]
+        #expect(!walk([window([group, ["AXChildren": [clock]]])]).complete)
+    }
+
+    @Test func aWalkCutShortByTheDepthCapIsIncomplete() {
+        var nested: [String: Any] = app
+        for _ in 0..<6 {
+            nested = ["AXChildren": [nested]]
+        }
+        #expect(!walk([window([nested, ["AXChildren": [clock]]])]).complete)
+    }
+
+    @Test func anEmptyReadIsIncomplete() {
+        #expect(!walk([window([])]).complete)
+        #expect(!walk([]).complete)
+    }
+
+    @Test func aMissingAttributeIsNotAFailure() {
+        // Groups have no identifier (no value), which is not a failed read.
+        let group: [String: Any] = ["AXChildren": [app, clock], "errors": ["AXIdentifier": failure(.attributeUnsupported)]]
+        #expect(walk([window([group])]).complete)
+    }
+}
+
+/// Stands in for MenuBarAgent: hands out the queued snapshots (the last one repeats) and
+/// records reads, activations and invalidations.
+private final class FakeMenuBarAgent: @unchecked Sendable {
+    private let lock = NSLock()
+    private var queue: [MenuBarAgentClient.Snapshot]
+    private(set) var events: [String] = []
+    var completions: [(Error?) -> Void] = []
+
+    init(_ snapshots: [MenuBarAgentClient.Snapshot]) {
+        queue = snapshots
+    }
+
+    func setSnapshots(_ snapshots: [MenuBarAgentClient.Snapshot]) {
+        lock.withLock { queue = snapshots }
+    }
+
+    func count(_ event: String) -> Int {
+        lock.withLock { events.filter { $0 == event }.count }
+    }
+
+    private func log(_ event: String) {
+        lock.withLock { events.append(event) }
+    }
+
+    private func next() -> MenuBarAgentClient.Snapshot {
+        lock.withLock {
+            events.append("read")
+            return queue.count > 1 ? queue.removeFirst() : queue[0]
+        }
+    }
+
+    func client(settle: Duration = .zero, recheck: Duration = .milliseconds(20)) -> MenuBarAgentClient {
+        var client = MenuBarAgentClient(
+            isAvailable: { true },
+            isTrusted: { true },
+            snapshot: { [self] in next() },
+            activate: { [self] _, _, completion in
+                log("activate")
+                completions.append(completion)
+                return NSObject()
+            },
+            invalidate: { [self] assertion in
+                if assertion != nil {
+                    log("invalidate")
+                }
+            }
+        )
+        client.settleTime = settle
+        client.recheckDelay = recheck
+        client.installsEventTap = false
+        return client
+    }
+
+    static let complete = MenuBarAgentClient.Snapshot(
+        rows: [["identifier": "com.apple.menuextra.clock", "name": "Clock"]], isComplete: true
+    )
+    static let incomplete = MenuBarAgentClient.Snapshot(rows: [], isComplete: false, reason: "test")
+}
+
+/// The controller's hiding lifecycle around reads, with MenuBarAgent faked: it never hides
+/// before a baseline, a failed read releases the assertion and keeps the last discovery, and
+/// rechecks are bounded and stop at sleep.
+@MainActor
+struct MenuBarControllerLifecycleTests {
+    private func makeModel(_ suite: String) throws -> SettingsModel {
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        return model
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test func hidingWaitsForACompleteSettledReadAtStartup() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client(settle: .milliseconds(60)))
+
+        // An app launch synchronizes before any read: nothing may hide yet.
+        controller.synchronize()
+        #expect(agent.count("activate") == 0)
+        // The first read comes too soon after launch to count.
+        await controller.refresh()
+        #expect(agent.count("activate") == 0)
+
+        await waitUntil { agent.count("activate") > 0 }
+        #expect(agent.count("activate") == 1)
+        #expect(agent.events.first == "read")
+        #expect(agent.count("read") >= 2, "a settled read came before hiding")
+        controller.quit()
+    }
+
+    @Test func aFailedReadReleasesTheAssertionKeepsDiscoveryAndRetries() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try makeModel(suite)
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: model, client: agent.client())
+        await controller.refresh()
+        #expect(agent.count("activate") == 1)
+        agent.completions.last?(nil)
+        try await Task.sleep(for: .milliseconds(50))  // the completion confirms on the main actor
+        let discovered = model.discovered
+
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        await controller.refresh()
+
+        #expect(agent.count("invalidate") >= 1, "fail open: the failed read released the assertion")
+        #expect(model.discovered == discovered, "the last good discovery stays")
+        await waitUntil { agent.count("activate") == 2 }
+        #expect(agent.count("activate") == 2, "a complete read later hides again")
+        controller.quit()
+    }
+
+    @Test func anIncompleteRecheckIsRetriedNotLost() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client())
+
+        await controller.refresh()
+
+        await waitUntil { agent.count("activate") > 0 }
+        #expect(agent.count("activate") == 1)
+        #expect(agent.count("read") == 3)
+        controller.quit()
+    }
+
+    @Test func rechecksAreBoundedAndStopAtSleep() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.incomplete])
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client(recheck: .milliseconds(5)))
+
+        await controller.refresh()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(agent.count("read") == 1 + MenuBarController.maxRechecks)
+        #expect(agent.count("activate") == 0, "never hides from failed reads")
+
+        await controller.refresh()
+        controller.sleep()
+        let reads = agent.count("read")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(agent.count("read") == reads, "no read while asleep")
+        controller.synchronize()
+        #expect(agent.count("activate") == 0, "and nothing hides while asleep")
     }
 }

@@ -30,7 +30,18 @@ import Foundation
 /// 3. after: its item is back once that pause has settled.
 /// The same process must be running before and after every read. A failed, empty or partial
 /// read is no evidence. A process that fails step 3 is never suspected again.
+///
+/// Hiding also waits for a baseline: a complete, settled read without an assertion (see
+/// ``hasBaseline``), at launch, after wake and after a failed read, so an affected app that
+/// was already running can be seen before Ice hides anything.
 struct MacOSHiddenApps: Equatable {
+    /// One running process. A pid alone can be reused by a later process; the launch time tells
+    /// them apart.
+    struct Process: Hashable {
+        var pid: Int32
+        var launched: Date?
+    }
+
     /// What Ice held while a snapshot was read.
     enum Hiding: Equatable {
         /// No assertion, for long enough that every item has had time to come back.
@@ -50,51 +61,68 @@ struct MacOSHiddenApps: Equatable {
         /// Whether the read covered the whole tree (see `ICEMenuBarAgentSnapshot`).
         var isComplete: Bool
         var hiding: Hiding
-        /// The running apps just before and just after the read: bundle → pid.
-        var runningBefore: [String: Int32]
-        var runningAfter: [String: Int32]
+        /// The running apps just before and just after the read: bundle → process.
+        var runningBefore: [String: Process]
+        var runningAfter: [String: Process]
         /// The hidden item ids (see ``MenuBarItem/id``).
         var hidden: Set<String>
         /// The apps already learned (see ``IceSettings/appsMacOSHides``).
         var learned: Set<String> = []
         /// The processes that have run long enough to have made their icon.
-        var settled: Set<Int32> = []
+        var settled: Set<Process> = []
     }
 
     /// What one read changes in the learned apps.
     struct Verdict: Equatable {
-        /// Newly learned apps: bundle → the pid that proved it.
-        var learn: [String: Int32] = [:]
+        /// Newly learned apps: bundle → the process that proved it.
+        var learn: [String: Process] = [:]
         /// Apps to forget: their item shows under an assertion, or stays away while Ice pauses.
         var forget: Set<String> = []
     }
 
-    /// Apps with an item on screen in the last settled read without an assertion: bundle → pid.
-    private(set) var seenWithoutAssertion: [String: Int32] = [:]
+    /// Whether a complete, settled read without an assertion has been recorded since the last
+    /// ``requireBaseline()``. Until then Ice holds no assertion.
+    private(set) var hasBaseline = false
+    /// Apps with an item on screen in the last settled read without an assertion.
+    private(set) var seenWithoutAssertion: [String: Process] = [:]
     /// Bundles whose item macOS hides now, although they aren't set to Hide.
     private(set) var bundles: Set<String> = []
     /// Whether the last settled read without an assertion showed a Control Center icon that macOS
     /// hides whenever Ice hides anything (see ``MenuBarItem/isHiddenByMacOSWhileHiding(identifier:)``).
     private(set) var hasControlCenterIconsMacOSHides = false
-    /// Apps whose item went missing under an assertion, not yet seen back without one: bundle →
-    /// pid. Hiding pauses for them so the next read can tell.
-    private(set) var suspects: [String: Int32] = [:]
-    /// Processes ruled out, or forgotten from Settings: never suspected again.
-    private(set) var cleared: Set<Int32> = []
+    /// Apps whose item went missing under an assertion, not yet seen back without one. Hiding
+    /// pauses for them so the next read can tell.
+    private(set) var suspects: [String: Process] = [:]
+    /// Processes ruled out, or forgotten from Settings: never suspected again while they run.
+    private(set) var cleared: Set<Process> = []
     /// Settled reads in a row, while Ice held no assertion, in which a learned app's running,
     /// settled process had no item.
     private var misses: [String: Int] = [:]
 
-    /// Rules a process out, so it is never suspected again (Forget in Settings).
-    mutating func clear(_ pid: Int32) {
-        cleared.insert(pid)
-        suspects = suspects.filter { $0.value != pid }
+    /// Asks for a new baseline before Ice hides again: at launch, on wake, after a failed read.
+    mutating func requireBaseline() {
+        hasBaseline = false
+    }
+
+    /// Rules a process out, so it is never suspected again while it runs (Forget in Settings).
+    mutating func clear(_ process: Process) {
+        cleared.insert(process)
+        suspects = suspects.filter { $0.value != process }
+    }
+
+    /// Gives up on the suspects that no read could check in time: they are cleared, so their
+    /// pause ends and doesn't come back for those processes.
+    mutating func dropSuspects() {
+        cleared.formUnion(suspects.values)
+        suspects = [:]
     }
 
     /// Records one read and returns what it proves.
     mutating func record(_ observation: Observation) -> Verdict {
-        // A process that quit or was replaced is no longer under suspicion.
-        suspects = suspects.filter { observation.runningAfter[$0.key] == $0.value }
+        // A process that quit or was replaced is no longer under suspicion, nor ruled out.
+        let alive = Set(observation.runningAfter.values)
+        suspects = suspects.filter { alive.contains($0.value) }
+        cleared = cleared.intersection(alive)
         guard observation.isComplete else {
             return Verdict()
         }
@@ -112,18 +140,19 @@ struct MacOSHiddenApps: Equatable {
 
     private mutating func recordWithoutAssertion(
         _ observation: Observation,
-        steady: [String: Int32],
+        steady: [String: Process],
         hiddenBundles: Set<String>
     ) -> Verdict {
-        seenWithoutAssertion = observation.onScreen.filter { steady[$0.key] == $0.value }
+        hasBaseline = true
+        seenWithoutAssertion = steady.filter { observation.onScreen[$0.key] == $0.value.pid }
         hasControlCenterIconsMacOSHides = observation.identifiers.contains(where: MenuBarItem.isHiddenByMacOSWhileHiding)
         bundles = []
         var verdict = Verdict()
-        for (bundle, pid) in suspects where steady[bundle] == pid {
-            if observation.onScreen[bundle] == pid {
-                verdict.learn[bundle] = pid
+        for (bundle, process) in suspects where steady[bundle] == process {
+            if observation.onScreen[bundle] == process.pid {
+                verdict.learn[bundle] = process
             } else {
-                cleared.insert(pid)
+                cleared.insert(process)
             }
             suspects[bundle] = nil
         }
@@ -131,8 +160,8 @@ struct MacOSHiddenApps: Equatable {
         // pause (it turned its icon off, say): forget it after two such reads in a row.
         for bundle in observation.learned.subtracting(hiddenBundles) {
             guard
-                let pid = steady[bundle], observation.settled.contains(pid),
-                observation.onScreen[bundle] != pid
+                let process = steady[bundle], observation.settled.contains(process),
+                observation.onScreen[bundle] != process.pid
             else {
                 misses[bundle] = nil
                 continue
@@ -141,7 +170,7 @@ struct MacOSHiddenApps: Equatable {
             if misses[bundle, default: 0] >= 2 {
                 verdict.forget.insert(bundle)
                 misses[bundle] = nil
-                cleared.insert(pid)
+                cleared.insert(process)
             }
         }
         return verdict
@@ -150,23 +179,23 @@ struct MacOSHiddenApps: Equatable {
     private mutating func recordUnderAssertion(
         _ observation: Observation,
         allowed: Set<String>,
-        steady: [String: Int32],
+        steady: [String: Process],
         hiddenBundles: Set<String>
     ) -> Verdict {
         misses = [:]
         // Still running as the same process, allowed by this assertion, not set to Hide, and gone.
-        let missing = seenWithoutAssertion.filter { bundle, pid in
-            steady[bundle] == pid && allowed.contains(bundle) && !hiddenBundles.contains(bundle)
+        let missing = seenWithoutAssertion.filter { bundle, process in
+            steady[bundle] == process && allowed.contains(bundle) && !hiddenBundles.contains(bundle)
                 && observation.onScreen[bundle] == nil
         }
         bundles = Set(missing.keys)
-        for (bundle, pid) in missing where !cleared.contains(pid) && !observation.learned.contains(bundle) {
-            suspects[bundle] = pid
+        for (bundle, process) in missing where !cleared.contains(process) && !observation.learned.contains(bundle) {
+            suspects[bundle] = process
         }
         // Shown under an assertion: macOS matches this app now (a notarized update, say).
         var verdict = Verdict()
         verdict.forget = observation.learned.filter { bundle in
-            observation.onScreen[bundle].map { steady[bundle] == $0 } ?? false
+            observation.onScreen[bundle].map { steady[bundle]?.pid == $0 } ?? false
         }
         return verdict
     }
