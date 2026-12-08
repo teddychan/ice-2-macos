@@ -212,7 +212,10 @@ final class MenuBarController {
             // No evidence, and no discovery either: the last good list stays. Fail open until a
             // complete read without an assertion (synchronize() releases it and rechecks).
             logger.notice("Menu bar read incomplete: \(snapshot.reason ?? "unknown", privacy: .public)")
-            recordFailedRead(whileHiding: assertion != nil || pendingAssertion != nil)
+            // Only a read that began and ended under one held assertion says hiding breaks
+            // reads; one that overlapped a change (an app launch, a new hidden item) doesn't
+            // count toward the back-off. Either way synchronize() releases below.
+            recordFailedRead(whileHiding: unchanged && (assertion != nil || pendingAssertion != nil))
             macOSHiddenApps.requireBaseline()
             synchronize()
             return
