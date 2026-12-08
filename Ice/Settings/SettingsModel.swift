@@ -131,14 +131,23 @@ final class SettingsModel {
     }
 
     /// The items Settings lists, in order.
+    /// Remembered and paused apps are listed even when not on screen, so each has its Forget.
     var listedItems: [MenuBarItem] {
-        settings.listedItems(discovered: discovered, hiddenByMacOS: hiddenByMacOS)
+        settings.listedItems(discovered: discovered, hiddenByMacOS: macOSHidesItemIDs)
+    }
+
+    /// The items macOS hides now, plus the apps Ice remembers for it and the ones hiding is
+    /// paused for.
+    private var macOSHidesItemIDs: Set<String> {
+        hiddenByMacOS
+            .union(settings.appsMacOSHides.keys.map { "bundle:\($0)" })
+            .union(pausedFor.map { "bundle:\($0)" })
     }
 
     /// Whether `item`'s row gives the cause: macOS hides its icon now, or would if hiding weren't
-    /// paused for it.
+    /// paused for it, or Ice remembers that it does.
     func isHiddenByMacOS(_ item: MenuBarItem) -> Bool {
-        (hiddenByMacOS.contains(item.id) || isPausingHiding(item)) && !isHidden(item)
+        macOSHidesItemIDs.contains(item.id) && !isHidden(item)
     }
 
     func isHidden(_ item: MenuBarItem) -> Bool {

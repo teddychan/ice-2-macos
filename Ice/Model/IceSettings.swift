@@ -78,7 +78,9 @@ extension IceSettings {
     /// list but keeps its place in the order for when it returns.
     func listedItems(discovered: [MenuBarItem], hiddenByMacOS: Set<String> = []) -> [MenuBarItem] {
         let present = Dictionary(discovered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return order.compactMap { id in
+        // An app macOS hides may never have been on screen for Ice to order it.
+        let unordered = hiddenByMacOS.subtracting(order).sorted()
+        return (order + unordered).compactMap { id in
             if let item = present[id] {
                 return item
             }
@@ -117,6 +119,10 @@ extension IceSettings {
     /// Applies one read's verdict: `learned` maps each newly proven app to its build, and
     /// `forgotten` lists apps to drop.
     mutating func recordAppsMacOSHides(learned: [String: String], forgotten: Set<String> = []) {
+        // A learned app joins the order (if it isn't there yet) so Settings can list and move it.
+        for bundle in learned.keys.sorted() where !order.contains("bundle:\(bundle)") {
+            order.append("bundle:\(bundle)")
+        }
         var updated = appsMacOSHides.merging(learned) { _, new in new }
         for bundle in forgotten {
             updated[bundle] = nil

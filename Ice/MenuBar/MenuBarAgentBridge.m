@@ -56,25 +56,68 @@ id ICEMenuBarAgentActivate(NSArray<NSNumber *> *systemItems, NSArray<NSString *>
     }
 }
 
-// Set when a read of the tree's shape on this thread failed in a way that can leave a snapshot
-// partial (a timeout, an element that went away mid-walk, Accessibility turned off), as opposed
-// to an element that simply has no children. ICEMenuBarAgentSnapshot runs on one thread.
-static _Thread_local BOOL ICEReadIncomplete;
+// Every read of the tree goes through a reader, so a test can walk a fake tree with the same
+// code (ICEMenuBarAgentSnapshotOfFakeTree). Elements are CFTypeRefs: AXUIElementRefs for real.
+typedef struct {
+    AXError (*copyAttribute)(CFTypeRef element, CFStringRef key, CFTypeRef *value);
+    AXError (*getPid)(CFTypeRef element, pid_t *pid);
+    /// The app behind `pid`: `bundle` (absent for a process without one) and `name`, or nil
+    /// when no such process runs any more.
+    NSDictionary *_Nullable (*appForPid)(pid_t pid);
+} ICEAXReader;
 
-static id ICEAttribute(AXUIElementRef element, CFStringRef key) {
+static AXError ICERealCopyAttribute(CFTypeRef element, CFStringRef key, CFTypeRef *value) {
+    return AXUIElementCopyAttributeValue((AXUIElementRef)element, key, value);
+}
+
+static AXError ICERealGetPid(CFTypeRef element, pid_t *pid) {
+    return AXUIElementGetPid((AXUIElementRef)element, pid);
+}
+
+static NSDictionary *ICERealAppForPid(pid_t pid) {
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    if (!app) return nil;
+    NSString *bundle = app.bundleIdentifier;
+    if (!bundle) return @{};
+    return @{@"bundle": bundle, @"name": app.localizedName ?: bundle};
+}
+
+static const ICEAXReader ICERealReader = {ICERealCopyAttribute, ICERealGetPid, ICERealAppForPid};
+static _Thread_local const ICEAXReader *ICEReader = &ICERealReader;
+
+// Set when a read of the tree's shape on this thread failed in a way that can leave a snapshot
+// partial (a timeout, an element that went away mid-walk, Accessibility turned off, a process
+// that quit mid-walk, the walk's depth or size cap), as opposed to an element that simply has
+// no such attribute. A snapshot runs on one thread. `ICEReadIncompleteReason` says why, for logs.
+static _Thread_local BOOL ICEReadIncomplete;
+static _Thread_local const char *ICEReadIncompleteReason;
+
+static void ICEMarkIncomplete(const char *reason) {
+    if (!ICEReadIncomplete) ICEReadIncompleteReason = reason;
+    ICEReadIncomplete = YES;
+}
+
+/// A read whose failure means nothing for the tree's shape (a title, a description).
+static id ICEAttribute(CFTypeRef element, CFStringRef key) {
     CFTypeRef value = NULL;
-    if (AXUIElementCopyAttributeValue(element, key, &value) != kAXErrorSuccess) return nil;
+    if (ICEReader->copyAttribute(element, key, &value) != kAXErrorSuccess) return nil;
     return CFBridgingRelease(value);
 }
 
-static NSArray *ICEChildren(AXUIElementRef element) {
+/// A read the walk depends on (children, a role, an identifier): a failure other than "the
+/// element has no such attribute" makes the snapshot incomplete.
+static id ICEStructuralAttribute(CFTypeRef element, CFStringRef key) {
     CFTypeRef value = NULL;
-    AXError error = AXUIElementCopyAttributeValue(element, kAXChildrenAttribute, &value);
+    AXError error = ICEReader->copyAttribute(element, key, &value);
     if (error != kAXErrorSuccess) {
-        if (error != kAXErrorNoValue && error != kAXErrorAttributeUnsupported) ICEReadIncomplete = YES;
-        return @[];
+        if (error != kAXErrorNoValue && error != kAXErrorAttributeUnsupported) ICEMarkIncomplete("attribute read failed");
+        return nil;
     }
-    id children = CFBridgingRelease(value);
+    return CFBridgingRelease(value);
+}
+
+static NSArray *ICEChildren(CFTypeRef element) {
+    id children = ICEStructuralAttribute(element, kAXChildrenAttribute);
     return [children isKindOfClass:NSArray.class] ? children : @[];
 }
 
@@ -82,7 +125,7 @@ static NSArray *ICEChildren(AXUIElementRef element) {
 /// MenuBarAgent hosts an extra either directly (the extra's own element) or, on some
 /// displays, as SystemUIServer's application → menu bar → extra, so an element without
 /// a description is searched; only a leaf without one is an extra that has no name.
-static void ICECollectSystemUIExtras(AXUIElementRef element, NSUInteger depth,
+static void ICECollectSystemUIExtras(CFTypeRef element, NSUInteger depth,
                                      NSMutableArray<NSString *> *extras, BOOL *unnamed) {
     id extra = ICEAttribute(element, kAXDescriptionAttribute);
     if ([extra isKindOfClass:NSString.class] && [extra length]) {
@@ -98,21 +141,31 @@ static void ICECollectSystemUIExtras(AXUIElementRef element, NSUInteger depth,
         return;
     }
     for (id child in children) {
-        ICECollectSystemUIExtras((__bridge AXUIElementRef)child, depth + 1, extras, unnamed);
+        ICECollectSystemUIExtras((__bridge CFTypeRef)child, depth + 1, extras, unnamed);
     }
 }
 
-static void ICECollect(AXUIElementRef element, pid_t agentPID, NSUInteger depth,
+static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
                        NSMutableDictionary<NSString *, NSDictionary *> *items, NSUInteger *budget) {
-    if (*budget == 0) ICEReadIncomplete = YES;
-    if (depth > 4 || *budget == 0) return;
+    // A subtree the caps cut off could hold any app's item.
+    if (*budget == 0) {
+        ICEMarkIncomplete("walk too large");
+        return;
+    }
+    if (depth > 4) {
+        ICEMarkIncomplete("walk too deep");
+        return;
+    }
     (*budget)--;
     pid_t pid = 0;
-    if (AXUIElementGetPid(element, &pid) == kAXErrorSuccess && pid > 0 && pid != agentPID) {
-        NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
-        NSString *bundle = app.bundleIdentifier;
+    if (ICEReader->getPid(element, &pid) != kAXErrorSuccess) {
+        ICEMarkIncomplete("owner read failed");
+    } else if (pid > 0 && pid != agentPID) {
+        NSDictionary *app = ICEReader->appForPid(pid);
+        if (!app) ICEMarkIncomplete("owner quit");
+        NSString *bundle = app[@"bundle"];
         if (bundle) {
-            NSString *name = app.localizedName ?: bundle;
+            NSString *name = app[@"name"] ?: bundle;
             // SystemUIServer hosts several unrelated extras (VPN, …): name the item after
             // the extras it shows, joined, since they can only be hidden together.
             if ([bundle isEqualToString:@"com.apple.systemuiserver"]) {
@@ -137,7 +190,7 @@ static void ICECollect(AXUIElementRef element, pid_t agentPID, NSUInteger depth,
             return;
         }
     }
-    id identifier = ICEAttribute(element, kAXIdentifierAttribute);
+    id identifier = ICEStructuralAttribute(element, kAXIdentifierAttribute);
     if ([identifier isKindOfClass:NSString.class] && [identifier hasPrefix:@"com.apple.menuextra."]) {
         id title = ICEAttribute(element, kAXTitleAttribute);
         if (![title isKindOfClass:NSString.class] || ![title length]) {
@@ -148,31 +201,27 @@ static void ICECollect(AXUIElementRef element, pid_t agentPID, NSUInteger depth,
         return;
     }
     for (id child in ICEChildren(element)) {
-        ICECollect((__bridge AXUIElementRef)child, agentPID, depth + 1, items, budget);
+        ICECollect((__bridge CFTypeRef)child, agentPID, depth + 1, items, budget);
     }
 }
 
-NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL *complete) {
-    if (complete) *complete = NO;
-    if (!AXIsProcessTrusted()) return @[];
-    NSRunningApplication *agent = [NSRunningApplication
-        runningApplicationsWithBundleIdentifier:@"com.apple.MenuBarAgent"].firstObject;
-    if (!agent) return @[];
+/// Walks MenuBarAgent's tree from `root` (its application element) with the current reader.
+static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRef root, pid_t agentPID,
+                                                                       BOOL *complete, NSString **reason) {
     ICEReadIncomplete = NO;
-    AXUIElementRef root = AXUIElementCreateApplication(agent.processIdentifier);
-    AXUIElementSetMessagingTimeout(root, 0.1);
+    ICEReadIncompleteReason = NULL;
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
     NSUInteger budget = 256;
     BOOL sawWindow = NO;
     for (id window in ICEChildren(root)) {
-        AXUIElementRef element = (__bridge AXUIElementRef)window;
-        if (![ICEAttribute(element, kAXRoleAttribute) isEqual:@"AXWindow"]) continue;
+        CFTypeRef element = (__bridge CFTypeRef)window;
+        // A window whose role can't be read could be the menu bar.
+        if (![ICEStructuralAttribute(element, kAXRoleAttribute) isEqual:@"AXWindow"]) continue;
         sawWindow = YES;
         for (id group in ICEChildren(element)) {
-            ICECollect((__bridge AXUIElementRef)group, agent.processIdentifier, 0, items, &budget);
+            ICECollect((__bridge CFTypeRef)group, agentPID, 0, items, &budget);
         }
     }
-    CFRelease(root);
     // Rows are typed as string dictionaries: drop the non-string bookkeeping keys
     // ICECollect keeps while it merges SystemUIServer's extras.
     NSMutableArray *rows = [NSMutableArray arrayWithCapacity:items.count];
@@ -182,7 +231,63 @@ NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL *c
         [rows addObject:clean];
     }
     // A menu bar always has items (the clock, Ice's own icon), so an empty walk is a failed one.
-    if (complete) *complete = sawWindow && rows.count > 0 && !ICEReadIncomplete;
+    if (!sawWindow) ICEMarkIncomplete("no menu bar window");
+    else if (rows.count == 0) ICEMarkIncomplete("no items");
+    if (complete) *complete = !ICEReadIncomplete;
+    if (reason) *reason = ICEReadIncomplete ? @(ICEReadIncompleteReason) : nil;
+    return rows;
+}
+
+NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL *complete, NSString **reason) {
+    if (complete) *complete = NO;
+    if (reason) *reason = @"no Accessibility access or no MenuBarAgent";
+    if (!AXIsProcessTrusted()) return @[];
+    NSRunningApplication *agent = [NSRunningApplication
+        runningApplicationsWithBundleIdentifier:@"com.apple.MenuBarAgent"].firstObject;
+    if (!agent) return @[];
+    AXUIElementRef root = AXUIElementCreateApplication(agent.processIdentifier);
+    AXUIElementSetMessagingTimeout(root, 0.1);
+    NSArray *rows = ICESnapshotWalk(root, agent.processIdentifier, complete, reason);
+    CFRelease(root);
+    return rows;
+}
+
+// MARK: Fake tree, for tests
+
+// Unretained: ARC can't own a thread-local; the caller holds `apps` for the whole walk.
+static _Thread_local __unsafe_unretained NSDictionary<NSNumber *, NSDictionary *> *ICEFakeApps;
+
+static AXError ICEFakeCopyAttribute(CFTypeRef element, CFStringRef key, CFTypeRef *value) {
+    NSDictionary *node = (__bridge NSDictionary *)element;
+    NSNumber *error = node[@"errors"][(__bridge NSString *)key];
+    if (error) return (AXError)error.intValue;
+    id found = node[(__bridge NSString *)key];
+    if (!found) return kAXErrorNoValue;
+    *value = CFBridgingRetain(found);
+    return kAXErrorSuccess;
+}
+
+static AXError ICEFakeGetPid(CFTypeRef element, pid_t *pid) {
+    NSDictionary *node = (__bridge NSDictionary *)element;
+    NSNumber *error = node[@"pidError"];
+    if (error) return (AXError)error.intValue;
+    *pid = [node[@"pid"] intValue] ?: ICEFakeAgentPID;
+    return kAXErrorSuccess;
+}
+
+static NSDictionary *ICEFakeAppForPid(pid_t pid) {
+    return ICEFakeApps[@(pid)];
+}
+
+static const ICEAXReader ICEFakeReader = {ICEFakeCopyAttribute, ICEFakeGetPid, ICEFakeAppForPid};
+
+NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTree(
+    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, BOOL *complete) {
+    ICEFakeApps = apps;
+    ICEReader = &ICEFakeReader;
+    NSArray *rows = ICESnapshotWalk((__bridge CFTypeRef)root, ICEFakeAgentPID, complete, NULL);
+    ICEReader = &ICERealReader;
+    ICEFakeApps = nil;
     return rows;
 }
 
