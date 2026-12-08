@@ -87,10 +87,17 @@ if [[ ! "$commit_date" =~ $commit_date_form ]]; then
 fi
 
 # The install goes under $HOME, so an empty or relative HOME must not turn it into
-# /Applications or a path under the checkout, and a symlinked ~/Applications could point anywhere.
+# /Applications or a path under the checkout, a . or .. component (/Users/..) could climb out
+# of it, and a symlinked ~/Applications could point anywhere. The install step also refuses a
+# folder that is /Applications under another name.
 absolute_path_form='^[/][^/]'
 if [[ ! "$HOME" =~ $absolute_path_form ]]; then
   echo "error: HOME must be set to an absolute path." >&2
+  exit 2
+fi
+dot_component_form='(^|[/])[.][.]?([/]|$)'
+if [[ "$HOME" =~ $dot_component_form ]]; then
+  echo "error: HOME must not hold a . or .. path component." >&2
   exit 2
 fi
 if [[ -L "$HOME/Applications" ]]; then
@@ -178,8 +185,8 @@ fi
 # survives rebuilds. "ClipMenu Dev" is the one clipmenu-2's scripts already sign with; the
 # bundle id still keeps each app's grant separate. Without it, fall back to ad-hoc.
 SIGN_IDENTITY="ClipMenu Dev"
-identities=$(security find-identity -p codesigning 2>/dev/null || true)
-if [[ "$identities" =~ "\"$SIGN_IDENTITY\"" ]]; then
+if identities=$(security find-identity -p codesigning 2>/dev/null) \
+  && [[ "$identities" =~ "\"$SIGN_IDENTITY\"" ]]; then
   identity="$SIGN_IDENTITY"
 else
   identity="-"
@@ -214,6 +221,10 @@ fi
 install_path="$HOME/Applications/$DEBUG_NAME.app"
 echo "==> Installing $install_path"
 mkdir -p "$HOME/Applications"
+if [[ "$HOME/Applications" -ef /Applications ]]; then
+  echo "error: HOME/Applications resolves to the system Applications folder; refusing to install there." >&2
+  exit 2
+fi
 rm -rf "$install_path"
 ditto "$app" "$install_path"
 
