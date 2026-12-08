@@ -847,6 +847,76 @@ struct MenuBarControllerStopAndBackoffTests {
         await controller.refresh()
         try await Task.sleep(for: .milliseconds(300))
         #expect(agent.count("read") == 2 + MenuBarController.maxRechecks)
+        #expect(agent.count("activate") == 0)
+
+        // Unlocked: the next timer read is complete, and hiding starts.
+        agent.setSnapshots([FakeMenuBarAgent.complete])
+        await controller.refresh()
+        await waitUntil { agent.count("activate") == 1 }
+        #expect(agent.count("activate") == 1, "recovers on the first complete read")
+        controller.quit()
+    }
+
+    @Test func hidingResumesOnceTheBackoffRunsOut() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(
+            model: try makeModel(suite),
+            client: agent.client(recheck: .milliseconds(5), backoff: .milliseconds(300))
+        )
+        try await hide(controller, agent)
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        await controller.refresh()
+        await waitUntil { agent.count("activate") == 2 }
+        agent.completions.last?(nil)
+        try await Task.sleep(for: .milliseconds(30))
+
+        // Second failure in a row: hiding waits out the back-off...
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        await controller.refresh()
+        try await Task.sleep(for: .milliseconds(100))
+        await controller.refresh()
+        #expect(agent.count("activate") == 2, "still backing off")
+
+        // ...and the first read after it hides again.
+        try await Task.sleep(for: .milliseconds(400))
+        await controller.refresh()
+        #expect(agent.count("activate") == 3, "the cooldown ran out")
+        controller.quit()
+    }
+
+    @Test func aFailedReadThatOverlapsAnActivationDoesntCountTowardTheBackoff() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: model, client: agent.client(recheck: .milliseconds(5), backoff: .seconds(30)))
+        // A baseline, with nothing hidden yet.
+        await controller.refresh()
+        #expect(agent.count("activate") == 0)
+
+        // A read starts with no assertion; an item is hidden while it is in flight; it fails.
+        agent.setReadDelay(0.15)
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        let reads = agent.count("read")
+        let inFlight = Task { await controller.refresh() }
+        await waitUntil { agent.count("read") > reads }
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        controller.synchronize()
+        #expect(agent.count("activate") == 1)
+        await inFlight.value
+        agent.setReadDelay(0)
+        #expect(agent.count("invalidate") >= 1, "every failure still releases")
+        await waitUntil { agent.count("activate") == 2 }
+        agent.completions.last?(nil)
+        try await Task.sleep(for: .milliseconds(30))
+
+        // A real failure while hiding is then the first in a row: it recovers at once.
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        await controller.refresh()
+        await waitUntil { agent.count("activate") == 3 }
+        #expect(agent.count("activate") == 3, "the overlapping failure wasn't counted")
         controller.quit()
     }
 }
