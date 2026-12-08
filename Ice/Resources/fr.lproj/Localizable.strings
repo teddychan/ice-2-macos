@@ -27,7 +27,7 @@
 "app.general.items.show" = "Afficher";
 "app.general.items.hide" = "Masquer";
 "app.general.items.empty" = "Aucun élément de la barre des menus trouvé pour l’instant.";
-"app.general.items.hiddenByMacOS" = "macOS masque l’icône de cette app pendant qu’Ice 2 masque d’autres éléments.";
+"app.general.items.hiddenByMacOS" = "macOS retire l’icône de cette app dès qu’Ice 2 masque quelque chose, car il ne peut pas vérifier l’app (par exemple, elle n’est pas notariée).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS masque Concentration, les commandes audio et vidéo et d’autres icônes du Centre de contrôle pendant qu’Ice 2 masque des éléments.";
 "app.general.items.note" = "Les éléments masqués attendent dans la Ice Bar. Cliquez sur l’icône d’Ice pour l’ouvrir. Faites glisser pour changer l’ordre. Astuce : faites glisser les apps masquées avec Commande à côté de l’icône d’Ice dans la barre des menus pour que leurs menus s’ouvrent tout près.";
 "app.system.battery" = "Batterie";
@@ -58,3 +58,7 @@
 "app.general.showInMenuBarHint" = "Tant que l’icône d’Ice est masquée, vous ne pouvez pas ouvrir la Ice Bar et les éléments masqués restent masqués. Si Ice 2 démarre avec l’icône masquée, les Réglages s’ouvrent pour que vous puissiez la réactiver.";
 "app.backup.contents.language" = "Langue";
 "app.backup.contents.showInMenuBar" = "Afficher dans la barre des menus";
+"app.general.items.pauseForAppsMacOSHides" = "Suspendre le masquage pendant qu’une app que macOS ne peut pas afficher est ouverte";
+"app.general.items.pauseForAppsMacOSHidesHint" = "macOS retire l’icône des apps qu’il ne peut pas vérifier, comme celles qui ne sont pas notariées, dès qu’Ice 2 masque quelque chose. Tant que l’une d’elles est ouverte, Ice 2 cesse de masquer pour que son icône s’affiche. Vos éléments masqués s’affichent aussi jusqu’à ce qu’elle soit fermée.";
+"app.backup.contents.pausesHidingForAppsMacOSHides" = "Suspendre le masquage pendant qu’une app que macOS ne peut pas afficher est ouverte";
+"app.general.items.pausedForAppsMacOSHides" = "Le masquage est suspendu pendant qu’une app que macOS ne peut pas afficher est ouverte.";

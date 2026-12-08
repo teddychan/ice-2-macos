@@ -12,12 +12,12 @@ struct BackupContentsTests {
     @Test func everyStoredSettingHasALine() {
         let stored = Set(Mirror(reflecting: IceSettings()).children.compactMap(\.label))
         let listed = Set(IceSettings.backupContentKeys.map(\.property))
-        // `names` only remembers how to label apps that aren't running; it is not a choice the
-        // user makes, so it has no line of its own.
-        #expect(stored.subtracting(["names"]) == listed)
+        // `names` only remembers how to label apps that aren't running, and `appsMacOSHides` which
+        // apps macOS drops; neither is a choice the user makes, so neither has a line of its own.
+        #expect(stored.subtracting(["names", "appsMacOSHides"]) == listed)
     }
 
     @Test func linesFollowTheSettingsOrder() {
-        #expect(IceSettings.backupContentKeys.map(\.property) == ["launchAtLogin", "language", "showInMenuBar", "hidden", "order"])
+        #expect(IceSettings.backupContentKeys.map(\.property) == ["launchAtLogin", "language", "showInMenuBar", "hidden", "order", "pausesHidingForAppsMacOSHides"])
     }
 }

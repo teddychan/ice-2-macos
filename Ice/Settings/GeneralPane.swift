@@ -57,6 +57,18 @@ private struct GeneralPaneView: View {
                     Label(message, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.secondary)
                 }
+                if model.offersPauseForAppsMacOSHides {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Toggle(L("app.general.items.pauseForAppsMacOSHides"), isOn: $model.pausesHidingForAppsMacOSHides)
+                        Text(L("app.general.items.pauseForAppsMacOSHidesHint"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if model.isHidingPausedForAppsMacOSHides {
+                    Label(L("app.general.items.pausedForAppsMacOSHides"), systemImage: "pause.circle")
+                        .foregroundStyle(.secondary)
+                }
                 if model.listedItems.isEmpty {
                     Text(L("app.general.items.empty"))
                         .foregroundStyle(.secondary)

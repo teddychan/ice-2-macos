@@ -24,7 +24,7 @@ final class SettingsModel {
                 return
             }
             store.save(settings)
-            if settings.hidden != oldValue.hidden {
+            if settings.hidden != oldValue.hidden || settings.appsThatPauseHiding != oldValue.appsThatPauseHiding {
                 onHiddenChange()
             }
             if settings.showInMenuBar != oldValue.showInMenuBar {
@@ -36,7 +36,7 @@ final class SettingsModel {
     /// The items on screen at the last discovery. Not saved.
     private(set) var discovered: [MenuBarItem] = []
 
-    /// Called when the hidden set changes, so the menu bar follows.
+    /// Called when the hidden set or the apps that pause hiding change, so the menu bar follows.
     @ObservationIgnored var onHiddenChange: () -> Void = {}
 
     /// Called when "Show in menu bar" changes, so the Ice icon follows.
@@ -86,6 +86,27 @@ final class SettingsModel {
         self.hiddenByMacOS = hiddenByMacOS
         self.controlCenterIconsHiddenByMacOS = controlCenterIconsHiddenByMacOS
         settings.merge(discovered: items)
+    }
+
+    /// Remembers which apps' icons macOS drops while Ice hides (see ``MacOSHiddenApps``).
+    func recordAppsMacOSHides(dropped: Set<String>, shownWhileHiding: Set<String>) {
+        settings.recordAppsMacOSHides(dropped: dropped, shownWhileHiding: shownWhileHiding)
+    }
+
+    /// Whether Settings offers the pause: only once macOS has dropped an app's icon.
+    var offersPauseForAppsMacOSHides: Bool {
+        !settings.appsMacOSHides.isEmpty
+    }
+
+    /// Whether hiding is paused right now because such an app is running.
+    var isHidingPausedForAppsMacOSHides: Bool {
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        return !settings.appsThatPauseHiding.isDisjoint(with: running)
+    }
+
+    var pausesHidingForAppsMacOSHides: Bool {
+        get { settings.pausesHidingForAppsMacOSHides }
+        set { settings.pausesHidingForAppsMacOSHides = newValue }
     }
 
     /// The items Settings lists, in order.

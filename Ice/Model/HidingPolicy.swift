@@ -28,12 +28,20 @@ enum HidingPolicy {
 
     /// The configuration that hides `hidden`, or nil when nothing on screen needs hiding.
     ///
-    /// - Parameter revealing: one hidden item to allow anyway, while its menu is open.
+    /// - Parameters:
+    ///   - revealing: one hidden item to allow anyway, while its menu is open.
+    ///   - pausingFor: apps whose icons macOS drops under any assertion (see
+    ///     ``MacOSHiddenApps``); while one runs, no assertion is taken, so its icon shows and
+    ///     so does every hidden item.
     static func configuration(
         hidden: Set<String>,
         runningBundles: Set<String>,
-        revealing: String? = nil
+        revealing: String? = nil,
+        pausingFor: Set<String> = []
     ) -> Configuration? {
+        guard pausingFor.isDisjoint(with: runningBundles) else {
+            return nil
+        }
         let hiding = hidden.subtracting(revealing.map { [$0] } ?? [])
         let items = hiding.compactMap { MenuBarItem(id: $0, name: "") }
         let hiddenBundles = Set(items.compactMap(\.bundleIdentifier)).subtracting(ownBundles)
