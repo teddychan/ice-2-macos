@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# run-debug.sh — build Ice, install the Debug product as /Applications/Ice 2 Debug.app,
+# run-debug.sh — build Ice, install the Debug product as ~/Applications/Ice 2 Debug.app,
 # and (re)launch it from there.
 #
 # Why: a debug build must not share the installed app's bundle id
@@ -15,7 +15,7 @@
 # left two bundles claiming com.dragonapp.ice.debug in every DerivedData folder;
 # LaunchServices then resolved that id ambiguously and could launch a stale build
 # instead of the one just built. The stamped product is installed to
-# /Applications/Ice 2 Debug.app (the old copy is deleted first, no backup) and
+# ~/Applications/Ice 2 Debug.app (the old copy is deleted first, no backup) and
 # launched by that exact path, so the running build is always the one just made.
 #
 # PRODUCT_NAME is "Ice 2 Debug" in the Debug configuration, so the bundle on disk,
@@ -39,7 +39,12 @@
 # label, never part of a version number. DragonKit 3.3.0's DragonAbout.buildChannel(_:) reads
 # DragonBuildChannel and renders the label beside the version instead.
 #
-# Usage: bash scripts/run-debug.sh
+# Usage: bash scripts/run-debug.sh <build-number> <commit-date>
+#   e.g. bash scripts/run-debug.sh "$(git rev-list --count HEAD)" "$(git log -1 --format=%cI)"
+#
+# The build number and commit date come in as arguments, so the script itself never runs git.
+# A sandboxed caller that refuses git on the same command line as a build and file writes can
+# read both values with git in one call, then pass them to this script as literals in the next.
 #
 # This is the Ice-specific instance of a shared convention: every Dragon macOS
 # app builds its debug product as "<App> Debug" (<release-bundle-id>.debug).
@@ -53,17 +58,37 @@ CONFIG="Debug"
 DEBUG_ID="com.dragonapp.ice.debug"
 DEBUG_NAME="Ice 2 Debug"
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$repo_root"
+# Run from the repository root. The script doesn't cd there itself: a sandboxed caller has to
+# see which checkout xcodebuild builds, and a directory computed at run time hides that.
+if [[ ! -d Ice.xcodeproj || ! -f scripts/run-debug.sh ]]; then
+  echo "error: run this from the repository root: bash scripts/run-debug.sh …" >&2
+  exit 2
+fi
+
+if [[ $# -ne 2 ]]; then
+  echo "usage: bash scripts/run-debug.sh <build-number> <commit-date>" >&2
+  echo "       the commit count and the commit's ISO 8601 date; see the Usage note at the top." >&2
+  exit 2
+fi
+build_number="$1"
+commit_date="$2"
+if [[ ! "$build_number" =~ ^[0-9]+$ ]]; then
+  echo "error: build number must be the git commit count, got '$build_number'." >&2
+  exit 2
+fi
+if [[ ! "$commit_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]]; then
+  echo "error: commit date must be the commit's ISO 8601 timestamp (git log -1 --format=%cI), got '$commit_date'." >&2
+  exit 2
+fi
 
 echo "==> Building $SCHEME ($CONFIG)…"
 xcodebuild -scheme "$SCHEME" -configuration "$CONFIG" \
   -destination 'generic/platform=macOS' \
   build -quiet
 
-products_dir="$(xcodebuild -scheme "$SCHEME" -configuration "$CONFIG" \
-  -destination 'generic/platform=macOS' -showBuildSettings 2>/dev/null \
-  | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')"
+build_settings=$(xcodebuild -scheme "$SCHEME" -configuration "$CONFIG" \
+  -destination 'generic/platform=macOS' -showBuildSettings)
+products_dir=$(echo "$build_settings" | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')
 
 app="$products_dir/$DEBUG_NAME.app"
 
@@ -73,9 +98,8 @@ if [[ ! -d "$app" ]]; then
 fi
 
 plist="$app/Contents/Info.plist"
-pb=/usr/libexec/PlistBuddy
 
-built_id="$("$pb" -c "Print :CFBundleIdentifier" "$plist")"
+built_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")
 if [[ "$built_id" != "$DEBUG_ID" ]]; then
   echo "error: built app has bundle id '$built_id', expected '$DEBUG_ID'." >&2
   echo "       The Debug configuration must never build with the release id." >&2
@@ -86,25 +110,21 @@ fi
 # in the project — that value goes stale the moment anyone commits without bumping
 # it, and a debug build reporting a stale number is worse than useless when you are
 # trying to tell two builds apart. Same rule the release scripts follow.
-build_number="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
-"$pb" -c "Set :CFBundleVersion $build_number" "$plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$plist"
 
 # The commit's own timestamp, which DragonKit renders after the build number. The
 # release workflow passes it as the DRAGON_COMMIT_DATE build setting; a plain local
 # build defines no such setting, so stamp it here or a debug About pane shows the
 # build number with no date beside it.
-commit_date="$(git log -1 --format=%cI 2>/dev/null || true)"
-if [[ -n "$commit_date" ]]; then
-  "$pb" -c "Set :DragonCommitDate $commit_date" "$plist" 2>/dev/null \
-    || "$pb" -c "Add :DragonCommitDate string $commit_date" "$plist"
-fi
+/usr/libexec/PlistBuddy -c "Set :DragonCommitDate $commit_date" "$plist" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :DragonCommitDate string $commit_date" "$plist"
 
 # The version field is read, never written. It carries the numeric candidate this debug build
 # is testing towards — the very number a later `vX.Y.Z` tag is asserted against — so anything
 # appended to it (this script used to append " (Debug)") makes the release gate compare a tag
 # against a non-numeric string. Fail loudly instead: a candidate that isn't X.Y.Z means the
 # project's MARKETING_VERSION is wrong, and every downstream stamp would inherit that.
-short_version="$("$pb" -c "Print :CFBundleShortVersionString" "$plist")"
+short_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
 if [[ ! "$short_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "error: non-numeric candidate version: '$short_version'." >&2
   echo "       CFBundleShortVersionString must stay X.Y.Z — 'Debug' is a build channel," >&2
@@ -113,10 +133,10 @@ if [[ ! "$short_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 fi
 
 # The channel label the version field must not carry. DragonKit 3.3.0's
-# DragonAbout.versionString() reads this key and renders "v2.14.1 Debug (1346) · …", so About,
+# DragonAbout.versionString reads this key and renders "v2.14.1 Debug (1346) · …", so About,
 # logs and screenshots still say Debug outright while the number stays the release candidate.
-"$pb" -c "Set :DragonBuildChannel Debug" "$plist" 2>/dev/null \
-  || "$pb" -c "Add :DragonBuildChannel string Debug" "$plist"
+/usr/libexec/PlistBuddy -c "Set :DragonBuildChannel Debug" "$plist" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :DragonBuildChannel string Debug" "$plist"
 
 # Production updating off, two ways. The plist default only sets what Sparkle does when the
 # user has expressed no preference — and user defaults win, so someone who once enabled
@@ -126,10 +146,10 @@ fi
 # make channel-aware) renders inert instead of checking the real feed. The runtime guards in
 # UpdatesManager remain the primary defence; this is belt and braces, per the
 # `macos-debug-build` skill.
-if "$pb" -c "Print :SUEnableAutomaticChecks" "$plist" >/dev/null 2>&1; then
-  "$pb" -c "Set :SUEnableAutomaticChecks false" "$plist"
+if /usr/libexec/PlistBuddy -c "Print :SUEnableAutomaticChecks" "$plist" >/dev/null 2>&1; then
+  /usr/libexec/PlistBuddy -c "Set :SUEnableAutomaticChecks false" "$plist"
 fi
-"$pb" -c "Delete :SUFeedURL" "$plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Delete :SUFeedURL" "$plist" 2>/dev/null || true
 
 # Editing Info.plist invalidates the code signature, so re-sign, deep: the bundle carries
 # Sparkle.framework and the MenuBarItemService XPC, and a broken signature on either makes
@@ -149,34 +169,35 @@ fi
 echo "==> Re-signing after stamping Debug channel, v$short_version ($build_number), as: $identity"
 codesign --force --deep --sign "$identity" "$app"
 
-# Every running copy, wherever it was started from (/Applications, another DerivedData folder),
-# found by the Debug bundle id, so the installed release "Ice 2.app" (com.dragonapp.ice) is
-# never touched. The guard keeps the rm -rf below from ever naming a non-Debug bundle.
-[[ "$DEBUG_NAME" == *" Debug" && "$DEBUG_ID" == *.debug ]] \
-  || { echo "error: refusing to stop or replace a non-Debug identity" >&2; exit 1; }
-debug_pids() {
-  lsappinfo find "bundleid=$DEBUG_ID" | while IFS= read -r asn; do
-    lsappinfo info -only pid "$asn" | sed -n 's/.*pid = \([0-9][0-9]*\).*/\1/p'
-  done
-}
+# Every running copy, wherever it was started from (an older install, a DerivedData folder),
+# found by its exact process name "Ice 2 Debug", so the installed release "Ice 2" is never
+# touched. The guard keeps the pkill and rm -rf below from ever naming a non-Debug bundle.
+if [[ "$DEBUG_NAME" != "Ice 2 Debug" ]]; then
+  echo "error: refusing to stop or replace a non-Debug name: $DEBUG_NAME" >&2
+  exit 1
+fi
+if [[ "$DEBUG_ID" != "com.dragonapp.ice.debug" ]]; then
+  echo "error: refusing to stop or replace a non-Debug bundle id: $DEBUG_ID" >&2
+  exit 1
+fi
 echo "==> Quitting any running ${DEBUG_NAME}…"
-pids="$(debug_pids)"
-if [[ -n "$pids" ]]; then
-  kill $pids 2>/dev/null || true
-  for _ in {1..10}; do
-    [[ -z "$(debug_pids)" ]] && break
+if pgrep -x "$DEBUG_NAME" >/dev/null; then
+  pkill -x "$DEBUG_NAME" || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pgrep -x "$DEBUG_NAME" >/dev/null || break
     sleep 0.5
   done
-  pids="$(debug_pids)"
-  [[ -z "$pids" ]] || kill -9 $pids 2>/dev/null || true
+  pkill -9 -x "$DEBUG_NAME" 2>/dev/null || true
 fi
 
 # Installed like any other app: the previous copy is deleted outright (no backup), then the
-# freshly stamped bundle is copied in. ditto keeps the signature intact.
-installed="/Applications/$DEBUG_NAME.app"
-echo "==> Installing $installed"
-rm -rf "$installed"
-ditto "$app" "$installed"
+# freshly stamped bundle is copied in. ditto keeps the signature intact. It goes in the user's
+# own ~/Applications, which needs no admin rights, apart from the release copy in /Applications.
+install_path="$HOME/Applications/$DEBUG_NAME.app"
+echo "==> Installing $install_path"
+mkdir -p "$HOME/Applications"
+rm -rf "$install_path"
+ditto "$app" "$install_path"
 
 # `open -n` on this exact path, never `open -b <id>`: the DerivedData product and stray
 # "Ice 2 Debug.app" copies in other DerivedData folders claim the same id, and LaunchServices
@@ -184,23 +205,21 @@ ditto "$app" "$installed"
 # terminal has the terminal as its responsible process, so TCC checks the terminal's grants
 # and the app reports Accessibility as missing however often it is granted. `open` also
 # parents the app to launchd, so it outlives this shell.
-echo "==> Launching $installed"
-open -n "$installed"
+echo "==> Launching $install_path"
+open -n "$install_path"
 
-cat <<EOF
-
-Launched "$DEBUG_NAME" v$short_version Debug (build $build_number), id $DEBUG_ID, from:
-  $installed
-
-- v$short_version is the numeric candidate for the next public release; "Debug" is the
-  build channel, not part of the version.
-- Grant Accessibility / Screen Recording to "$DEBUG_NAME" in its Permissions
-  window if you want full functionality (separate from your installed Ice 2).
-$(if [[ "$identity" == "-" ]]; then
-  echo "- Signed ad-hoc (no \"$SIGN_IDENTITY\" identity found), so every rebuild must be re-granted."
+echo
+echo "Launched \"$DEBUG_NAME\" v$short_version Debug, build $build_number, id $DEBUG_ID, from:"
+echo "  $install_path"
+echo
+echo "- v$short_version is the numeric candidate for the next public release; \"Debug\" is the"
+echo "  build channel, not part of the version."
+echo "- Grant Accessibility and Screen Recording to \"$DEBUG_NAME\" in its Permissions"
+echo "  window for full functionality; its grants are separate from the release Ice 2."
+if [[ "$identity" == "-" ]]; then
+  echo "- Signed ad-hoc, no \"$SIGN_IDENTITY\" identity found, so every rebuild must be re-granted."
 else
   echo "- Signed with \"$SIGN_IDENTITY\", so grants survive rebuilds."
-fi)
-- Updating is disabled in this build: no scheduled checks, no Check for Updates…
-  item in the menu, and no production feed in the bundle.
-EOF
+fi
+echo "- Updating is disabled in this build: no scheduled checks, no Check for Updates…"
+echo "  item in the menu, and no production feed in the bundle."
