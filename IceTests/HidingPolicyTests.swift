@@ -564,14 +564,29 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         lock.withLock { events.append(event) }
     }
 
-    private func next() -> MenuBarAgentClient.Snapshot {
-        lock.withLock {
-            events.append("read")
-            return queue.count > 1 ? queue.removeFirst() : queue[0]
-        }
+    /// How long each read takes, so a test can act while one is in flight.
+    private var readDelay: TimeInterval = 0
+
+    func setReadDelay(_ delay: TimeInterval) {
+        lock.withLock { readDelay = delay }
     }
 
-    func client(settle: Duration = .zero, recheck: Duration = .milliseconds(20)) -> MenuBarAgentClient {
+    private func next() -> MenuBarAgentClient.Snapshot {
+        let (snapshot, delay) = lock.withLock {
+            events.append("read")
+            return (queue.count > 1 ? queue.removeFirst() : queue[0], readDelay)
+        }
+        if delay > 0 {
+            Thread.sleep(forTimeInterval: delay)
+        }
+        return snapshot
+    }
+
+    func client(
+        settle: Duration = .zero,
+        recheck: Duration = .milliseconds(20),
+        backoff: Duration = .seconds(15)
+    ) -> MenuBarAgentClient {
         var client = MenuBarAgentClient(
             isAvailable: { true },
             isTrusted: { true },
@@ -589,6 +604,7 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         )
         client.settleTime = settle
         client.recheckDelay = recheck
+        client.failureBackoff = backoff
         client.installsEventTap = false
         return client
     }
@@ -680,7 +696,9 @@ struct MenuBarControllerLifecycleTests {
         let controller = MenuBarController(model: try makeModel(suite), client: agent.client(recheck: .milliseconds(5)))
 
         await controller.refresh()
-        try await Task.sleep(for: .milliseconds(400))
+        // Suites run in parallel, so wait for the burst rather than a fixed time.
+        await waitUntil { agent.count("read") >= 1 + MenuBarController.maxRechecks }
+        try await Task.sleep(for: .milliseconds(200))
         #expect(agent.count("read") == 1 + MenuBarController.maxRechecks)
         #expect(agent.count("activate") == 0, "never hides from failed reads")
 
@@ -691,5 +709,196 @@ struct MenuBarControllerLifecycleTests {
         #expect(agent.count("read") == reads, "no read while asleep")
         controller.synchronize()
         #expect(agent.count("activate") == 0, "and nothing hides while asleep")
+    }
+}
+
+/// Round 4: wake, a quit during a read, repeated failures while hiding, and a screen that fails
+/// every read (locked), with MenuBarAgent faked.
+@MainActor
+struct MenuBarControllerStopAndBackoffTests {
+    private func makeModel(_ suite: String) throws -> SettingsModel {
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        return model
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// Hides once and lets the fake confirm it.
+    private func hide(_ controller: MenuBarController, _ agent: FakeMenuBarAgent) async throws {
+        let before = agent.count("activate")
+        await controller.refresh()
+        await waitUntil { agent.count("activate") > before }
+        agent.completions.last?(nil)
+        try await Task.sleep(for: .milliseconds(30))  // the completion confirms on the main actor
+    }
+
+    @Test func wakeWaitsForANewBaselineBeforeHiding() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client())
+        try await hide(controller, agent)
+        #expect(agent.count("activate") == 1)
+
+        controller.sleep()
+        #expect(agent.count("invalidate") >= 1)
+        controller.synchronize()
+        await controller.refresh()
+        #expect(agent.count("activate") == 1, "nothing hides or reads while asleep")
+        let readsBeforeWake = agent.count("read")
+
+        controller.wake()
+        await waitUntil { agent.count("activate") == 2 }
+        #expect(agent.count("activate") == 2)
+        #expect(agent.count("read") > readsBeforeWake, "a new read came before hiding again")
+        controller.quit()
+    }
+
+    @Test func quitDuringAReadIsFinal() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.setReadDelay(0.2)
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client())
+
+        let inFlight = Task { await controller.refresh() }
+        await waitUntil { agent.count("read") == 1 }
+        controller.quit()
+        await inFlight.value
+
+        #expect(agent.count("activate") == 0, "the read that finished after quit doesn't hide")
+        controller.synchronize()
+        controller.wake()
+        await controller.refresh()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(agent.count("read") == 1, "nothing reads after quit")
+        #expect(agent.count("activate") == 0, "nothing hides after quit")
+    }
+
+    @Test func aOneOffFailureRecoversButRepeatedFailuresBackOff() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(
+            model: try makeModel(suite),
+            client: agent.client(recheck: .milliseconds(5), backoff: .seconds(30))
+        )
+        try await hide(controller, agent)
+
+        // One failure while hiding: released, then hidden again by the recheck.
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        await controller.refresh()
+        await waitUntil { agent.count("activate") == 2 }
+        #expect(agent.count("activate") == 2, "a one-off failure recovers on its own")
+        agent.completions.last?(nil)
+        try await Task.sleep(for: .milliseconds(30))
+
+        // A second failure in a row while hiding: released, and hiding waits.
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        await controller.refresh()
+        try await Task.sleep(for: .milliseconds(200))
+        await controller.refresh()
+        #expect(agent.count("activate") == 2, "no hide-and-show every poll")
+        controller.quit()
+    }
+
+    @Test func aCompleteReadWhileHidingResetsTheBackoff() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(
+            model: try makeModel(suite),
+            client: agent.client(recheck: .milliseconds(5), backoff: .seconds(30))
+        )
+        try await hide(controller, agent)
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        await controller.refresh()
+        await waitUntil { agent.count("activate") == 2 }
+        agent.completions.last?(nil)
+        try await Task.sleep(for: .milliseconds(30))
+        // Hiding works: a complete read under the assertion.
+        await controller.refresh()
+
+        agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        await controller.refresh()
+        await waitUntil { agent.count("activate") == 3 }
+        #expect(agent.count("activate") == 3, "counted as a new one-off failure")
+        controller.quit()
+    }
+
+    @Test func aScreenThatFailsEveryReadGetsOneBurstThenOnlyTimerReads() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.incomplete])
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client(recheck: .milliseconds(5)))
+
+        await controller.refresh()
+        await waitUntil { agent.count("read") >= 1 + MenuBarController.maxRechecks }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(agent.count("read") == 1 + MenuBarController.maxRechecks)
+
+        // The next timer read fails too: no new burst.
+        await controller.refresh()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(agent.count("read") == 2 + MenuBarController.maxRechecks)
+        controller.quit()
+    }
+}
+
+/// Round 4: the bridge requires the root's window list and each window's role and items.
+struct MenuBarAgentRequiredAttributeTests {
+    private let apps: [NSNumber: [AnyHashable: Any]] = [42: ["bundle": "com.example.app", "name": "App"]]
+    private let clock: [String: Any] = ["AXIdentifier": "com.apple.menuextra.clock", "AXTitle": "Clock"]
+    private var good: [String: Any] { ["AXRole": "AXWindow", "AXChildren": [["AXChildren": [["pid": 42], clock]]]] }
+
+    private func isComplete(_ root: [String: Any]) -> Bool {
+        var complete: ObjCBool = false
+        _ = ICEMenuBarAgentSnapshotOfFakeTree(root, apps, &complete)
+        return complete.boolValue
+    }
+
+    @Test func aGoodWindowIsComplete() {
+        #expect(isComplete(["AXChildren": [good]]))
+    }
+
+    @Test func aMissingWindowListIsIncomplete() {
+        #expect(!isComplete([:]))
+        #expect(!isComplete(["AXChildren": "not a list"]))
+    }
+
+    @Test func aWindowWithoutARoleCantHideBehindAGoodOne() {
+        let roleless: [String: Any] = ["AXChildren": [["AXChildren": [["pid": 42]]]]]
+        #expect(!isComplete(["AXChildren": [roleless, good]]))
+        #expect(!isComplete(["AXChildren": [["AXRole": 7], good]]), "a role of the wrong type")
+    }
+
+    @Test func aWindowWithoutItsItemListIsIncomplete() {
+        #expect(!isComplete(["AXChildren": [["AXRole": "AXWindow"], good]]))
+        #expect(!isComplete(["AXChildren": [["AXRole": "AXWindow", "AXChildren": "x"], good]]))
+    }
+}
+
+/// Round 4: Forget excludes every running copy of an app, and an exclusion stays while any
+/// copy that earned it still runs.
+struct MacOSHiddenAppsSecondCopyTests {
+    @Test func anExclusionStaysWhileItsProcessRunsBesideAnotherCopy() {
+        let bundle = "com.example.unverified"
+        let first = MacOSHiddenApps.Process(pid: 501, launched: Date(timeIntervalSince1970: 100))
+        let second = MacOSHiddenApps.Process(pid: 502, launched: Date(timeIntervalSince1970: 200))
+        var apps = MacOSHiddenApps()
+        apps.clear(first)
+        // `runningAfter` names one process per bundle (the second copy); `alive` has both.
+        _ = apps.record(MacOSHiddenApps.Observation(
+            onScreen: [bundle: 502], isComplete: true, hiding: .nothing,
+            runningBefore: [bundle: second], runningAfter: [bundle: second],
+            alive: [first, second], hidden: []
+        ))
+        #expect(apps.cleared.contains(first))
     }
 }

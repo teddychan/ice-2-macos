@@ -116,6 +116,23 @@ static id ICEStructuralAttribute(CFTypeRef element, CFStringRef key) {
     return CFBridgingRelease(value);
 }
 
+/// A read the walk can't do without (the root's windows, a window's role and items): missing,
+/// failed or of the wrong type, it makes the snapshot incomplete. Returns nil then.
+static id ICERequiredAttribute(CFTypeRef element, CFStringRef key, Class type) {
+    CFTypeRef value = NULL;
+    AXError error = ICEReader->copyAttribute(element, key, &value);
+    if (error != kAXErrorSuccess) {
+        ICEMarkIncomplete("required attribute missing");
+        return nil;
+    }
+    id object = CFBridgingRelease(value);
+    if (![object isKindOfClass:type]) {
+        ICEMarkIncomplete("required attribute of the wrong type");
+        return nil;
+    }
+    return object;
+}
+
 static NSArray *ICEChildren(CFTypeRef element) {
     id children = ICEStructuralAttribute(element, kAXChildrenAttribute);
     return [children isKindOfClass:NSArray.class] ? children : @[];
@@ -213,12 +230,15 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRe
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
     NSUInteger budget = 256;
     BOOL sawWindow = NO;
-    for (id window in ICEChildren(root)) {
+    // The root's window list and each window's role are required: a display's menu bar window
+    // that can't be read must not hide behind another display's good one.
+    for (id window in ICERequiredAttribute(root, kAXChildrenAttribute, NSArray.class)) {
         CFTypeRef element = (__bridge CFTypeRef)window;
-        // A window whose role can't be read could be the menu bar.
-        if (![ICEStructuralAttribute(element, kAXRoleAttribute) isEqual:@"AXWindow"]) continue;
+        NSString *role = ICERequiredAttribute(element, kAXRoleAttribute, NSString.class);
+        if (![role isEqualToString:@"AXWindow"]) continue;
         sawWindow = YES;
-        for (id group in ICEChildren(element)) {
+        // A menu bar window always lists its items.
+        for (id group in ICERequiredAttribute(element, kAXChildrenAttribute, NSArray.class)) {
             ICECollect((__bridge CFTypeRef)group, agentPID, 0, items, &budget);
         }
     }

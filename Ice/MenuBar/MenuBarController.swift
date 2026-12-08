@@ -28,6 +28,8 @@ struct MenuBarAgentClient {
     var settleTime: Duration = .seconds(1)
     /// The pause before each read a recheck makes (see ``MenuBarController``).
     var recheckDelay: Duration = .milliseconds(1500)
+    /// How long hiding waits after a second failed read in a row while it hid (doubling after).
+    var failureBackoff: Duration = .seconds(15)
     /// Whether to install the Notification Center bridge's event tap.
     var installsEventTap = true
 
@@ -84,6 +86,15 @@ final class MenuBarController {
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
+    /// After ``quit()``: for good.
+    @ObservationIgnored private var isStopped = false
+    /// Failed reads in a row. Past one recheck's worth, only the 15 s timer reads again (a
+    /// locked screen fails every read).
+    @ObservationIgnored private var failedReads = 0
+    /// Failed reads in a row taken while Ice hid. From the second, hiding waits until
+    /// `hideNotBefore`, longer each time.
+    @ObservationIgnored private var failuresWhileHiding = 0
+    @ObservationIgnored private var hideNotBefore: ContinuousClock.Instant?
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private let logger = Logger(category: "MenuBar")
 
@@ -131,22 +142,33 @@ final class MenuBarController {
 
     /// After wake: hiding waits for a new baseline, as at launch.
     func wake() {
+        guard !isStopped else {
+            return
+        }
         isSuspendedForSleep = false
         macOSHiddenApps.requireBaseline()
         restore()
         Task { await refresh() }
     }
 
-    /// On quit: nothing may stay hidden, and no recheck may run on.
+    /// On quit, for good: nothing may stay hidden, nothing observed or scheduled runs on, and a
+    /// refresh in flight stops at its await.
     func quit() {
+        isStopped = true
+        cancellables.removeAll()
         cancelRecheck()
         restore()
+    }
+
+    /// Quit, or asleep: nothing may read, hide or schedule.
+    private var isHalted: Bool {
+        isStopped || isSuspendedForSleep
     }
 
     /// Re-reads the items on screen. Hidden items are absent from the tree, which is why
     /// the settings keep hidden ids even when discovery doesn't return them.
     func refresh() async {
-        guard !isRefreshing else {
+        guard !isRefreshing, !isHalted else {
             return
         }
         guard client.isAvailable() else {
@@ -166,6 +188,10 @@ final class MenuBarController {
         let stateBefore = (generation, pendingAssertion == nil, hidingChangedAt)
         let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
         let snapshot = await Task.detached(priority: .utility) { [client] in client.snapshot() }.value
+        // Quit or sleep came during the read: it may not hide, learn or schedule anything.
+        guard !isHalted else {
+            return
+        }
         let runningApps = NSWorkspace.shared.runningApplications
         // Only a read taken under one unchanged assertion state says what that state shows.
         let unchanged = stateBefore == (generation, pendingAssertion == nil, hidingChangedAt)
@@ -177,6 +203,7 @@ final class MenuBarController {
             hiding: unchanged ? hidingBefore : .unsettled,
             runningBefore: runningBefore,
             runningAfter: Self.runningProcesses(runningApps),
+            alive: Set(runningApps.map(Self.process)),
             hidden: model.settings.hidden,
             learned: Set(model.settings.appsMacOSHides.keys),
             settled: Self.settledProcesses(runningApps)
@@ -185,9 +212,16 @@ final class MenuBarController {
             // No evidence, and no discovery either: the last good list stays. Fail open until a
             // complete read without an assertion (synchronize() releases it and rechecks).
             logger.notice("Menu bar read incomplete: \(snapshot.reason ?? "unknown", privacy: .public)")
+            recordFailedRead(whileHiding: assertion != nil || pendingAssertion != nil)
             macOSHiddenApps.requireBaseline()
             synchronize()
             return
+        }
+        failedReads = 0
+        if unchanged, case .confirmed = hidingBefore {
+            // Hiding works again: the next failure counts as a one-off.
+            failuresWhileHiding = 0
+            hideNotBefore = nil
         }
         if !verdict.learn.isEmpty || !verdict.forget.isEmpty {
             var learned: [String: String] = [:]
@@ -216,7 +250,7 @@ final class MenuBarController {
     func synchronize() {
         // Notification Center is open; the bridge re-synchronizes when it closes. Asleep: wake
         // re-synchronizes through refresh().
-        guard !isSuspendedForNotificationCenter, !isSuspendedForSleep else {
+        guard !isSuspendedForNotificationCenter, !isHalted else {
             return
         }
         guard client.isAvailable() else {
@@ -232,6 +266,13 @@ final class MenuBarController {
             model.setPausedFor([])
             apply(nil)
             scheduleRecheck()
+            return
+        }
+        // Reads keep failing while Ice hides: wait before hiding again (the 15 s timer's read
+        // retries) rather than hide and show every poll.
+        if let hideNotBefore, ContinuousClock.now < hideNotBefore {
+            model.setPausedFor([])
+            apply(nil)
             return
         }
         let runningApps = NSWorkspace.shared.runningApplications
@@ -300,14 +341,14 @@ final class MenuBarController {
     /// a missing baseline keeps hiding off (fail open) until the 15 s timer's read. Sleep and
     /// quit cancel it.
     private func scheduleRecheck() {
-        guard recheckTask == nil, !isSuspendedForSleep else {
+        guard recheckTask == nil, !isHalted, failedReads <= Self.maxRechecks else {
             return
         }
         let delay = client.recheckDelay
         recheckTask = Task { [weak self] in
             for _ in 0..<Self.maxRechecks {
                 try? await Task.sleep(for: delay)
-                guard !Task.isCancelled, let self, !self.isSuspendedForSleep else {
+                guard !Task.isCancelled, let self, !self.isHalted else {
                     return
                 }
                 await self.refresh()
@@ -324,6 +365,23 @@ final class MenuBarController {
                 self.synchronize()
             }
         }
+    }
+
+    /// Counts a failed read. A one-off failure while hiding recovers at once (the recheck's
+    /// next complete read hides again); from the second in a row, hiding waits
+    /// `client.failureBackoff`, doubling each time, at most five minutes.
+    private func recordFailedRead(whileHiding: Bool) {
+        failedReads += 1
+        guard whileHiding else {
+            return
+        }
+        failuresWhileHiding += 1
+        guard failuresWhileHiding >= 2 else {
+            return
+        }
+        let doublings = min(failuresWhileHiding - 2, 5)
+        let wait = min(client.failureBackoff * (1 << doublings), .seconds(300))
+        hideNotBefore = .now + wait
     }
 
     private func cancelRecheck() {
