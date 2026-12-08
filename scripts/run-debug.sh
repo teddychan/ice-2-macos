@@ -60,6 +60,9 @@ SCHEME="Ice"
 CONFIG="Debug"
 DEBUG_ID="com.dragonapp.ice.debug"
 DEBUG_NAME="Ice 2 Debug"
+# SHA-1 of the shared self-signed "ClipMenu Dev" certificate (public, not a secret). TCC grants
+# are bound to it, so change it only knowingly: every Debug grant resets when it changes.
+SIGN_CERT_SHA1="975b9679a2f7eb512fe55179aedc160c2008ba8d"
 
 # Run from the repository root. The script doesn't cd there itself: a sandboxed caller has to
 # see which checkout xcodebuild builds, and a directory computed at run time hides that.
@@ -186,25 +189,32 @@ fi
 # bundle id still keeps each app's grant separate.
 #
 # There is no ad-hoc fallback: an ad-hoc install replaces the stable one and silently costs
-# every grant on its next launch. A missing identity, or a keychain this caller can't read,
-# stops the script before anything is installed.
+# every grant on its next launch. It signs by the pinned fingerprint, not the name, so a
+# different certificate that happens to be called "ClipMenu Dev" can't sign it either. A
+# missing or changed certificate, or a keychain this caller can't read, stops the script
+# before anything is installed.
 SIGN_IDENTITY="ClipMenu Dev"
+sign_sha1_upper=$(echo "$SIGN_CERT_SHA1" | tr '[:lower:]' '[:upper:]')
 if ! identities=$(security find-identity -p codesigning 2>&1) \
-  || [[ ! "$identities" =~ "\"$SIGN_IDENTITY\"" ]]; then
-  echo "error: no \"$SIGN_IDENTITY\" code-signing identity in this user's keychain." >&2
-  echo "       Signed any other way, the debug build loses its Accessibility and Screen" >&2
-  echo "       Recording grants on every rebuild, so nothing was installed. Import the shared" >&2
-  echo "       \"$SIGN_IDENTITY\" certificate (dragon-mac-ops skill) and run this again." >&2
+  || [[ ! "$identities" =~ [[:space:]]$sign_sha1_upper[[:space:]]+\"$SIGN_IDENTITY\" ]]; then
+  echo "error: the \"$SIGN_IDENTITY\" certificate with SHA-1 $SIGN_CERT_SHA1 is missing from this" >&2
+  echo "       user's keychain, or has changed. Signed any other way, the debug build loses its" >&2
+  echo "       Accessibility and Screen Recording grants, so nothing was installed. Import the" >&2
+  echo "       shared certificate and its private key into the login keychain (dragon-mac-ops" >&2
+  echo "       skill). If the certificate was replaced on purpose, update SIGN_CERT_SHA1 at the" >&2
+  echo "       top of this script knowingly: every Debug grant resets when it changes." >&2
   exit 1
 fi
-echo "==> Re-signing after stamping Debug channel, v$short_version ($build_number), as: $SIGN_IDENTITY"
-codesign --force --deep --sign "$SIGN_IDENTITY" "$app"
+echo "==> Re-signing after stamping Debug channel, v$short_version ($build_number), as: $SIGN_IDENTITY ($SIGN_CERT_SHA1)"
+codesign --force --deep --sign "$sign_sha1_upper" "$app"
 
-# Check the signature is the stable one before it replaces the installed copy.
-requirement=$(codesign -d -r - "$app" 2>&1)
-if [[ "$requirement" != *"designated => identifier \"$DEBUG_ID\" and certificate leaf = H\""* ]]; then
+# Check the signature is exactly the stable one before it replaces the installed copy.
+expected_requirement="designated => identifier \"$DEBUG_ID\" and certificate leaf = H\"$SIGN_CERT_SHA1\""
+requirement=$(codesign -d -r - "$app" 2>/dev/null)
+if [[ "$requirement" != "$expected_requirement" ]]; then
   echo "error: signed app has an unexpected designated requirement:" >&2
-  echo "$requirement" >&2
+  echo "       got:      $requirement" >&2
+  echo "       expected: $expected_requirement" >&2
   exit 1
 fi
 

@@ -174,9 +174,12 @@ then pass the two printed values to the script as its own command, for example:
 bash scripts/run-debug.sh 1468 2026-12-08T16:55:11+08:00
 ```
 
-The script signs with the shared self-signed "ClipMenu Dev" certificate, so Accessibility and
-Screen Recording granted to Ice 2 Debug survive every rebuild. Without that certificate in the
-keychain it stops before installing anything, rather than sign ad hoc and lose the grants.
+The script signs with the shared self-signed "ClipMenu Dev" certificate, pinned by its SHA-1
+fingerprint, so Accessibility and Screen Recording granted to Ice 2 Debug survive every rebuild.
+The certificate and its private key must be in your login keychain. Without them, or if the
+certificate has changed, the script stops before installing anything rather than sign ad hoc
+and lose the grants. Grants persist only for builds installed by this script: a Debug build run
+straight from Xcode still signs ad hoc, so macOS treats it as a different app.
 
 Swift sources are linted with [SwiftLint](https://github.com/realm/SwiftLint)
 (`.swiftlint.yml`); CI runs `swiftlint lint --strict` on every pull request that
