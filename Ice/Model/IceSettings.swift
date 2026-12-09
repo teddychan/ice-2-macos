@@ -123,7 +123,8 @@ extension IceSettings {
         for bundle in learned.keys.sorted() where !order.contains("bundle:\(bundle)") {
             order.append("bundle:\(bundle)")
         }
-        var updated = appsMacOSHides.merging(learned) { _, new in new }
+        // Ice itself is never kept, also when an older build saved it.
+        var updated = appsMacOSHides.merging(learned) { _, new in new }.filter { !MacOSHiddenApps.isIce($0.key) }
         for bundle in forgotten {
             updated[bundle] = nil
         }
@@ -132,10 +133,16 @@ extension IceSettings {
         }
     }
 
+    /// The remembered apps Ice acts on: ``appsMacOSHides`` without Ice itself, which an older
+    /// build may have saved.
+    var rememberedAppsMacOSHides: [String: String] {
+        appsMacOSHides.filter { !MacOSHiddenApps.isIce($0.key) }
+    }
+
     /// The learned apps whose running build differs from the one that showed the bug: that
     /// evidence says nothing about the new build. `runningBuilds` maps a running app to its build.
     func staleAppsMacOSHides(runningBuilds: [String: String]) -> Set<String> {
-        Set(appsMacOSHides.compactMap { bundle, build in
+        Set(rememberedAppsMacOSHides.compactMap { bundle, build in
             runningBuilds[bundle].flatMap { $0 == build ? nil : bundle }
         })
     }
@@ -148,8 +155,9 @@ extension IceSettings {
         guard pausesHidingForAppsMacOSHides else {
             return []
         }
-        let learned = appsMacOSHides.compactMap { bundle, build in runningBuilds[bundle] == build ? bundle : nil }
-        return Set(learned).union(suspects.intersection(runningBuilds.keys)).filter { !hidden.contains("bundle:\($0)") }
+        let learned = rememberedAppsMacOSHides.compactMap { bundle, build in runningBuilds[bundle] == build ? bundle : nil }
+        return Set(learned).union(suspects.intersection(runningBuilds.keys))
+            .filter { !hidden.contains("bundle:\($0)") && !MacOSHiddenApps.isIce($0) }
     }
 }
 
