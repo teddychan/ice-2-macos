@@ -45,7 +45,7 @@
 "app.backup.contents.order" = "The order of items in the Ice Bar";
 "app.whatsNew.changed1" = "Updated to DragonKit 4.5.1, the shared toolkit behind Settings.";
 "app.whatsNew.changed2" = "Ice 2 3.0 needs macOS 27 or later. Macs on macOS 26 or earlier stay on Ice 2 2.17.";
-"app.whatsNew.added1" = "When macOS removes the icon of an app it can't verify, such as an app that isn't notarized, Ice 2 now pauses hiding while that app runs, so its icon shows. Your hidden items show too until it quits. Settings lists these apps, with Forget and a switch to turn this off.";
+"app.whatsNew.added1" = "When macOS removes the icon of an app it can't verify, such as an app that isn't notarized, Ice 2 can now pause hiding while that app runs, so its icon shows. Your hidden items show too until it quits. Ice 2 must see the app's icon before hiding starts, so it can miss an app opened while it's already hiding. Apps set to Hide never pause hiding. Settings lists the apps Ice 2 has found, with Forget and a switch to turn this off.";
 "app.whatsNew.added2" = "Drag items in the Ice Bar or in Settings to change their order.";
 "app.whatsNew.removed1" = "Always hidden items, hotkeys, layout profiles, spacers, search and menu bar styling are gone.";
 "app.whatsNew.fixed1" = "When Ice 2 can't read the whole menu bar, it now shows every item until it can read it again.";
