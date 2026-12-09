@@ -112,12 +112,12 @@ final class SettingsModel {
 
     /// Whether Settings offers the pause: only once macOS has dropped an app's icon.
     var offersPauseForAppsMacOSHides: Bool {
-        !settings.appsMacOSHides.isEmpty
+        !settings.rememberedAppsMacOSHides.isEmpty
     }
 
     /// Whether `item` is an app Ice learned that macOS drops, so Settings offers to forget it.
     func isAppMacOSHides(_ item: MenuBarItem) -> Bool {
-        item.bundleIdentifier.map { settings.appsMacOSHides[$0] != nil } ?? false
+        item.bundleIdentifier.map { settings.rememberedAppsMacOSHides[$0] != nil } ?? false
     }
 
     /// Whether `item` shows only because hiding is paused for it.
@@ -140,7 +140,7 @@ final class SettingsModel {
     /// paused for.
     private var macOSHidesItemIDs: Set<String> {
         hiddenByMacOS
-            .union(settings.appsMacOSHides.keys.map { "bundle:\($0)" })
+            .union(settings.rememberedAppsMacOSHides.keys.map { "bundle:\($0)" })
             .union(pausedFor.map { "bundle:\($0)" })
     }
 

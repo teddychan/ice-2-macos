@@ -189,7 +189,7 @@ struct MacOSHiddenApps: Equatable {
         // Still running as the same process, allowed by this assertion, not set to Hide, and gone.
         let missing = seenWithoutAssertion.filter { bundle, process in
             steady[bundle] == process && allowed.contains(bundle) && !hiddenBundles.contains(bundle)
-                && observation.onScreen[bundle] == nil
+                && observation.onScreen[bundle] == nil && !Self.isIce(bundle, pid: process.pid)
         }
         bundles = Set(missing.keys)
         for (bundle, process) in missing where !cleared.contains(process) && !observation.learned.contains(bundle) {
@@ -201,6 +201,14 @@ struct MacOSHiddenApps: Equatable {
             observation.onScreen[bundle].map { steady[bundle]?.pid == $0 } ?? false
         }
         return verdict
+    }
+
+    /// Whether `bundle` (or `pid`) is Ice itself, any build. Ice never learns itself: a build
+    /// macOS keys by name (a self-signed Debug build, say) would otherwise pause its own hiding
+    /// for as long as it runs.
+    static func isIce(_ bundle: String, pid: Int32? = nil) -> Bool {
+        Constants.isIceBundleID(bundle) || bundle == Bundle.main.bundleIdentifier
+            || pid == ProcessInfo.processInfo.processIdentifier
     }
 
     /// The ids of the items macOS hides now (see ``MenuBarItem/id``).

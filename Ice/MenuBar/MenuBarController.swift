@@ -205,7 +205,7 @@ final class MenuBarController {
             runningAfter: Self.runningProcesses(runningApps),
             alive: Set(runningApps.map(Self.process)),
             hidden: model.settings.hidden,
-            learned: Set(model.settings.appsMacOSHides.keys),
+            learned: Set(model.settings.rememberedAppsMacOSHides.keys),
             settled: Self.settledProcesses(runningApps)
         ))
         guard snapshot.isComplete else {
@@ -282,7 +282,7 @@ final class MenuBarController {
         let running = Set(runningApps.compactMap(\.bundleIdentifier))
         let suspects = Set(macOSHiddenApps.suspects.keys)
         let builds = runningBuilds(
-            of: Set(model.settings.appsMacOSHides.keys).union(suspects),
+            of: Set(model.settings.rememberedAppsMacOSHides.keys).union(suspects),
             in: runningApps
         )
         // Evidence about another build says nothing about this one. Forgetting it changes the

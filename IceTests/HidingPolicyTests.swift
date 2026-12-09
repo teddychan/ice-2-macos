@@ -972,3 +972,48 @@ struct MacOSHiddenAppsSecondCopyTests {
         #expect(apps.cleared.contains(first))
     }
 }
+
+/// Ice never learns itself: a build macOS keys by name (the self-signed Debug build) would
+/// otherwise pause its own hiding for as long as it runs, as the live test showed.
+struct IceNeverLearnsItselfTests {
+    private func suspects(bundle: String, pid: Int32) -> [String: MacOSHiddenApps.Process] {
+        let running = [bundle: MacOSHiddenApps.Process(pid: pid)]
+        var apps = MacOSHiddenApps()
+        _ = apps.record(MacOSHiddenApps.Observation(
+            onScreen: [bundle: pid], isComplete: true, hiding: .nothing,
+            runningBefore: running, runningAfter: running, hidden: []
+        ))
+        _ = apps.record(MacOSHiddenApps.Observation(
+            onScreen: [:], isComplete: true, hiding: .confirmed(allowed: [bundle]),
+            runningBefore: running, runningAfter: running, hidden: []
+        ))
+        return apps.suspects
+    }
+
+    @Test func noIceBuildIsEverSuspected() {
+        let builds = ["com.dragonapp.ice", "com.dragonapp.ice.debug", Bundle.main.bundleIdentifier ?? "com.dragonapp.ice.debug"]
+        for bundle in builds {
+            #expect(suspects(bundle: bundle, pid: 900).isEmpty, "\(bundle)")
+        }
+        #expect(!suspects(bundle: "com.example.unverified", pid: 900).isEmpty, "another app still is")
+    }
+
+    @Test func iceIsNeverSuspectedByItsOwnPID() {
+        #expect(suspects(bundle: "com.example.renamed-ice", pid: ProcessInfo.processInfo.processIdentifier).isEmpty)
+    }
+
+    @Test func aRememberedIceEntryIsIgnoredAndDropped() {
+        var settings = IceSettings()
+        settings.appsMacOSHides = ["com.dragonapp.ice.debug": "3.1.2 1478 65f5", "com.example.unverified": "1.0"]
+        let running = ["com.dragonapp.ice.debug": "3.1.2 1478 65f5", "com.example.unverified": "1.0"]
+
+        #expect(settings.rememberedAppsMacOSHides == ["com.example.unverified": "1.0"])
+        #expect(settings.appsThatPauseHiding(runningBuilds: running) == ["com.example.unverified"])
+        #expect(settings.appsThatPauseHiding(runningBuilds: running, suspects: ["com.dragonapp.ice.debug"]) == ["com.example.unverified"])
+        #expect(settings.staleAppsMacOSHides(runningBuilds: ["com.dragonapp.ice.debug": "other"]).isEmpty)
+
+        // The next record drops the saved self entry, and never stores a new one.
+        settings.recordAppsMacOSHides(learned: ["com.dragonapp.ice": "3.1.2 1 aa"])
+        #expect(settings.appsMacOSHides == ["com.example.unverified": "1.0"])
+    }
+}
