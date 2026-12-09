@@ -22,13 +22,17 @@ enum WhatsNewConfig {
     @MainActor
     static var content: WhatsNewContent {
         WhatsNewContent(
-            date: "2026-12-05",
+            date: "2026-12-09",
             summary: L("app.whatsNew.summary"),
             // Keys are stable across releases (see CHANGELOG.md for what changed); each release
             // rewrites the strings behind them in every language.
             sections: [
+                ChangeSection(kind: .added, entries: [
+                    L("app.whatsNew.added1"),
+                ]),
                 ChangeSection(kind: .fixed, entries: [
                     L("app.whatsNew.fixed1"),
+                    L("app.whatsNew.fixed2"),
                 ]),
             ]
         )
