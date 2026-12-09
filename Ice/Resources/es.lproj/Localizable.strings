@@ -45,7 +45,7 @@
 "app.backup.contents.order" = "El orden de los elementos en la Ice Bar";
 "app.whatsNew.changed1" = "Actualizado a DragonKit 4.5.1, el conjunto de herramientas compartido de Ajustes.";
 "app.whatsNew.changed2" = "Ice 2 3.0 requiere macOS 27 o posterior. Los Mac con macOS 26 o anterior siguen con Ice 2 2.17.";
-"app.whatsNew.added1" = "Cuando macOS quita el icono de una app que no puede verificar, como una app no notarizada, Ice 2 ahora pausa la ocultación mientras esa app se ejecuta, para que su icono se vea. Tus elementos ocultos también se ven hasta que se cierre. Ajustes muestra estas apps, con Olvidar y un interruptor para desactivarlo.";
+"app.whatsNew.added1" = "Cuando macOS quita el icono de una app que no puede verificar, como una app no notarizada, Ice 2 ahora puede pausar la ocultación mientras esa app se ejecuta, para que su icono se vea. Tus elementos ocultos también se ven hasta que se cierre. Ice 2 debe ver el icono de la app antes de empezar a ocultar, así que puede no detectar una app abierta mientras ya está ocultando. Las apps configuradas como Ocultar nunca pausan la ocultación. Ajustes muestra las apps que Ice 2 ha detectado, con Olvidar y un interruptor para desactivarlo.";
 "app.whatsNew.added2" = "Arrastra elementos en la Ice Bar o en Ajustes para cambiar su orden.";
 "app.whatsNew.removed1" = "Se han quitado los elementos siempre ocultos, los atajos, los perfiles de disposición, los separadores, la búsqueda y el estilo de la barra de menús.";
 "app.whatsNew.fixed1" = "Cuando Ice 2 no puede leer toda la barra de menús, ahora muestra todos los elementos hasta que puede volver a leerla.";

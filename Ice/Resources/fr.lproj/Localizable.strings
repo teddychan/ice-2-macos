@@ -45,7 +45,7 @@
 "app.backup.contents.order" = "L’ordre des éléments dans la Ice Bar";
 "app.whatsNew.changed1" = "Mise à jour vers DragonKit 4.5.1, la boîte à outils partagée des Réglages.";
 "app.whatsNew.changed2" = "Ice 2 3.0 nécessite macOS 27 ou version ultérieure. Les Mac sous macOS 26 ou antérieur restent sur Ice 2 2.17.";
-"app.whatsNew.added1" = "Quand macOS retire l’icône d’une app qu’il ne peut pas vérifier, comme une app non notariée, Ice 2 suspend désormais le masquage tant que cette app est ouverte, pour que son icône reste visible. Vos éléments masqués s’affichent aussi jusqu’à ce qu’elle quitte. Les Réglages listent ces apps, avec Oublier et un interrupteur pour désactiver cette option.";
+"app.whatsNew.added1" = "Quand macOS retire l’icône d’une app qu’il ne peut pas vérifier, comme une app non notariée, Ice 2 peut désormais suspendre le masquage tant que cette app est ouverte, pour que son icône reste visible. Vos éléments masqués s’affichent aussi jusqu’à ce qu’elle quitte. Ice 2 doit voir l’icône de l’app avant de commencer à masquer : une app ouverte alors qu’il masque déjà peut lui échapper. Les apps réglées sur Masquer ne suspendent jamais le masquage. Les Réglages listent les apps détectées par Ice 2, avec Oublier et un interrupteur pour désactiver cette option.";
 "app.whatsNew.added2" = "Faites glisser les éléments dans la Ice Bar ou dans les Réglages pour changer leur ordre.";
 "app.whatsNew.removed1" = "Les éléments toujours masqués, les raccourcis, les profils de disposition, les espaceurs, la recherche et le style de la barre des menus ont disparu.";
 "app.whatsNew.fixed1" = "Quand Ice 2 ne parvient pas à lire toute la barre des menus, il affiche désormais tous les éléments jusqu’à ce qu’il puisse la relire.";

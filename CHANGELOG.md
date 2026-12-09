@@ -5,17 +5,20 @@
 ### Added
 
 - **Ice 2 pauses hiding while an app macOS can't show is running.** While Ice 2 hides anything,
-  macOS removes the icons of apps it can't verify, such as apps that aren't notarized. Ice 2 now
-  notices when this happens to an app and stops hiding while that app runs, so its icon shows.
-  Your hidden items show too until the app quits. Settings ▸ General lists these apps with a
-  Forget button, and the "Pause hiding while an app macOS can't show is running" switch turns the
-  pause off. It's on by default ([#198](https://github.com/teddychan/ice-2-macos/issues/198)).
+  macOS removes the icons of apps it can't verify, such as apps that aren't notarized. When Ice 2
+  sees such an app's icon before hiding starts and then sees it disappear, it remembers the app
+  and stops hiding while that app runs, so its icon shows. Your hidden items show too until the
+  app quits. Ice 2 has to see the icon first, so it can miss an app opened while it's already
+  hiding. Apps you set to Hide never pause hiding. Settings ▸ General lists the apps Ice 2 has
+  found, each with a Forget button, and the "Pause hiding while an app macOS can't show is
+  running" switch turns the pause off. It's on by default
+  ([#198](https://github.com/teddychan/ice-2-macos/issues/198)).
 
 ### Fixed
 
 - **Items show when Ice 2 can't read the whole menu bar.** If a read of the menu bar comes back
-  incomplete, Ice 2 now shows every item until a full read succeeds. If reads keep failing, it
-  waits longer before it hides again.
+  incomplete, Ice 2 now shows every item until a full read succeeds. If reads keep failing while
+  Ice 2 is hiding items, it waits longer before it hides again.
 - **No hiding while your Mac sleeps or after you quit Ice 2.** Ice 2 could hide items again in
   either case. It no longer does.
 
