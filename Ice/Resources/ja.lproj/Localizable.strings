@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "キャッシュとサポートファイル";
 "app.settings.windowTitle" = "%@ 設定";
 "app.general.startup" = "起動";
-"app.whatsNew.summary" = "不具合を修正しました。";
+"app.whatsNew.summary" = "macOS が表示できないアプリのために非表示を一時停止できるようになり、いくつかの不具合も修正しました。";
 "app.menuBar.unavailable" = "このバージョンの macOS では非表示にできません。すべて表示しています。";
 "app.menuBar.needsAccessibility" = "メニューバー項目を非表示にするには、Ice 2 にアクセシビリティの許可が必要です。許可するまではすべて表示されます。";
 "app.menuBar.timeout" = "macOS が非表示を確認しなかったため、すべて表示しています。Ice 2 はもう一度試します。";
@@ -45,11 +45,11 @@
 "app.backup.contents.order" = "Ice Bar の項目の順番";
 "app.whatsNew.changed1" = "設定の共通ツールキットを DragonKit 4.5.1 に更新しました。";
 "app.whatsNew.changed2" = "Ice 2 3.0 には macOS 27 以降が必要です。macOS 26 以前の Mac は Ice 2 2.17 のままです。";
-"app.whatsNew.added1" = "Ice アイコンをクリックすると Ice Bar が開きます。項目をクリックするとそのメニューが開きます。";
+"app.whatsNew.added1" = "公証されていないアプリなど、macOS が検証できないアプリのアイコンを macOS が消した場合、そのアプリの実行中は Ice 2 が非表示を一時停止し、アイコンが表示されるようになりました。アプリが終了するまで、非表示の項目も表示されます。設定にはこれらのアプリが表示され、「忘れる」とこの機能をオフにするスイッチがあります。";
 "app.whatsNew.added2" = "Ice Bar または設定で項目をドラッグすると順番を変更できます。";
 "app.whatsNew.removed1" = "常に非表示の項目、ホットキー、レイアウトプロファイル、スペーサー、検索、メニューバーのスタイルはなくなりました。";
-"app.whatsNew.fixed1" = "Ice 2 が項目を非表示にしている間に macOS が集中モード、オーディオとビデオのコントロール、その他一部のコントロールセンターのアイコンを非表示にすると、設定でそのことを知らせるようになりました。これらのアイコンを Ice 2 で再表示することはできません。";
-"app.whatsNew.fixed2" = "Ice 2 が項目を非表示にしている間に時計をクリックすると、通知センターが開いたままになるようになりました。";
+"app.whatsNew.fixed1" = "Ice 2 がメニューバー全体を読み取れないときは、再び読み取れるまですべての項目を表示するようになりました。";
+"app.whatsNew.fixed2" = "Mac のスリープ中や Ice 2 の終了後に、Ice 2 が項目を再び非表示にすることはなくなりました。";
 "app.system.inputMenu" = "入力メニュー";
 "app.system.screenSharing" = "画面共有";
 "app.general.language" = "言語";

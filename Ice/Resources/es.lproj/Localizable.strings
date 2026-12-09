@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Cachés y archivos de soporte";
 "app.settings.windowTitle" = "Ajustes de %@";
 "app.general.startup" = "Inicio";
-"app.whatsNew.summary" = "Correcciones de errores.";
+"app.whatsNew.summary" = "Ice 2 puede pausar la ocultación para apps que macOS no puede mostrar, y algunas correcciones.";
 "app.menuBar.unavailable" = "No se pueden ocultar elementos en esta versión de macOS. Se muestra todo.";
 "app.menuBar.needsAccessibility" = "Ice 2 necesita el permiso de Accesibilidad para ocultar elementos de la barra de menús. Se muestra todo hasta que lo concedas.";
 "app.menuBar.timeout" = "macOS no confirmó la ocultación, así que se muestra todo. Ice 2 lo volverá a intentar.";
@@ -45,11 +45,11 @@
 "app.backup.contents.order" = "El orden de los elementos en la Ice Bar";
 "app.whatsNew.changed1" = "Actualizado a DragonKit 4.5.1, el conjunto de herramientas compartido de Ajustes.";
 "app.whatsNew.changed2" = "Ice 2 3.0 requiere macOS 27 o posterior. Los Mac con macOS 26 o anterior siguen con Ice 2 2.17.";
-"app.whatsNew.added1" = "Haz clic en el icono de Ice para abrir la Ice Bar. Haz clic en un elemento para abrir su menú.";
+"app.whatsNew.added1" = "Cuando macOS quita el icono de una app que no puede verificar, como una app no notarizada, Ice 2 ahora pausa la ocultación mientras esa app se ejecuta, para que su icono se vea. Tus elementos ocultos también se ven hasta que se cierre. Ajustes muestra estas apps, con Olvidar y un interruptor para desactivarlo.";
 "app.whatsNew.added2" = "Arrastra elementos en la Ice Bar o en Ajustes para cambiar su orden.";
 "app.whatsNew.removed1" = "Se han quitado los elementos siempre ocultos, los atajos, los perfiles de disposición, los separadores, la búsqueda y el estilo de la barra de menús.";
-"app.whatsNew.fixed1" = "Ajustes ahora avisa cuando macOS oculta Concentración, los controles de audio y vídeo u otros iconos del Centro de control mientras Ice 2 oculta elementos. Ice 2 no puede volver a mostrar esos iconos.";
-"app.whatsNew.fixed2" = "Al hacer clic en el reloj mientras Ice 2 oculta elementos, ahora se abre el centro de notificaciones y se queda abierto.";
+"app.whatsNew.fixed1" = "Cuando Ice 2 no puede leer toda la barra de menús, ahora muestra todos los elementos hasta que puede volver a leerla.";
+"app.whatsNew.fixed2" = "Ice 2 ya no vuelve a ocultar elementos mientras el Mac está en reposo ni después de salir de Ice 2.";
 "app.system.inputMenu" = "Menú de teclado";
 "app.system.screenSharing" = "Compartir pantalla";
 "app.general.language" = "Idioma";
