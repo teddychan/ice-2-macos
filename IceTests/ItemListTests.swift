@@ -88,4 +88,36 @@ struct ItemListTests {
 
         #expect(ids == [stats.id, wifi.id])
     }
+
+    @Test func invisibleItemsStayConcealedAndLeaveTheIceBar() {
+        var settings = IceSettings()
+        settings.merge(discovered: [dropbox, stats, wifi])
+        settings.setVisibility(.invisible, for: dropbox.id)
+        settings.setVisibility(.hide, for: stats.id)
+        settings.setVisibility(.show, for: wifi.id)
+
+        #expect(settings.visibility(of: dropbox.id) == .invisible)
+        #expect(settings.visibility(of: stats.id) == .hide)
+        #expect(settings.visibility(of: wifi.id) == .show)
+        // Invisible is still concealed from the menu bar, like Hide.
+        #expect(settings.isHidden(dropbox.id))
+        #expect(settings.invisible == [dropbox.id])
+
+        let ids = settings.iceBarItems(
+            discovered: [],
+            runningBundles: ["com.getdropbox.dropbox", "eu.exelban.Stats"]
+        ).map(\.id)
+
+        #expect(ids == [stats.id])
+    }
+
+    @Test func choosingShowClearsTheInvisibleState() {
+        var settings = IceSettings()
+        settings.setVisibility(.invisible, for: wifi.id)
+        settings.setVisibility(.show, for: wifi.id)
+
+        #expect(settings.visibility(of: wifi.id) == .show)
+        #expect(settings.invisible.isEmpty)
+        #expect(settings.hidden.isEmpty)
+    }
 }

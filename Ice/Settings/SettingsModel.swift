@@ -25,6 +25,7 @@ final class SettingsModel {
             }
             store.save(settings)
             if settings.hidden != oldValue.hidden
+                || settings.invisible != oldValue.invisible
                 || settings.pausesHidingForAppsMacOSHides != oldValue.pausesHidingForAppsMacOSHides
                 || settings.appsMacOSHides != oldValue.appsMacOSHides {
                 onHiddenChange()
@@ -156,6 +157,14 @@ final class SettingsModel {
 
     func setHidden(_ isHidden: Bool, for item: MenuBarItem) {
         settings.setHidden(isHidden, for: item.id)
+    }
+
+    func visibility(of item: MenuBarItem) -> ItemVisibility {
+        settings.visibility(of: item.id)
+    }
+
+    func setVisibility(_ visibility: ItemVisibility, for item: MenuBarItem) {
+        settings.setVisibility(visibility, for: item.id)
     }
 
     /// Applies a drag in the Settings list.
