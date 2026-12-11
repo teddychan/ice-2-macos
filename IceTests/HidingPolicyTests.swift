@@ -653,6 +653,57 @@ struct MenuBarControllerLifecycleTests {
         controller.quit()
     }
 
+    @Test func settingAnItemToShowKeepsItsRowAndReadsOnceHidingSettles() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try makeModel(suite)
+        let clock = try #require(MenuBarItem(id: "system:1", name: ""))
+        let other = try #require(MenuBarItem(id: "bundle:com.example.other", name: "Other"))
+        model.update(discovered: [other, clock])
+        model.setHidden(true, for: other)
+        model.setHidden(true, for: clock)
+        let before = model.listedItems.map(\.id)
+        #expect(before.contains(clock.id))
+
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: model, client: agent.client())
+        controller.start()
+        await waitUntil { agent.count("read") >= 1 }
+        let reads = agent.count("read")
+
+        model.setHidden(false, for: clock)
+        #expect(model.listedItems.map(\.id) == before, "the row stays at once, in place")
+        #expect(model.hasPendingShown)
+
+        await waitUntil { !model.hasPendingShown }
+        #expect(agent.count("read") > reads, "hiding settling led to a read, not the 15 s timer")
+
+        model.setHidden(true, for: clock)
+        model.setHidden(false, for: clock)
+        model.setHidden(true, for: clock)
+        #expect(!model.hasPendingShown)
+        #expect(model.listedItems.map(\.id).filter { $0 == clock.id }.count == 1)
+        controller.quit()
+    }
+
+    @Test func aReadThatBeganBeforeTheShowDoesNotSettleIt() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "Settings")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let item = try #require(MenuBarItem(id: "system:1", name: ""))
+        model.update(discovered: [item])
+        model.setHidden(true, for: item)
+        model.update(discovered: [])
+
+        let staleMark = model.showMark
+        model.setHidden(false, for: item)
+        model.update(discovered: [], readMark: staleMark)
+        #expect(model.listedItems.map(\.id) == [item.id])
+
+        model.update(discovered: [], readMark: model.showMark)
+        #expect(model.listedItems.isEmpty)
+    }
+
     @Test func aFailedReadReleasesTheAssertionKeepsDiscoveryAndRetries() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
