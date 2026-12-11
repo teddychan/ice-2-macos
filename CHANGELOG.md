@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.0 - 2026-12-12
+
+### Internal
+
+Updated to DragonKit 4.6.0, the shared toolkit behind Settings and Backup & Restore.
+
 ## 3.1.3 - 2026-12-09
 
 ### Added
