@@ -19,8 +19,14 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// Whether the Ice icon is in the menu bar. With it hidden, Settings is the way back in.
     var showInMenuBar = true
 
-    /// The ids of hidden items (see ``MenuBarItem/id``). Every other item is shown.
+    /// The ids of concealed items (see ``MenuBarItem/id``): every item set to Hide or Invisible.
+    /// Every other item is shown in the menu bar.
     var hidden: Set<String> = []
+
+    /// The ids of invisible items: a subset of ``hidden`` that the Ice Bar leaves out, so the
+    /// item is never on screen. A 3.x build before this setting treats every hidden item as
+    /// Hide, because an absent key takes its default (an empty set).
+    var invisible: Set<String> = []
 
     /// One order of item ids, shared by the Ice Bar and the Settings list.
     var order: [String] = []
@@ -102,20 +108,41 @@ extension IceSettings {
     /// running; a system item is always there.
     func iceBarItems(discovered: [MenuBarItem], runningBundles: Set<String>) -> [MenuBarItem] {
         listedItems(discovered: discovered).filter { item in
-            hidden.contains(item.id) && item.bundleIdentifier.map(runningBundles.contains) ?? true
+            hidden.contains(item.id) && !invisible.contains(item.id)
+                && item.bundleIdentifier.map(runningBundles.contains) ?? true
         }
     }
 
+    /// What Settings shows for one item.
+    func visibility(of id: String) -> ItemVisibility {
+        if invisible.contains(id) {
+            return .invisible
+        }
+        return hidden.contains(id) ? .hide : .show
+    }
+
+    mutating func setVisibility(_ visibility: ItemVisibility, for id: String) {
+        switch visibility {
+        case .show:
+            hidden.remove(id)
+            invisible.remove(id)
+        case .hide:
+            hidden.insert(id)
+            invisible.remove(id)
+        case .invisible:
+            hidden.insert(id)
+            invisible.insert(id)
+        }
+    }
+
+    /// Whether the item is concealed from the menu bar (Hide or Invisible).
     func isHidden(_ id: String) -> Bool {
         hidden.contains(id)
     }
 
+    /// Sets Hide (`true`) or Show (`false`). Kept for the two-way callers and tests.
     mutating func setHidden(_ isHidden: Bool, for id: String) {
-        if isHidden {
-            hidden.insert(id)
-        } else {
-            hidden.remove(id)
-        }
+        setVisibility(isHidden ? .hide : .show, for: id)
     }
 }
 
@@ -167,6 +194,16 @@ extension IceSettings {
     }
 }
 
+/// The three states Settings offers for one menu bar item.
+enum ItemVisibility: Hashable, Sendable {
+    /// In the menu bar.
+    case show
+    /// Hidden from the menu bar and waiting in the Ice Bar.
+    case hide
+    /// Hidden from the menu bar and never shown in the Ice Bar.
+    case invisible
+}
+
 // MARK: Order
 
 extension IceSettings {
@@ -212,6 +249,7 @@ extension IceSettings {
         ("language", "app.backup.contents.language"),
         ("showInMenuBar", "app.backup.contents.showInMenuBar"),
         ("hidden", "app.backup.contents.hidden"),
+        ("invisible", "app.backup.contents.invisible"),
         ("order", "app.backup.contents.order"),
         ("pausesHidingForAppsMacOSHides", "app.backup.contents.pausesHidingForAppsMacOSHides"),
     ]

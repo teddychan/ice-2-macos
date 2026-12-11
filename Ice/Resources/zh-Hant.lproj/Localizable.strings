@@ -26,10 +26,11 @@
 "app.general.items" = "選單列項目";
 "app.general.items.show" = "顯示";
 "app.general.items.hide" = "隱藏";
+"app.general.items.invisible" = "不可見";
 "app.general.items.empty" = "尚未找到選單列項目。";
 "app.general.items.hiddenByMacOS" = "macOS 無法驗證此 App（例如未經公證），所以只要 Ice 2 隱藏了任何項目，macOS 就會移除它的圖示。";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2 隱藏項目時，macOS 會隱藏「專注模式」、「音訊和視訊控制項目」及部分其他「控制中心」圖示。";
-"app.general.items.note" = "隱藏的項目都放在 Ice Bar 裡。按一下 Ice 圖示即可打開。拖移可更改順序。提示：按住 Command 鍵把隱藏的 App 拖到選單列中 Ice 圖示旁邊，它們的選單就會在附近打開。";
+"app.general.items.note" = "隱藏的項目都放在 Ice Bar 裡。按一下 Ice 圖示即可打開。拖移可更改順序。不可見的項目在選單列和 Ice Bar 中都不會顯示。提示：按住 Command 鍵把隱藏的 App 拖到選單列中 Ice 圖示旁邊，它們的選單就會在附近打開。";
 "app.system.battery" = "電池";
 "app.system.bluetooth" = "藍牙";
 "app.system.displays" = "顯示器";
@@ -42,6 +43,7 @@
 "app.uninstall.item.settings" = "設定，包括隱藏的項目及其順序";
 "app.backup.contents.launchAtLogin" = "登入時啟動";
 "app.backup.contents.hidden" = "哪些選單列項目顯示、哪些隱藏";
+"app.backup.contents.invisible" = "哪些選單列項目在所有位置都不可見";
 "app.backup.contents.order" = "Ice Bar 中項目的順序";
 "app.whatsNew.changed1" = "設定使用的共用工具組已更新至 DragonKit 4.5.1。";
 "app.whatsNew.changed2" = "Ice 2 3.0 需要 macOS 27 或以上版本。macOS 26 或更早版本的 Mac 會繼續使用 Ice 2 2.17。";
