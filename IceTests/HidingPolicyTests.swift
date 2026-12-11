@@ -623,6 +623,13 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
     static let complete = MenuBarAgentClient.Snapshot(
         rows: [["identifier": "com.apple.menuextra.clock", "name": "Clock"]], isComplete: true
     )
+    static let withBluetooth = MenuBarAgentClient.Snapshot(
+        rows: [
+            ["identifier": "com.apple.menuextra.clock", "name": "Clock"],
+            ["identifier": "com.apple.menuextra.bluetooth", "name": "Bluetooth"],
+        ],
+        isComplete: true
+    )
     static let incomplete = MenuBarAgentClient.Snapshot(rows: [], isComplete: false, reason: "test")
 }
 
@@ -694,6 +701,42 @@ struct MenuBarControllerLifecycleTests {
         model.setHidden(true, for: clock)
         #expect(!model.hasPendingShown)
         #expect(model.listedItems.map(\.id).filter { $0 == clock.id }.count == 1)
+        controller.quit()
+    }
+
+    @Test func aReadWhileTheReplacementAssertionIsPendingDoesNotDropTheShownRow() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let battery = try #require(MenuBarItem(id: "system:0", name: ""))
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        model.update(discovered: [battery, bluetooth])
+        model.setHidden(true, for: battery)
+        model.setHidden(true, for: bluetooth)
+        let before = model.listedItems.map(\.id)
+        #expect(before == [battery.id, bluetooth.id])
+
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: model, client: agent.client(settle: .milliseconds(60)))
+        controller.start()
+        await waitUntil { agent.count("activate") == 1 }
+        agent.completions.last?(nil)
+        try await Task.sleep(for: .milliseconds(150))  // confirmed, and settled
+
+        // Show: the replacement assertion is pending (its completion has not run), and the
+        // old one still hides Bluetooth, so a read now omits it.
+        model.setHidden(false, for: bluetooth)
+        #expect(agent.count("activate") == 2)
+        await controller.refresh()
+        #expect(model.hasPendingShown, "a read under a pending replacement settles nothing")
+        #expect(model.listedItems.map(\.id) == before)
+
+        // The replacement takes effect; once settled, a read shows the item.
+        agent.setSnapshots([FakeMenuBarAgent.withBluetooth])
+        agent.completions.last?(nil)
+        await waitUntil { !model.hasPendingShown }
+        #expect(model.discovered.contains { $0.id == bluetooth.id })
+        #expect(model.listedItems.map(\.id) == before)
         controller.quit()
     }
 
