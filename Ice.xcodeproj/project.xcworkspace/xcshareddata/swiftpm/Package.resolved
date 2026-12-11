@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/teddychan/dragon-kit",
       "state" : {
-        "revision" : "f68c2e17c90c2ef7d7dcef32faa754c39265f29c",
-        "version" : "4.5.1"
+        "revision" : "564386b729bc7eda8b2084a3b7b8f66e818d7a25",
+        "version" : "4.6.0"
       }
     },
     {
