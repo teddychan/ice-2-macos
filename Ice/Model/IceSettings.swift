@@ -19,6 +19,9 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// Whether the Ice icon is in the menu bar. With it hidden, Settings is the way back in.
     var showInMenuBar = true
 
+    /// Whether the Ice Bar and its icons are drawn 1.5× larger.
+    var largeIceBar = false
+
     /// The ids of hidden items (see ``MenuBarItem/id``). Every other item is shown.
     var hidden: Set<String> = []
 
@@ -211,6 +214,7 @@ extension IceSettings {
         ("launchAtLogin", "app.backup.contents.launchAtLogin"),
         ("language", "app.backup.contents.language"),
         ("showInMenuBar", "app.backup.contents.showInMenuBar"),
+        ("largeIceBar", "app.backup.contents.largeIceBar"),
         ("hidden", "app.backup.contents.hidden"),
         ("order", "app.backup.contents.order"),
         ("pausesHidingForAppsMacOSHides", "app.backup.contents.pausesHidingForAppsMacOSHides"),

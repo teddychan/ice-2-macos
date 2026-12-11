@@ -15,6 +15,7 @@ import SwiftUI
 final class IceBarPanel: NSPanel {
     private let model: SettingsModel
     private let hostingView: NSHostingView<IceBarView>
+    private let glass: NSGlassEffectView
     private var monitors = [Any]()
     private var anchor: (x: CGFloat, screen: NSScreen)?
 
@@ -28,6 +29,7 @@ final class IceBarPanel: NSPanel {
                 onPress(item)
             }
         ))
+        self.glass = NSGlassEffectView()
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         close = { [weak self] in self?.hide() }
         hostingView.rootView.onDrop = { [weak self] in self?.layOut() }
@@ -37,8 +39,6 @@ final class IceBarPanel: NSPanel {
         hasShadow = true
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        let glass = NSGlassEffectView()
-        glass.cornerRadius = 14
         glass.contentView = hostingView
         contentView = glass
         setAccessibilityLabel(L("app.iceBar.title"))
@@ -72,6 +72,7 @@ final class IceBarPanel: NSPanel {
         guard let anchor else {
             return
         }
+        glass.cornerRadius = 14 * IceBarView.scale(for: model)
         let size = hostingView.fittingSize
         setContentSize(size)
         setFrameOrigin(IceBarPlacement.origin(
@@ -125,20 +126,31 @@ struct IceBarView: View {
     let onPress: (MenuBarItem) -> Void
     var onDrop: () -> Void = {}
 
+    /// The Ice Bar's size factor: 1.5 when "Larger Ice Bar" is on, otherwise 1.
+    static func scale(for model: SettingsModel) -> CGFloat {
+        model.largeIceBar ? 1.5 : 1
+    }
+
+    private var scale: CGFloat { Self.scale(for: model) }
+
     var body: some View {
+        let iconSize = 20 * scale
+        let isLarge = model.largeIceBar
+        let itemWidth: CGFloat = isLarge ? iconSize + 8 : 32
+        let itemHeight: CGFloat = isLarge ? iconSize + 4 : 28
         HStack(spacing: 2) {
             if model.hiddenItems.isEmpty {
                 Text(L("app.iceBar.empty"))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
-                    .frame(height: 28)
+                    .frame(height: itemHeight)
             }
             ForEach(model.hiddenItems) { item in
                 Button {
                     onPress(item)
                 } label: {
-                    ItemIcon(item: item, size: 20)
-                        .frame(width: 32, height: 28)
+                    ItemIcon(item: item, size: iconSize)
+                        .frame(width: itemWidth, height: itemHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -158,8 +170,8 @@ struct IceBarView: View {
                 }
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .padding(.horizontal, isLarge ? 5 : 6)
+        .padding(.vertical, isLarge ? 3 : 4)
         .dragonLocalized()
     }
 }

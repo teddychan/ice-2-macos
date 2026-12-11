@@ -48,6 +48,13 @@ private struct GeneralPaneView: View {
             } footer: {
                 Text(L("app.general.showInMenuBarHint"))
             }
+            DragonSection {
+                Text(L("app.iceBar.title"))
+            } content: {
+                Toggle(L("app.general.largeIceBar"), isOn: $model.largeIceBar)
+            } footer: {
+                Text(L("app.general.largeIceBarHint"))
+            }
             // The note is the section's footer: wrapping the section in a modifier hides it from
             // the Form, which then draws the header inside the box.
             DragonSection {

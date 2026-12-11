@@ -64,3 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "有 macOS 无法显示的 App 正在运行，隐藏已暂停。";
 "app.general.items.forget" = "忘记";
 "app.general.items.forgetHelp" = "忘记 macOS 会去掉此 App 的图标，让 Ice 2 在它运行时也继续隐藏。";
+"app.general.largeIceBar" = "更大的 Ice Bar";
+"app.general.largeIceBarHint" = "将 Ice Bar 及其图标放大 1.5 倍显示。";
+"app.backup.contents.largeIceBar" = "更大的 Ice Bar";

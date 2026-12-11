@@ -64,3 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "Hiding is paused while an app macOS can't show is running.";
 "app.general.items.forget" = "Forget";
 "app.general.items.forgetHelp" = "Forget that macOS removes this app's icon, so Ice 2 hides again while it runs.";
+"app.general.largeIceBar" = "Larger Ice Bar";
+"app.general.largeIceBarHint" = "Draws the Ice Bar and its icons 1.5× larger.";
+"app.backup.contents.largeIceBar" = "Larger Ice Bar";

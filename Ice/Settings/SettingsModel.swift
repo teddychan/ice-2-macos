@@ -236,6 +236,11 @@ final class SettingsModel {
         set { settings.showInMenuBar = newValue }
     }
 
+    var largeIceBar: Bool {
+        get { settings.largeIceBar }
+        set { settings.largeIceBar = newValue }
+    }
+
     var launchAtLogin: Bool {
         get { settings.launchAtLogin }
         set {

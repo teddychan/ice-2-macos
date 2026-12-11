@@ -64,3 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "Le masquage est suspendu pendant qu’une app que macOS ne peut pas afficher est ouverte.";
 "app.general.items.forget" = "Oublier";
 "app.general.items.forgetHelp" = "Oublier que macOS retire l’icône de cette app, pour qu’Ice 2 masque de nouveau pendant qu’elle est ouverte.";
+"app.general.largeIceBar" = "Ice Bar plus grande";
+"app.general.largeIceBarHint" = "Dessine la Ice Bar et ses icônes 1,5 fois plus grandes.";
+"app.backup.contents.largeIceBar" = "Ice Bar plus grande";
