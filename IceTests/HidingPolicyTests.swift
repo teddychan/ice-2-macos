@@ -564,20 +564,31 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         lock.withLock { events.append(event) }
     }
 
-    /// How long each read takes, so a test can act while one is in flight.
-    private var readDelay: TimeInterval = 0
+    /// While held, a read logs itself and then waits for ``releaseReads()``, so a test acts while
+    /// one is surely in flight. A fixed delay let a slow runner wake the test after the read.
+    private let gate = NSCondition()
+    private var readsHeld = false
 
-    func setReadDelay(_ delay: TimeInterval) {
-        lock.withLock { readDelay = delay }
+    func holdReads() {
+        gate.withLock { readsHeld = true }
+    }
+
+    func releaseReads() {
+        gate.withLock {
+            readsHeld = false
+            gate.broadcast()
+        }
     }
 
     private func next() -> MenuBarAgentClient.Snapshot {
-        let (snapshot, delay) = lock.withLock {
+        let snapshot = lock.withLock {
             events.append("read")
-            return (queue.count > 1 ? queue.removeFirst() : queue[0], readDelay)
+            return queue.count > 1 ? queue.removeFirst() : queue[0]
         }
-        if delay > 0 {
-            Thread.sleep(forTimeInterval: delay)
+        gate.withLock {
+            while readsHeld {
+                gate.wait()
+            }
         }
         return snapshot
     }
@@ -764,12 +775,13 @@ struct MenuBarControllerStopAndBackoffTests {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
         let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
-        agent.setReadDelay(0.2)
         let controller = MenuBarController(model: try makeModel(suite), client: agent.client())
 
+        agent.holdReads()
         let inFlight = Task { await controller.refresh() }
         await waitUntil { agent.count("read") == 1 }
         controller.quit()
+        agent.releaseReads()
         await inFlight.value
 
         #expect(agent.count("activate") == 0, "the read that finished after quit doesn't hide")
@@ -897,16 +909,17 @@ struct MenuBarControllerStopAndBackoffTests {
         #expect(agent.count("activate") == 0)
 
         // A read starts with no assertion; an item is hidden while it is in flight; it fails.
-        agent.setReadDelay(0.15)
+        let item = try #require(MenuBarItem(id: "system:1", name: ""))
+        agent.holdReads()
         agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
         let reads = agent.count("read")
         let inFlight = Task { await controller.refresh() }
         await waitUntil { agent.count("read") > reads }
-        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        model.setHidden(true, for: item)
         controller.synchronize()
         #expect(agent.count("activate") == 1)
+        agent.releaseReads()
         await inFlight.value
-        agent.setReadDelay(0)
         #expect(agent.count("invalidate") >= 1, "every failure still releases")
         await waitUntil { agent.count("activate") == 2 }
         agent.completions.last?(nil)
