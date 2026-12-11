@@ -248,7 +248,9 @@ final class MenuBarController {
         }
         model.update(
             discovered: discovered,
-            readMark: showMark,
+            // A read under a changing assertion may still hide the item just shown, so it
+            // settles no pending row (shown ids are all stamped above 0).
+            readMark: unchanged && !isUnsettled(hidingBefore) ? showMark : 0,
             hiddenByMacOS: macOSHiddenApps.itemIDs,
             controlCenterIconsHiddenByMacOS: macOSHiddenApps.hasControlCenterIconsMacOSHides
         )
@@ -393,22 +395,42 @@ final class MenuBarController {
         hideNotBefore = .now + wait
     }
 
-    /// After an item is set to Show, reads once hiding has settled so Settings reconciles its
-    /// row (kept meanwhile) without waiting for the 15 s timer. A read that couldn't run or was
-    /// incomplete is tried again, up to ``maxRechecks`` times.
+    private func isUnsettled(_ hiding: MacOSHiddenApps.Hiding) -> Bool {
+        if case .unsettled = hiding {
+            return true
+        }
+        return false
+    }
+
+    /// After an item is set to Show, waits for hiding to settle (the replacement assertion
+    /// active and ``MenuBarAgentClient/settleTime`` past), then reads so Settings reconciles
+    /// its row, which stays listed meanwhile. A read that couldn't run, was incomplete or
+    /// overlapped a change leaves the row pending and is tried again, up to ``maxRechecks``
+    /// reads.
     private func scheduleShownRefresh() {
         guard model.hasPendingShown, !isHalted else {
             return
         }
         shownRefreshTask?.cancel()
-        let delay = client.settleTime + .milliseconds(200)
         shownRefreshTask = Task { [weak self] in
             for _ in 0..<Self.maxRechecks {
-                try? await Task.sleep(for: delay)
-                guard !Task.isCancelled, let self, !self.isHalted, self.model.hasPendingShown else {
+                // Bounded: an activation that never confirms times out at 5 s and fails open.
+                for _ in 0..<120 {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    guard !Task.isCancelled, let self, !self.isHalted, self.model.hasPendingShown else {
+                        return
+                    }
+                    if !self.isUnsettled(self.currentHiding) {
+                        break
+                    }
+                }
+                guard let self else {
                     return
                 }
                 await self.refresh()
+                guard !Task.isCancelled, self.model.hasPendingShown else {
+                    return
+                }
             }
         }
     }
