@@ -152,6 +152,7 @@ final class MenuBarController {
         isSuspendedForSleep = false
         macOSHiddenApps.requireBaseline()
         restore()
+        // A just-shown row still pending after sleep is reconciled by this read or the 15 s timer's.
         Task { await refresh() }
     }
 
@@ -393,6 +394,11 @@ final class MenuBarController {
         let doublings = min(failuresWhileHiding - 2, 5)
         let wait = min(client.failureBackoff * (1 << doublings), .seconds(300))
         hideNotBefore = .now + wait
+    }
+
+    /// Whether hiding has settled: no assertion pending, and the last change `settleTime` ago.
+    var isHidingSettled: Bool {
+        !isUnsettled(currentHiding)
     }
 
     private func isUnsettled(_ hiding: MacOSHiddenApps.Hiding) -> Bool {

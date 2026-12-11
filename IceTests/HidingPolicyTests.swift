@@ -721,7 +721,8 @@ struct MenuBarControllerLifecycleTests {
         controller.start()
         await waitUntil { agent.count("activate") == 1 }
         agent.completions.last?(nil)
-        try await Task.sleep(for: .milliseconds(150))  // confirmed, and settled
+        await waitUntil { controller.isHidingSettled }  // confirmed, and settled
+        #expect(controller.isHidingSettled)
 
         // Show: the replacement assertion is pending (its completion has not run), and the
         // old one still hides Bluetooth, so a read now omits it.
@@ -756,11 +757,13 @@ struct MenuBarControllerLifecycleTests {
         controller.start()
         await waitUntil { agent.count("activate") == 1 }
         agent.completions.last?(nil)
-        try await Task.sleep(for: .milliseconds(150))
+        await waitUntil { controller.isHidingSettled }
+        #expect(controller.isHidingSettled)
 
         // An ordinary read starts, and stays in flight far longer than four 50 ms tries.
         let readsBefore = agent.count("read")
         agent.holdReads()
+        defer { agent.releaseReads() }
         let slow = Task { await controller.refresh() }
         await waitUntil { agent.count("read") > readsBefore }
         #expect(agent.count("read") > readsBefore, "the slow read has taken its snapshot")
