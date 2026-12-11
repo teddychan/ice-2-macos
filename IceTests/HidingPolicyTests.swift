@@ -759,15 +759,21 @@ struct MenuBarControllerLifecycleTests {
         try await Task.sleep(for: .milliseconds(150))
 
         // An ordinary read starts, and stays in flight far longer than four 50 ms tries.
-        agent.setReadDelay(0.8)
+        let readsBefore = agent.count("read")
+        agent.holdReads()
         let slow = Task { await controller.refresh() }
-        try await Task.sleep(for: .milliseconds(100))
-        agent.setReadDelay(0)
+        await waitUntil { agent.count("read") > readsBefore }
+        #expect(agent.count("read") > readsBefore, "the slow read has taken its snapshot")
 
         model.setHidden(false, for: bluetooth)
         agent.setSnapshots([FakeMenuBarAgent.withBluetooth])
         agent.completions.last?(nil)
         #expect(model.listedItems.map(\.id) == before)
+
+        // Past the four tries the old follow-up spent as no-ops, the read is still in flight.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.hasPendingShown)
+        agent.releaseReads()
 
         await waitUntil { !model.hasPendingShown }
         #expect(!model.hasPendingShown, "the follow-up waited for the reader instead of spending its tries")
