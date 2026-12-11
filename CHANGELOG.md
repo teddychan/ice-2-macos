@@ -2,6 +2,13 @@
 
 ## 3.2.0 - 2026-12-12
 
+### Fixed
+
+- **Launch at login stays off when you turned it off.** If Ice 2 had asked to launch at login and
+  was still waiting for your approval in System Settings, turning the setting off left that
+  request in place, and approving it later started Ice 2 at login anyway. Ice 2 now cancels the
+  waiting request when it starts.
+
 ### Internal
 
 Updated to DragonKit 4.6.0, the shared toolkit behind Settings and Backup & Restore.

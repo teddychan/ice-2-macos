@@ -65,9 +65,22 @@ final class SettingsModel {
 
     /// Applies the stored login item preference to the system, so a restored backup or a
     /// login item removed in System Settings comes back in line.
-    func reconcileLoginItem() {
-        if LoginItem.isEnabled != settings.launchAtLogin {
-            LoginItem.setEnabled(settings.launchAtLogin)
+    ///
+    /// A request still waiting for approval counts as on: with the setting off it is cancelled,
+    /// so approving it later in System Settings cannot start Ice 2 at login, and with the
+    /// setting on it is left alone rather than registered again at every launch.
+    /// - Parameters:
+    ///   - status: where the registration stands; tests pass a fake.
+    ///   - setEnabled: how the registration is changed; tests pass a recorder.
+    func reconcileLoginItem(
+        status: LoginItem.Status = LoginItem.status,
+        setEnabled: (Bool) -> Void = LoginItem.setEnabled
+    ) {
+        let isOn = status == .enabled || status == .requiresApproval
+        if settings.launchAtLogin {
+            if !isOn { setEnabled(true) }
+        } else if isOn {
+            setEnabled(false)
         }
     }
 
