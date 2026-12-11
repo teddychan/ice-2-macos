@@ -402,11 +402,12 @@ final class MenuBarController {
         return false
     }
 
-    /// After an item is set to Show, waits for hiding to settle (the replacement assertion
-    /// active and ``MenuBarAgentClient/settleTime`` past), then reads so Settings reconciles
-    /// its row, which stays listed meanwhile. A read that couldn't run, was incomplete or
-    /// overlapped a change leaves the row pending and is tried again, up to ``maxRechecks``
-    /// reads.
+    /// After an item is set to Show, waits until hiding has settled (the replacement assertion
+    /// active and ``MenuBarAgentClient/settleTime`` past) and no other read is in flight, then
+    /// reads so Settings reconciles its row, which stays listed meanwhile. A read that was
+    /// incomplete or overlapped a change leaves the row pending and is tried again, up to
+    /// ``maxRechecks`` reads. An attempt that waits out its deadline gives up without reading:
+    /// the 15 s timer's read reconciles the row instead.
     private func scheduleShownRefresh() {
         guard model.hasPendingShown, !isHalted else {
             return
@@ -415,16 +416,19 @@ final class MenuBarController {
         shownRefreshTask = Task { [weak self] in
             for _ in 0..<Self.maxRechecks {
                 // Bounded: an activation that never confirms times out at 5 s and fails open.
+                var ready = false
                 for _ in 0..<120 {
                     try? await Task.sleep(for: .milliseconds(50))
                     guard !Task.isCancelled, let self, !self.isHalted, self.model.hasPendingShown else {
                         return
                     }
-                    if !self.isUnsettled(self.currentHiding) {
+                    if !self.isRefreshing, !self.isUnsettled(self.currentHiding) {
+                        ready = true
                         break
                     }
                 }
-                guard let self else {
+                // No await between the check above and refresh(), so it starts the read.
+                guard ready, let self else {
                     return
                 }
                 await self.refresh()
