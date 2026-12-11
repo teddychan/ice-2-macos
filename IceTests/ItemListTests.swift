@@ -58,6 +58,19 @@ struct ItemListTests {
         #expect(settings.order == [dropbox.id, stats.id])
     }
 
+    @Test func anItemJustShownStaysListedInPlaceUntilAReadSettlesIt() {
+        var settings = IceSettings()
+        settings.merge(discovered: [dropbox, stats, wifi])
+        settings.setHidden(true, for: stats.id)
+        settings.setHidden(false, for: stats.id)
+
+        // Not hidden and not discovered, only just shown.
+        let listed = settings.listedItems(discovered: [dropbox, wifi], pendingShown: [stats.id])
+        #expect(listed.map(\.id) == [dropbox.id, stats.id, wifi.id])
+        // Once the read has settled it (the app quit), it drops as before.
+        #expect(settings.listedItems(discovered: [dropbox, wifi]).map(\.id) == [dropbox.id, wifi.id])
+    }
+
     @Test func idsThatNameNothingHideableAreNotListed() {
         var settings = IceSettings()
         settings.order = ["system:2", "bundle:com.dragonapp.ice", dropbox.id]

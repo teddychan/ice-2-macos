@@ -78,13 +78,29 @@ final class SettingsModel {
     /// anything. Not saved.
     private(set) var controlCenterIconsHiddenByMacOS = false
 
+    /// Items just set to Show, each stamped with the ``showMark`` it was shown at. They stay
+    /// listed until a read that began after that stamp says whether they are on screen. Not saved.
+    private var pendingShown: [String: Int] = [:]
+    private var shownCount = 0
+
+    /// Counts the Show changes so far; a read takes it before it starts (see ``update``).
+    var showMark: Int { shownCount }
+
+    /// Whether a just-shown item still waits for a read to confirm it.
+    var hasPendingShown: Bool { !pendingShown.isEmpty }
+
     /// Records the items discovered on screen; new ones join the order as shown.
+    /// - Parameter readMark: ``showMark`` from before the read began; items shown after it
+    ///   stay pending, since that read saw them hidden. Defaults to now.
     func update(
         discovered items: [MenuBarItem],
+        readMark: Int? = nil,
         hiddenByMacOS: Set<String> = [],
         controlCenterIconsHiddenByMacOS: Bool = false
     ) {
         discovered = items
+        let mark = readMark ?? shownCount
+        pendingShown = pendingShown.filter { $0.value > mark }
         self.hiddenByMacOS = hiddenByMacOS
         self.controlCenterIconsHiddenByMacOS = controlCenterIconsHiddenByMacOS
         settings.merge(discovered: items)
@@ -133,7 +149,11 @@ final class SettingsModel {
     /// The items Settings lists, in order.
     /// Remembered and paused apps are listed even when not on screen, so each has its Forget.
     var listedItems: [MenuBarItem] {
-        settings.listedItems(discovered: discovered, hiddenByMacOS: macOSHidesItemIDs)
+        settings.listedItems(
+            discovered: discovered,
+            hiddenByMacOS: macOSHidesItemIDs,
+            pendingShown: Set(pendingShown.keys)
+        )
     }
 
     /// The items macOS hides now, plus the apps Ice remembers for it and the ones hiding is
@@ -155,6 +175,13 @@ final class SettingsModel {
     }
 
     func setHidden(_ isHidden: Bool, for item: MenuBarItem) {
+        // Before the change, which calls onHiddenChange: the row must never leave the list.
+        if isHidden {
+            pendingShown[item.id] = nil
+        } else if settings.isHidden(item.id) {
+            shownCount += 1
+            pendingShown[item.id] = shownCount
+        }
         settings.setHidden(isHidden, for: item.id)
     }
 

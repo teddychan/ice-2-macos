@@ -84,6 +84,7 @@ final class MenuBarController {
     /// Each running process's build (see ``build(of:)``), by pid.
     @ObservationIgnored private var builds: [pid_t: String] = [:]
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
+    @ObservationIgnored private var shownRefreshTask: Task<Void, Never>?
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
     /// After ``quit()``: for good.
@@ -109,7 +110,10 @@ final class MenuBarController {
     }
 
     func start() {
-        model.onHiddenChange = { [weak self] in self?.synchronize() }
+        model.onHiddenChange = { [weak self] in
+            self?.synchronize()
+            self?.scheduleShownRefresh()
+        }
         NSWorkspace.shared.publisher(for: \.runningApplications)
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -185,6 +189,7 @@ final class MenuBarController {
         isRefreshing = true
         defer { isRefreshing = false }
         let hidingBefore = currentHiding
+        let showMark = model.showMark
         let stateBefore = (generation, pendingAssertion == nil, hidingChangedAt)
         let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
         let snapshot = await Task.detached(priority: .utility) { [client] in client.snapshot() }.value
@@ -243,6 +248,7 @@ final class MenuBarController {
         }
         model.update(
             discovered: discovered,
+            readMark: showMark,
             hiddenByMacOS: macOSHiddenApps.itemIDs,
             controlCenterIconsHiddenByMacOS: macOSHiddenApps.hasControlCenterIconsMacOSHides
         )
@@ -387,7 +393,29 @@ final class MenuBarController {
         hideNotBefore = .now + wait
     }
 
+    /// After an item is set to Show, reads once hiding has settled so Settings reconciles its
+    /// row (kept meanwhile) without waiting for the 15 s timer. A read that couldn't run or was
+    /// incomplete is tried again, up to ``maxRechecks`` times.
+    private func scheduleShownRefresh() {
+        guard model.hasPendingShown, !isHalted else {
+            return
+        }
+        shownRefreshTask?.cancel()
+        let delay = client.settleTime + .milliseconds(200)
+        shownRefreshTask = Task { [weak self] in
+            for _ in 0..<Self.maxRechecks {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, !self.isHalted, self.model.hasPendingShown else {
+                    return
+                }
+                await self.refresh()
+            }
+        }
+    }
+
     private func cancelRecheck() {
+        shownRefreshTask?.cancel()
+        shownRefreshTask = nil
         recheckTask?.cancel()
         recheckTask = nil
     }

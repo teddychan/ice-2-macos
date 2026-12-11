@@ -75,8 +75,14 @@ extension IceSettings {
     /// The items Settings lists, in order: everything on screen now, plus hidden items whose
     /// app isn't running so they can still be shown again, plus the items macOS hides on its
     /// own (`hiddenByMacOS`, see ``MacOSHiddenApps``). A shown app that quit drops out of the
-    /// list but keeps its place in the order for when it returns.
-    func listedItems(discovered: [MenuBarItem], hiddenByMacOS: Set<String> = []) -> [MenuBarItem] {
+    /// list but keeps its place in the order for when it returns. An id in `pendingShown` (just
+    /// set to Show, so no longer hidden and absent from the last read, which began while it was
+    /// hidden) stays listed until a later read confirms or rejects it.
+    func listedItems(
+        discovered: [MenuBarItem],
+        hiddenByMacOS: Set<String> = [],
+        pendingShown: Set<String> = []
+    ) -> [MenuBarItem] {
         let present = Dictionary(discovered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // An app macOS hides may never have been on screen for Ice to order it.
         let unordered = hiddenByMacOS.subtracting(order).sorted()
@@ -84,7 +90,7 @@ extension IceSettings {
             if let item = present[id] {
                 return item
             }
-            guard hidden.contains(id) || hiddenByMacOS.contains(id) else {
+            guard hidden.contains(id) || hiddenByMacOS.contains(id) || pendingShown.contains(id) else {
                 return nil
             }
             return MenuBarItem(id: id, name: names[id] ?? "")
