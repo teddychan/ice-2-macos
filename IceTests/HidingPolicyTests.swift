@@ -740,6 +740,43 @@ struct MenuBarControllerLifecycleTests {
         controller.quit()
     }
 
+    @Test func aReadInFlightPastTheRetryWindowDoesNotUseUpTheFollowUp() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let battery = try #require(MenuBarItem(id: "system:0", name: ""))
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        model.update(discovered: [battery, bluetooth])
+        model.setHidden(true, for: battery)
+        model.setHidden(true, for: bluetooth)
+        let before = model.listedItems.map(\.id)
+
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: model, client: agent.client(settle: .milliseconds(60)))
+        controller.start()
+        await waitUntil { agent.count("activate") == 1 }
+        agent.completions.last?(nil)
+        try await Task.sleep(for: .milliseconds(150))
+
+        // An ordinary read starts, and stays in flight far longer than four 50 ms tries.
+        agent.setReadDelay(0.8)
+        let slow = Task { await controller.refresh() }
+        try await Task.sleep(for: .milliseconds(100))
+        agent.setReadDelay(0)
+
+        model.setHidden(false, for: bluetooth)
+        agent.setSnapshots([FakeMenuBarAgent.withBluetooth])
+        agent.completions.last?(nil)
+        #expect(model.listedItems.map(\.id) == before)
+
+        await waitUntil { !model.hasPendingShown }
+        #expect(!model.hasPendingShown, "the follow-up waited for the reader instead of spending its tries")
+        #expect(model.discovered.contains { $0.id == bluetooth.id })
+        #expect(model.listedItems.map(\.id) == before)
+        await slow.value
+        controller.quit()
+    }
+
     @Test func aReadThatBeganBeforeTheShowDoesNotSettleIt() async throws {
         let (_, suite) = ScratchDefaults.make(label: "Settings")
         defer { ScratchDefaults.destroy(suite) }
