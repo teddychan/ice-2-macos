@@ -180,7 +180,10 @@ fi
 
 # Editing Info.plist invalidates the code signature, so re-sign, deep: the bundle carries
 # Sparkle.framework and the MenuBarItemService XPC, and a broken signature on either makes
-# the app fail to launch rather than fail visibly.
+# the app fail to launch rather than fail visibly. xcodebuild already signed the build with the
+# same certificate (the Debug configuration's ICE_DEBUG_SIGN_IDENTITY_, ad-hoc only when CI=true),
+# so this re-sign only repairs the seal after the stamping and drops Xcode's injected debug
+# entitlements; scripts/check-debug-signing.sh checks the build Xcode made.
 #
 # TCC binds a grant to the designated requirement. Ad-hoc, that is the cdhash, so every
 # rebuild is a new app and Accessibility / Screen Recording must be granted again. Signed

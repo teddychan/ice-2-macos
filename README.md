@@ -178,8 +178,12 @@ The script signs with the shared self-signed "ClipMenu Dev" certificate, pinned 
 fingerprint, so Accessibility and Screen Recording granted to Ice 2 Debug survive every rebuild.
 The certificate and its private key must be in your login keychain. Without them, or if the
 certificate has changed, the script stops before installing anything rather than sign ad hoc
-and lose the grants. Grants persist only for builds installed by this script: a Debug build run
-straight from Xcode still signs ad hoc, so macOS treats it as a different app.
+and lose the grants. Grants persist only for the copy this script installs, but every local Debug
+build signs with the same certificate, so no ad hoc copy of Ice 2 Debug is left in DerivedData
+to claim its privacy switches. A Mac without the certificate can't build Debug: Xcode stops at
+code signing. Running the build or tests with `CI=true` in the environment signs ad hoc instead,
+as GitHub Actions does. `bash scripts/check-debug-signing.sh` checks both settings and the
+signature of the last local Debug build.
 
 Swift sources are linted with [SwiftLint](https://github.com/realm/SwiftLint)
 (`.swiftlint.yml`); CI runs `swiftlint lint --strict` on every pull request that
@@ -194,8 +198,9 @@ placement, the upgrade from 2.x, settings persistence, localization coverage, th
 configuration and the bundled notices. Hiding, the Ice Bar and opening an item's menu need a
 live macOS 27 menu bar and granted Accessibility, so they are checked by hand (see the manual
 list in [the 3.0.0 spec](docs/superpowers/specs/2026-11-07-ice-2-v3-design.md#testing)). CI runs
-the suite on every pull request; the Debug configuration signs ad-hoc, so no Apple Development
-certificate is needed to run it locally either.
+the suite on every pull request. GitHub Actions sets `CI=true`, which makes the Debug
+configuration sign ad hoc, so CI needs no certificate; a local run signs with "ClipMenu Dev"
+(see above) and needs no Apple Development certificate.
 
 [![Tests](https://github.com/teddychan/ice-2-macos/actions/workflows/tests.yml/badge.svg)](https://github.com/teddychan/ice-2-macos/actions/workflows/tests.yml)
 
