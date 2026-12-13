@@ -80,9 +80,13 @@ final class MenuBarController {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
-    /// The hidden item shown while its menu is open, from the Ice Bar.
-    @ObservationIgnored private var revealing: String?
+    /// The hidden item shown while what it opened is open, from the Ice Bar.
+    @ObservationIgnored private(set) var revealing: String?
     @ObservationIgnored private var revealTask: Task<Void, Never>?
+    /// Stands in for the press and the wait in tests; nil presses the real item.
+    @ObservationIgnored var revealHold: ((MenuBarItem) async -> Void)?
+    /// Active Space changes seen, so a reveal's wait can tell one happened (see ``RevealHold``).
+    @ObservationIgnored private var spaceChanges = 0
     @ObservationIgnored private var macOSHiddenApps = MacOSHiddenApps()
     /// When the assertion last took effect or went away, so a read can wait for items to settle.
     @ObservationIgnored private var hidingChangedAt = ContinuousClock.now
@@ -136,8 +140,12 @@ final class MenuBarController {
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)
             .sink { [weak self] _ in self?.sleep() }
             .store(in: &cancellables)
-        // No Space-change observer: assertions keep hiding across Spaces, and re-taking them
-        // there would flash every hidden item.
+        // A Space change only counts, for a reveal's wait: assertions keep hiding across Spaces,
+        // and re-taking them there would flash every hidden item.
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.spaceChanges += 1 }
+            .store(in: &cancellables)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.wake() }
@@ -151,6 +159,7 @@ final class MenuBarController {
         isSuspendedForSleep = true
         camera.stop()
         cancelRecheck()
+        endReveal()
         restore()
     }
 
@@ -175,6 +184,7 @@ final class MenuBarController {
         cancellables.removeAll()
         camera.stop()
         cancelRecheck()
+        endReveal()
         restore()
     }
 
@@ -318,11 +328,22 @@ final class MenuBarController {
             model.recordAppsMacOSHides(learned: [:], forgotten: stale)
             return
         }
+        let pausingFor = model.settings.appsThatPauseHiding(runningBuilds: builds, suspects: suspects)
+        // Paused, or nothing would hide without the reveal (Show All): the item shows anyway, so
+        // its hold ends, and its wait stops polling.
+        if revealing != nil, HidingPolicy.configuration(
+            hidden: model.settings.hidden,
+            runningBundles: running,
+            pausingFor: pausingFor,
+            cameraInUse: camera.isCameraInUse
+        ) == nil {
+            endReveal()
+        }
         let decision = HidingPolicy.decision(
             hidden: model.settings.hidden,
             runningBundles: running,
             revealing: revealing,
-            pausingFor: model.settings.appsThatPauseHiding(runningBuilds: builds, suspects: suspects),
+            pausingFor: pausingFor,
             cameraInUse: camera.isCameraInUse
         )
         setPauses(decision)
@@ -559,13 +580,24 @@ final class MenuBarController {
     /// Opens a hidden item's menu from the Ice Bar: allows the item (it reappears in about
     /// 65 ms), presses it in MenuBarAgent's tree so its own menu opens at its place in the
     /// menu bar, and hides it again once what the press opened has closed (see ``RevealHold``).
+    ///
+    /// The hold ends early, and its polling stops, at sleep, quit, a pause and Show All (see
+    /// ``endReveal()``). Asleep or quit, nothing is pressed.
     func reveal(_ item: MenuBarItem) {
-        revealTask?.cancel()
+        endReveal()
+        guard !isHalted else {
+            return
+        }
         revealing = item.id
         synchronize()
+        let id = item.id
         revealTask = Task { [weak self] in
-            await self?.pressRevealedItem(item)
-            guard let self, !Task.isCancelled else {
+            if let hold = self?.revealHold {
+                await hold(item)
+            } else {
+                await self?.pressRevealedItem(item)
+            }
+            guard let self, !Task.isCancelled, self.revealing == id else {
                 return
             }
             self.revealing = nil
@@ -573,20 +605,39 @@ final class MenuBarController {
         }
     }
 
+    /// Ends the hold on a revealed item: stops its press or wait and forgets it. The caller
+    /// decides what shows next (sleep and quit restore, synchronize applies the pause).
+    private func endReveal() {
+        revealTask?.cancel()
+        revealTask = nil
+        revealing = nil
+    }
+
     private func pressRevealedItem(_ item: MenuBarItem) async {
         let bundle = item.bundleIdentifier
         let identifiers = item.systemIdentifiers
-        // The item needs a moment to reappear; retry until it is in the tree. What is on screen
-        // just before the press that works is the baseline: none of it keeps the item shown.
+        // The item needs a moment to reappear; retry until it is in the tree. Every window just
+        // before the press that works, on any Space, is the baseline (see RevealHold.isOpen).
         let deadline = ContinuousClock.now + .milliseconds(1500)
         var owner: pid_t = 0
-        var before: Set<RevealHold.Window> = []
+        var before: [RevealHold.Window] = []
+        var spaceChanges = 0
         while owner == 0, ContinuousClock.now < deadline, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(80))
-            before = Set(Self.onScreenWindows())
+            // The hold may have ended during the sleep: never press after sleep, quit or a pause.
+            guard !Task.isCancelled, revealing == item.id else {
+                return
+            }
+            before = Self.windows(onScreenOnly: false)
+            spaceChanges = self.spaceChanges
             owner = await Task.detached(priority: .userInitiated) {
                 ICEMenuBarAgentPress(bundle, identifiers)
             }.value
+        }
+        // A pause or Show All may have ended the hold while the press ran: the item shows
+        // anyway, so there is nothing to wait for.
+        guard !Task.isCancelled, revealing == item.id else {
+            return
         }
         guard owner != 0 else {
             logger.notice("Could not find \(item.id, privacy: .public) to open its menu")
@@ -598,12 +649,16 @@ final class MenuBarController {
             owners.formUnion(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter")
                 .map(\.processIdentifier))
         }
-        await waitUntilClosed(ownedBy: owners, before: before)
+        await waitUntilClosed(ownedBy: owners, before: before, spaceChangesAtPress: spaceChanges)
     }
 
     /// Waits while a menu, popover or window the press opened is on screen, from the item's
     /// app or one of its helpers, and asks ``RevealHold`` when to hide again.
-    private func waitUntilClosed(ownedBy owners: Set<pid_t>, before: Set<RevealHold.Window>) async {
+    private func waitUntilClosed(
+        ownedBy owners: Set<pid_t>,
+        before: [RevealHold.Window],
+        spaceChangesAtPress: Int
+    ) async {
         let apps = owners.map(Self.revealProcess)
         let ice = ProcessInfo.processInfo.processIdentifier
         var known: [pid_t: Bool] = [:]
@@ -624,7 +679,8 @@ final class MenuBarController {
         while !Task.isCancelled {
             let open = RevealHold.isOpen(
                 before: before,
-                now: Self.onScreenWindows(),
+                now: Self.windows(onScreenOnly: true),
+                spaceChanged: spaceChanges != spaceChangesAtPress,
                 isApp: isApp,
                 mainMenuLevel: mainMenuLevel,
                 statusLevel: statusLevel
@@ -640,10 +696,12 @@ final class MenuBarController {
         }
     }
 
-    /// The windows on screen: number, owner and layer only, which need no Screen Recording
-    /// permission. Empty when the list can't be read, so nothing counts as open.
-    private static func onScreenWindows() -> [RevealHold.Window] {
-        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+    /// The windows on screen, or every window on any Space: number, owner, layer and whether on
+    /// screen only, which need no Screen Recording permission. Empty when the list can't be
+    /// read, so nothing counts as open.
+    private static func windows(onScreenOnly: Bool) -> [RevealHold.Window] {
+        let options: CGWindowListOption = onScreenOnly ? [.optionOnScreenOnly] : [.optionAll]
+        guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
         return windows.compactMap { window in
@@ -654,7 +712,8 @@ final class MenuBarController {
             else {
                 return nil
             }
-            return RevealHold.Window(number: number, owner: pid, layer: layer)
+            let isOnScreen = window[kCGWindowIsOnscreen as String] as? Bool ?? onScreenOnly
+            return RevealHold.Window(number: number, owner: pid, layer: layer, isOnScreen: isOnScreen)
         }
     }
 
