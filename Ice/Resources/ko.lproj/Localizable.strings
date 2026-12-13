@@ -26,10 +26,11 @@
 "app.general.items" = "메뉴 막대 항목";
 "app.general.items.show" = "보기";
 "app.general.items.hide" = "숨기기";
+"app.general.items.invisible" = "보이지 않음";
 "app.general.items.empty" = "아직 찾은 메뉴 막대 항목이 없습니다.";
 "app.general.items.hiddenByMacOS" = "macOS가 이 앱을 확인할 수 없어서(예: 공증되지 않음) Ice 2가 무언가를 숨기는 동안 이 앱의 아이콘을 없앱니다.";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2가 항목을 숨기는 동안 macOS가 집중 모드, 오디오 및 비디오 제어기와 일부 다른 제어 센터 아이콘을 숨깁니다.";
-"app.general.items.note" = "숨긴 항목은 Ice Bar에 모입니다. Ice 아이콘을 클릭해 여세요. 드래그해서 순서를 바꿀 수 있습니다. 팁: 숨긴 앱을 Command 키를 누른 채 메뉴 막대의 Ice 아이콘 옆으로 드래그하면 메뉴가 가까이에서 열립니다.";
+"app.general.items.note" = "숨긴 항목은 Ice Bar에 모입니다. Ice 아이콘을 클릭해 여세요. 드래그해서 순서를 바꿀 수 있습니다. 보이지 않음으로 설정한 항목은 메뉴 막대와 Ice Bar 어디에도 표시되지 않습니다. 팁: 숨긴 앱을 Command 키를 누른 채 메뉴 막대의 Ice 아이콘 옆으로 드래그하면 메뉴가 가까이에서 열립니다.";
 "app.system.battery" = "배터리";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "디스플레이";
@@ -42,6 +43,7 @@
 "app.uninstall.item.settings" = "숨긴 항목과 그 순서를 포함한 설정";
 "app.backup.contents.launchAtLogin" = "로그인 시 실행";
 "app.backup.contents.hidden" = "표시하는 메뉴 막대 항목과 숨기는 항목";
+"app.backup.contents.invisible" = "어디에도 보이지 않는 메뉴 막대 항목";
 "app.backup.contents.order" = "Ice Bar의 항목 순서";
 "app.whatsNew.changed1" = "설정에 사용하는 공용 툴킷을 DragonKit 4.5.1로 업데이트했습니다.";
 "app.whatsNew.changed2" = "Ice 2 3.0에는 macOS 27 이상이 필요합니다. macOS 26 이하의 Mac은 Ice 2 2.17을 계속 사용합니다.";

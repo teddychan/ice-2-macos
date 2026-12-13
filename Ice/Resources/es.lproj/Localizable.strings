@@ -26,10 +26,11 @@
 "app.general.items" = "Elementos de la barra de menús";
 "app.general.items.show" = "Mostrar";
 "app.general.items.hide" = "Ocultar";
+"app.general.items.invisible" = "Invisible";
 "app.general.items.empty" = "Aún no se han encontrado elementos en la barra de menús.";
 "app.general.items.hiddenByMacOS" = "macOS quita el icono de esta app siempre que Ice 2 oculta algo, porque no puede verificar la app (por ejemplo, no está notarizada).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS oculta Concentración, los controles de audio y vídeo y otros iconos del Centro de control mientras Ice 2 oculta elementos.";
-"app.general.items.note" = "Los elementos ocultos esperan en la Ice Bar. Haz clic en el icono de Ice para abrirla. Arrastra para cambiar el orden. Consejo: arrastra con Comando las apps ocultas junto al icono de Ice en la barra de menús para que sus menús se abran cerca.";
+"app.general.items.note" = "Los elementos ocultos esperan en la Ice Bar. Haz clic en el icono de Ice para abrirla. Arrastra para cambiar el orden. Los elementos invisibles permanecen ocultos tanto en la barra de menús como en la Ice Bar. Consejo: arrastra con Comando las apps ocultas junto al icono de Ice en la barra de menús para que sus menús se abran cerca.";
 "app.system.battery" = "Batería";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "Pantallas";
@@ -42,6 +43,7 @@
 "app.uninstall.item.settings" = "Ajustes, incluidos los elementos ocultos y su orden";
 "app.backup.contents.launchAtLogin" = "Abrir al iniciar sesión";
 "app.backup.contents.hidden" = "Qué elementos de la barra de menús se muestran y cuáles se ocultan";
+"app.backup.contents.invisible" = "Qué elementos de la barra de menús son invisibles en todas partes";
 "app.backup.contents.order" = "El orden de los elementos en la Ice Bar";
 "app.whatsNew.changed1" = "Actualizado a DragonKit 4.5.1, el conjunto de herramientas compartido de Ajustes.";
 "app.whatsNew.changed2" = "Ice 2 3.0 requiere macOS 27 o posterior. Los Mac con macOS 26 o anterior siguen con Ice 2 2.17.";
