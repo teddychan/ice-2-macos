@@ -26,10 +26,11 @@
 "app.general.items" = "メニューバー項目";
 "app.general.items.show" = "表示";
 "app.general.items.hide" = "非表示";
+"app.general.items.invisible" = "不可視";
 "app.general.items.empty" = "メニューバー項目はまだ見つかっていません。";
 "app.general.items.hiddenByMacOS" = "macOS はこのアプリを検証できないため（公証されていないなど）、Ice 2 が何かを非表示にしている間はこのアプリのアイコンを消します。";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2 が項目を非表示にしている間、macOS は集中モード、オーディオとビデオのコントロール、その他一部のコントロールセンターのアイコンを非表示にします。";
-"app.general.items.note" = "非表示の項目は Ice Bar にまとまります。Ice アイコンをクリックすると開きます。ドラッグで順番を変更できます。ヒント：非表示のアプリを command キーを押しながらメニューバーの Ice アイコンの隣にドラッグすると、そのメニューが近くに開きます。";
+"app.general.items.note" = "非表示の項目は Ice Bar にまとまります。Ice アイコンをクリックすると開きます。ドラッグで順番を変更できます。不可視の項目はメニューバーと Ice Bar の両方に表示されません。ヒント：非表示のアプリを command キーを押しながらメニューバーの Ice アイコンの隣にドラッグすると、そのメニューが近くに開きます。";
 "app.system.battery" = "バッテリー";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "ディスプレイ";
@@ -42,6 +43,7 @@
 "app.uninstall.item.settings" = "設定（非表示の項目とその順番を含む）";
 "app.backup.contents.launchAtLogin" = "ログイン時に起動";
 "app.backup.contents.hidden" = "表示するメニューバー項目と非表示にする項目";
+"app.backup.contents.invisible" = "どこにも表示されないメニューバー項目";
 "app.backup.contents.order" = "Ice Bar の項目の順番";
 "app.whatsNew.changed1" = "設定の共通ツールキットを DragonKit 4.5.1 に更新しました。";
 "app.whatsNew.changed2" = "Ice 2 3.0 には macOS 27 以降が必要です。macOS 26 以前の Mac は Ice 2 2.17 のままです。";

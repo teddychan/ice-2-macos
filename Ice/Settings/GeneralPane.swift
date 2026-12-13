@@ -116,11 +116,12 @@ private struct ItemRow: View {
                     .help(L("app.general.items.forgetHelp"))
             }
             Picker(ItemAppearance.name(for: item), selection: Binding(
-                get: { model.isHidden(item) },
-                set: { model.setHidden($0, for: item) }
+                get: { model.visibility(of: item) },
+                set: { model.setVisibility($0, for: item) }
             )) {
-                Text(L("app.general.items.show")).tag(false)
-                Text(L("app.general.items.hide")).tag(true)
+                Text(L("app.general.items.show")).tag(ItemVisibility.show)
+                Text(L("app.general.items.hide")).tag(ItemVisibility.hide)
+                Text(L("app.general.items.invisible")).tag(ItemVisibility.invisible)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
