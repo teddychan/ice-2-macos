@@ -805,6 +805,105 @@ struct MenuBarControllerLifecycleTests {
         controller.quit()
     }
 
+    @Test(arguments: [ItemVisibility.hide, .invisible])
+    func showingAConcealedItemKeepsItsRowAndReadsOnceHidingSettles(from concealed: ItemVisibility) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try makeModel(suite)
+        let clock = try #require(MenuBarItem(id: "system:1", name: ""))
+        let other = try #require(MenuBarItem(id: "bundle:com.example.other", name: "Other"))
+        model.update(discovered: [other, clock])
+        model.setVisibility(.hide, for: other)
+        model.setVisibility(concealed, for: clock)
+        let before = model.listedItems.map(\.id)
+
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        let controller = MenuBarController(model: model, client: agent.client())
+        controller.start()
+        await waitUntil { agent.count("read") >= 1 }
+        let reads = agent.count("read")
+
+        model.setVisibility(.show, for: clock)
+        #expect(model.listedItems.map(\.id) == before, "the row stays at once, in place")
+        #expect(model.hasPendingShown)
+
+        await waitUntil { !model.hasPendingShown }
+        #expect(agent.count("read") > reads, "hiding settling led to a read, not the 15 s timer")
+
+        // Concealing it again, either way, settles the pending Show.
+        model.setVisibility(.invisible, for: clock)
+        model.setVisibility(.show, for: clock)
+        model.setVisibility(.hide, for: clock)
+        #expect(!model.hasPendingShown)
+        model.setVisibility(.show, for: clock)
+        model.setVisibility(.invisible, for: clock)
+        #expect(!model.hasPendingShown)
+        #expect(model.listedItems.map(\.id).filter { $0 == clock.id }.count == 1)
+        controller.quit()
+    }
+
+    @Test(arguments: [ItemVisibility.hide, .invisible])
+    func aStaleReadDoesNotDropAnItemShownFromAConcealedState(from concealed: ItemVisibility) throws {
+        let (_, suite) = ScratchDefaults.make(label: "Settings")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let battery = try #require(MenuBarItem(id: "system:0", name: ""))
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        let wifi = try #require(MenuBarItem(id: "system:6", name: ""))
+        model.update(discovered: [battery, bluetooth, wifi])
+        model.setVisibility(concealed, for: bluetooth)
+        model.update(discovered: [battery, wifi])
+        let before = model.listedItems.map(\.id)
+        #expect(before == [battery.id, bluetooth.id, wifi.id])
+
+        let staleMark = model.showMark
+        model.setVisibility(.show, for: bluetooth)
+        #expect(model.visibility(of: bluetooth) == .show)
+        model.update(discovered: [battery, wifi], readMark: staleMark)
+        #expect(model.listedItems.map(\.id) == before, "a read from before the Show keeps the row in place")
+        #expect(model.hasPendingShown)
+
+        // Concealed again before any read confirms it: nothing waits, and the row stays.
+        model.setVisibility(concealed, for: bluetooth)
+        #expect(!model.hasPendingShown)
+        model.update(discovered: [battery, wifi], readMark: staleMark)
+        #expect(model.listedItems.map(\.id) == before)
+
+        // Shown once more, a read that began after the Show settles it.
+        model.setVisibility(.show, for: bluetooth)
+        model.update(discovered: [battery, bluetooth, wifi], readMark: model.showMark)
+        #expect(!model.hasPendingShown)
+        #expect(model.listedItems.map(\.id) == before)
+    }
+
+    @Test func switchingBetweenHideAndInvisibleLeavesHidingAlone() throws {
+        let (_, suite) = ScratchDefaults.make(label: "Settings")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let battery = try #require(MenuBarItem(id: "system:0", name: ""))
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        model.update(discovered: [battery, bluetooth])
+        model.setVisibility(.hide, for: battery)
+        model.setVisibility(.hide, for: bluetooth)
+        var changes = 0
+        model.onHiddenChange = { changes += 1 }
+
+        model.setVisibility(.invisible, for: bluetooth)
+        #expect(changes == 0, "the menu bar hides the same items")
+        #expect(model.hiddenItems.map(\.id) == [battery.id], "the Ice Bar leaves the invisible item out")
+        #expect(!model.hasPendingShown)
+
+        model.setVisibility(.hide, for: bluetooth)
+        #expect(changes == 0)
+        #expect(model.hiddenItems.map(\.id) == [battery.id, bluetooth.id])
+
+        model.setVisibility(.invisible, for: bluetooth)
+        model.setVisibility(.show, for: bluetooth)
+        #expect(changes == 1)
+        #expect(model.hiddenItems.map(\.id) == [battery.id])
+        #expect(model.hasPendingShown)
+    }
+
     @Test func aReadThatBeganBeforeTheShowDoesNotSettleIt() async throws {
         let (_, suite) = ScratchDefaults.make(label: "Settings")
         defer { ScratchDefaults.destroy(suite) }
