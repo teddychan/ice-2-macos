@@ -558,7 +558,7 @@ final class MenuBarController {
 
     /// Opens a hidden item's menu from the Ice Bar: allows the item (it reappears in about
     /// 65 ms), presses it in MenuBarAgent's tree so its own menu opens at its place in the
-    /// menu bar, and hides it again once that menu closes.
+    /// menu bar, and hides it again once what the press opened has closed (see ``RevealHold``).
     func reveal(_ item: MenuBarItem) {
         revealTask?.cancel()
         revealing = item.id
@@ -576,11 +576,14 @@ final class MenuBarController {
     private func pressRevealedItem(_ item: MenuBarItem) async {
         let bundle = item.bundleIdentifier
         let identifiers = item.systemIdentifiers
-        // The item needs a moment to reappear; retry until it is in the tree.
+        // The item needs a moment to reappear; retry until it is in the tree. What is on screen
+        // just before the press that works is the baseline: none of it keeps the item shown.
         let deadline = ContinuousClock.now + .milliseconds(1500)
         var owner: pid_t = 0
+        var before: Set<RevealHold.Window> = []
         while owner == 0, ContinuousClock.now < deadline, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(80))
+            before = Set(Self.onScreenWindows())
             owner = await Task.detached(priority: .userInitiated) {
                 ICEMenuBarAgentPress(bundle, identifiers)
             }.value
@@ -595,46 +598,75 @@ final class MenuBarController {
             owners.formUnion(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter")
                 .map(\.processIdentifier))
         }
-        await waitForMenuToClose(ownedBy: owners)
+        await waitUntilClosed(ownedBy: owners, before: before)
     }
 
-    /// Waits up to two seconds for a menu to open, then for as long as it stays open (at most
-    /// two minutes, so an item never stays shown for good).
-    private func waitForMenuToClose(ownedBy owners: Set<pid_t>) async {
-        var opened = false
+    /// Waits while a menu, popover or window the press opened is on screen, from the item's
+    /// app or one of its helpers, and asks ``RevealHold`` when to hide again.
+    private func waitUntilClosed(ownedBy owners: Set<pid_t>, before: Set<RevealHold.Window>) async {
+        let apps = owners.map(Self.revealProcess)
+        let ice = ProcessInfo.processInfo.processIdentifier
+        var known: [pid_t: Bool] = [:]
+        let isApp: (pid_t) -> Bool = { pid in
+            if let result = known[pid] {
+                return result
+            }
+            let process = Self.revealProcess(pid)
+            let result = pid != ice
+                && (owners.contains(pid) || apps.contains { RevealHold.isPart(process, of: $0) })
+            known[pid] = result
+            return result
+        }
+        let mainMenuLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
+        let statusLevel = Int(CGWindowLevelForKey(.statusWindow))
         let start = ContinuousClock.now
+        var lastOpen: Duration?
         while !Task.isCancelled {
-            let open = Self.hasMenuWindow(ownedBy: owners)
-            if open {
-                opened = true
-            }
+            let open = RevealHold.isOpen(
+                before: before,
+                now: Self.onScreenWindows(),
+                isApp: isApp,
+                mainMenuLevel: mainMenuLevel,
+                statusLevel: statusLevel
+            )
             let elapsed = ContinuousClock.now - start
-            if opened ? !open : elapsed > .seconds(2) {
-                return
+            if open {
+                lastOpen = elapsed
             }
-            if elapsed > .seconds(120) {
+            if RevealHold.shouldHide(elapsed: elapsed, openNow: open, lastOpen: lastOpen) {
                 return
             }
             try? await Task.sleep(for: .milliseconds(150))
         }
     }
 
-    /// Whether one of `owners` has a window at menu level or above on screen. Window owners
-    /// and levels need no Screen Recording permission.
-    private static func hasMenuWindow(ownedBy owners: Set<pid_t>) -> Bool {
+    /// The windows on screen: number, owner and layer only, which need no Screen Recording
+    /// permission. Empty when the list can't be read, so nothing counts as open.
+    private static func onScreenWindows() -> [RevealHold.Window] {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
-            return false
+            return []
         }
-        let menuLevel = Int(CGWindowLevelForKey(.popUpMenuWindow))
-        return windows.contains { window in
+        return windows.compactMap { window in
             guard
-                let pid = window[kCGWindowOwnerPID as String] as? pid_t, owners.contains(pid),
+                let number = window[kCGWindowNumber as String] as? Int,
+                let pid = window[kCGWindowOwnerPID as String] as? pid_t,
                 let layer = window[kCGWindowLayer as String] as? Int
             else {
-                return false
+                return nil
             }
-            return layer >= menuLevel
+            return RevealHold.Window(number: number, owner: pid, layer: layer)
         }
+    }
+
+    /// A process's bundle path (or executable path, for a process LaunchServices doesn't list,
+    /// such as an XPC service) and bundle identifier.
+    private static func revealProcess(_ pid: pid_t) -> RevealHold.Process {
+        if let app = NSRunningApplication(processIdentifier: pid), let url = app.bundleURL {
+            return RevealHold.Process(path: url.path, bundleIdentifier: app.bundleIdentifier)
+        }
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        return RevealHold.Process(path: length > 0 ? String(cString: buffer) : nil, bundleIdentifier: nil)
     }
 
     private func apply(_ desired: HidingPolicy.Configuration?) {
