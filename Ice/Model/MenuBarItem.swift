@@ -15,6 +15,9 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     /// The app's name as last seen. System items show ``systemNameKey`` instead.
     let name: String
+    /// Where an app added in Settings was found (see ``AddedApp``), for its icon and name when
+    /// Launch Services doesn't know it. Nil for every other item.
+    var appPath: String?
 
     /// The assessment-mode numbers of the system items, in their order. 2 (Clock) and
     /// 8 (Control Center) can't be hidden independently, so they are never items.

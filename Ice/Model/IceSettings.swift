@@ -35,6 +35,11 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// One order of item ids, shared by the Ice Bar and the Settings list.
     var order: [String] = []
 
+    /// The apps added in Settings so they hide even before Ice sees them (see ``AddedApp``):
+    /// bundle identifier → the app. An older 3.x build ignores it and still hides them, because
+    /// their helpers' visibility is kept in ``hidden`` too.
+    var addedApps: [String: AddedApp] = [:]
+
     /// The last name seen for each item, so an app that isn't running stays readable.
     var names: [String: String] = [:]
 
@@ -71,12 +76,16 @@ extension IceSettings {
     /// Adds newly discovered items to the end of the order (see ``addNew(_:)``) and records
     /// each app's current name.
     mutating func merge(discovered: [MenuBarItem]) {
+        recordIconBundles(discovered: discovered)
         var known = Set(order)
-        for item in discovered {
+        // A helper's item is its added app's, which keeps the name it was added with.
+        let owners = helperOwners
+        for original in discovered {
+            let item = canonical(original)
             if known.insert(item.id).inserted {
                 addNew(item.id)
             }
-            if item.bundleIdentifier != nil, !item.name.isEmpty, names[item.id] != item.name {
+            if let bundle = original.bundleIdentifier, owners[bundle] == nil, !item.name.isEmpty, names[item.id] != item.name {
                 names[item.id] = item.name
             }
         }
@@ -103,17 +112,26 @@ extension IceSettings {
         hiddenByMacOS: Set<String> = [],
         pendingShown: Set<String> = []
     ) -> [MenuBarItem] {
-        let present = Dictionary(discovered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let present = Dictionary(discovered.map(canonical).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // An app macOS hides may never have been on screen for Ice to order it.
         let unordered = hiddenByMacOS.subtracting(order).sorted()
+        // A helper of an added app is listed as that app, never as a row of its own.
+        let helpers = Set(helperOwners.keys.map { "bundle:\($0)" })
+        var listed = Set<String>()
         return (order + unordered).compactMap { id in
+            guard !helpers.contains(id), listed.insert(id).inserted else {
+                return nil
+            }
             if let item = present[id] {
                 return item
             }
-            guard hidden.contains(id) || hiddenByMacOS.contains(id) || pendingShown.contains(id) else {
+            // An added app stays listed, running or not, until it is removed.
+            guard hidden.contains(id) || hiddenByMacOS.contains(id) || pendingShown.contains(id)
+                || addedApp(for: id) != nil
+            else {
                 return nil
             }
-            return MenuBarItem(id: id, name: names[id] ?? "")
+            return MenuBarItem(id: id, name: names[id] ?? "").map(withAddedPath)
         }
     }
 
@@ -123,7 +141,7 @@ extension IceSettings {
     func iceBarItems(discovered: [MenuBarItem], runningBundles: Set<String>) -> [MenuBarItem] {
         listedItems(discovered: discovered).filter { item in
             hidden.contains(item.id) && !invisible.contains(item.id)
-                && item.bundleIdentifier.map(runningBundles.contains) ?? true
+                && isRunning(item, runningBundles: runningBundles)
         }
     }
 
@@ -133,20 +151,6 @@ extension IceSettings {
             return .show
         }
         return invisible.contains(id) ? .invisible : .hide
-    }
-
-    mutating func setVisibility(_ visibility: ItemVisibility, for id: String) {
-        switch visibility {
-        case .show:
-            hidden.remove(id)
-            invisible.remove(id)
-        case .hide:
-            hidden.insert(id)
-            invisible.remove(id)
-        case .invisible:
-            hidden.insert(id)
-            invisible.insert(id)
-        }
     }
 
     /// Whether the item is concealed from the menu bar (Hide or Invisible).
@@ -269,6 +273,7 @@ extension IceSettings {
         ("hidden", "app.backup.contents.hidden"),
         ("invisible", "app.backup.contents.invisible"),
         ("order", "app.backup.contents.order"),
+        ("addedApps", "app.backup.contents.addedApps"),
         ("pausesHidingForAppsMacOSHides", "app.backup.contents.pausesHidingForAppsMacOSHides"),
     ]
 }
