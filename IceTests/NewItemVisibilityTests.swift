@@ -101,6 +101,19 @@ struct NewItemVisibilityTests {
         #expect(shown.appsThatPauseHiding(runningBuilds: [bundle: build]) == [bundle])
     }
 
+    /// Ice is never one of its own items: learning it (which the detector already refuses)
+    /// neither orders nor hides it, whatever the default.
+    @Test func learningIceItselfNeitherOrdersNorHidesIt() {
+        var settings = IceSettings()
+        settings.hideNewItems = true
+
+        settings.recordAppsMacOSHides(learned: ["com.dragonapp.ice": "3.2.0 1 aa", "com.dragonapp.ice.debug": "3.2.0 1 bb"])
+
+        #expect(settings.order.isEmpty)
+        #expect(settings.hidden.isEmpty)
+        #expect(settings.appsMacOSHides.isEmpty)
+    }
+
     /// An item that quits and comes back is not new: it keeps its choice, whatever the default
     /// says now, both for an item first found under Show and one a learned app ordered.
     @Test func aReturningItemKeepsItsState() {
