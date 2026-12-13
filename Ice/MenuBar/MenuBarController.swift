@@ -65,6 +65,9 @@ final class MenuBarController {
     /// Why hiding is off right now, or nil when it works.
     private(set) var errorMessage: String?
 
+    /// Whether hiding is paused because a camera is in use (see ``CameraMonitor``).
+    private(set) var isPausedForCamera = false
+
     @ObservationIgnored private let model: SettingsModel
     @ObservationIgnored private let client: MenuBarAgentClient
     /// How many reads one recheck makes before it gives up.
@@ -98,6 +101,7 @@ final class MenuBarController {
     @ObservationIgnored private var hideNotBefore: ContinuousClock.Instant?
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private let logger = Logger(category: "MenuBar")
+    @ObservationIgnored private let camera = CameraMonitor()
 
     // Notification Center bridge state. See the extension at the end of this file.
     @ObservationIgnored fileprivate var isSuspendedForNotificationCenter = false
@@ -114,6 +118,8 @@ final class MenuBarController {
             self?.synchronize()
             self?.scheduleShownRefresh()
         }
+        camera.onChange = { [weak self] in self?.synchronize() }
+        camera.start()
         NSWorkspace.shared.publisher(for: \.runningApplications)
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -187,6 +193,7 @@ final class MenuBarController {
         if client.installsEventTap {
             installNotificationCenterBridgeIfNeeded()
         }
+        camera.update()
         isRefreshing = true
         defer { isRefreshing = false }
         let hidingBefore = currentHiding
@@ -304,11 +311,13 @@ final class MenuBarController {
         let pausing = model.settings.appsThatPauseHiding(runningBuilds: builds, suspects: suspects)
         let hiding = HidingPolicy.configuration(hidden: model.settings.hidden, runningBundles: running, revealing: revealing)
         model.setPausedFor(hiding == nil ? [] : pausing)
+        isPausedForCamera = camera.isCameraInUse && hiding != nil
         apply(HidingPolicy.configuration(
             hidden: model.settings.hidden,
             runningBundles: running,
             revealing: revealing,
-            pausingFor: pausing
+            pausingFor: pausing,
+            cameraInUse: camera.isCameraInUse
         ))
     }
 
