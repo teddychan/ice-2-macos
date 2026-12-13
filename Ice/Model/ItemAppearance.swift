@@ -59,59 +59,117 @@ enum ItemAppearance {
     }
 }
 
-/// 输入菜单由系统代理托管，图标和名称必须随当前输入法变化。
+/// The input menu is hosted by a system agent, so its icon and name follow the selected
+/// input source instead of the agent's own.
 @MainActor
 @Observable
 final class InputSourceAppearance {
-    private(set) var name = ""
-    private(set) var icon = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil) ?? NSImage()
-    @ObservationIgnored private var observer: AnyCancellable?
-
-    init() {
-        refresh()
-        observer = DistributedNotificationCenter.default()
-            .publisher(for: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String))
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refresh() }
+    /// The selected input source, read from Text Input Sources or given by a test.
+    struct Selection {
+        let id: String
+        let name: String
+        /// Loads the source's icon. Called once per source; the result is cached.
+        let loadIcon: @MainActor () -> NSImage?
     }
 
-    private func refresh() {
-        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return }
-        if let pointer = TISGetInputSourceProperty(source, kTISPropertyLocalizedName) {
-            name = Unmanaged<CFString>.fromOpaque(pointer).takeUnretainedValue() as String
-        } else {
+    private(set) var name = ""
+    private(set) var icon = InputSourceAppearance.fallbackIcon()
+    @ObservationIgnored private let currentSelection: @MainActor () -> Selection?
+    @ObservationIgnored private var icons = [String: NSImage]()
+    @ObservationIgnored private var observer: AnyCancellable?
+
+    init(
+        currentSelection: @escaping @MainActor () -> Selection? = InputSourceAppearance.systemSelection,
+        changeNotification: Notification.Name? = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
+    ) {
+        self.currentSelection = currentSelection
+        refresh()
+        if let changeNotification {
+            observer = DistributedNotificationCenter.default()
+                .publisher(for: changeNotification)
+                .receive(on: RunLoop.main)
+                .sink { [weak self] _ in self?.refresh() }
+        }
+    }
+
+    /// Reads the selected source again. With no source, the name and icon go back to the
+    /// generic input menu rather than keeping the last source's.
+    func refresh() {
+        guard let selection = currentSelection() else {
             name = ""
+            icon = Self.fallbackIcon()
+            return
         }
-        var image: NSImage?
-        if let pointer = TISGetInputSourceProperty(source, kTISPropertyIconImageURL) {
-            let url = Unmanaged<CFURL>.fromOpaque(pointer).takeUnretainedValue() as URL
-            image = Self.loadIcon(at: url)
+        name = selection.name
+        if let cached = icons[selection.id] {
+            icon = cached
+            return
         }
-        if image == nil, let pointer = TISGetInputSourceProperty(source, kTISPropertyIconRef) {
-            image = NSImage(iconRef: OpaquePointer(pointer))
+        let resolved: NSImage
+        if let image = selection.loadIcon() {
+            image.isTemplate = Self.isTemplateCompatible(image)
+            resolved = image
+        } else {
+            resolved = Self.fallbackIcon()
         }
-        if image == nil, let pointer = TISGetInputSourceProperty(source, kTISPropertyBundleID) {
-            let bundle = Unmanaged<CFString>.fromOpaque(pointer).takeUnretainedValue() as String
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
-                image = NSWorkspace.shared.icon(forFile: url.path)
-            }
-        }
-        let resolved = image ?? NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil) ?? NSImage()
-        resolved.isTemplate = Self.isTemplateCompatible(resolved)
+        icons[selection.id] = resolved
         icon = resolved
     }
 
+    static func fallbackIcon() -> NSImage {
+        let image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil) ?? NSImage()
+        image.isTemplate = true
+        return image
+    }
+
+    static func systemSelection() -> Selection? {
+        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return nil }
+        func string(_ key: CFString) -> String? {
+            TISGetInputSourceProperty(source, key).map {
+                Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String
+            }
+        }
+        let iconURL = TISGetInputSourceProperty(source, kTISPropertyIconImageURL).map {
+            Unmanaged<CFURL>.fromOpaque($0).takeUnretainedValue() as URL
+        }
+        let bundleID = string(kTISPropertyBundleID)
+        return Selection(
+            id: string(kTISPropertyInputSourceID) ?? bundleID ?? "",
+            name: string(kTISPropertyLocalizedName) ?? "",
+            loadIcon: {
+                if let iconURL, let image = loadIcon(at: iconURL) {
+                    return image
+                }
+                if let pointer = TISGetInputSourceProperty(source, kTISPropertyIconRef) {
+                    return NSImage(iconRef: OpaquePointer(pointer))
+                }
+                if let bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                    return NSWorkspace.shared.icon(forFile: url.path)
+                }
+                return nil
+            }
+        )
+    }
+
+    /// Loads an input source's icon file. Only local files that exist are read. An input
+    /// method may declare an extension that does not match its resource, so the common image
+    /// extensions are tried too.
     static func loadIcon(at url: URL) -> NSImage? {
-        if let image = NSImage(contentsOf: url) { return image }
-        // 输入法声明的扩展名可能与资源不符，按系统接口约定尝试常用扩展名。
-        for ext in ["tiff", "tif", "png", "pdf", "icns"] where ext != url.pathExtension.lowercased() {
-            if let image = NSImage(contentsOf: url.deletingPathExtension().appendingPathExtension(ext)) {
+        guard url.isFileURL else { return nil }
+        let candidates = [url] + ["tiff", "tif", "png", "pdf", "icns"]
+            .filter { $0 != url.pathExtension.lowercased() }
+            .map { url.deletingPathExtension().appendingPathExtension($0) }
+        for candidate in candidates where FileManager.default.fileExists(atPath: candidate.path) {
+            if let image = NSImage(contentsOf: candidate) {
                 return image
             }
         }
         return nil
     }
 
+    /// Whether an image can be drawn as a template: its visible pixels share one gray tone and
+    /// transparent pixels surround them. A badge in two tones (dark with light lettering, say)
+    /// keeps its own colors, since a template would flatten it to a single shape.
     static func isTemplateCompatible(_ image: NSImage) -> Bool {
         guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
               let context = CGContext(
@@ -125,16 +183,23 @@ final class InputSourceAppearance {
               ),
               let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
         context.draw(source, in: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let tolerance = 20
         var hasTransparentPixels = false
+        var tones = 0...0
         var hasVisiblePixels = false
         for offset in stride(from: 0, to: 32 * 32 * 4, by: 4) {
-            if data[offset + 3] <= 20 {
+            let alpha = Int(data[offset + 3])
+            if alpha <= tolerance {
                 hasTransparentPixels = true
                 continue
             }
+            // Undo premultiplication so a soft edge reads as the same tone as the shape.
+            let channels = (0..<3).map { min(255, Int(data[offset + $0]) * 255 / alpha) }
+            let tone = channels.max() ?? 0
+            if tone - (channels.min() ?? 0) > tolerance { return false }
+            tones = hasVisiblePixels ? min(tones.lowerBound, tone)...max(tones.upperBound, tone) : tone...tone
             hasVisiblePixels = true
-            let channels = [Int(data[offset]), Int(data[offset + 1]), Int(data[offset + 2])]
-            if (channels.max() ?? 0) - (channels.min() ?? 0) > 20 { return false }
+            if tones.upperBound - tones.lowerBound > tolerance * 2 { return false }
         }
         return hasTransparentPixels && hasVisiblePixels
     }

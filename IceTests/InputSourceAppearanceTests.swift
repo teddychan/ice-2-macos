@@ -62,6 +62,78 @@ struct InputSourceAppearanceTests {
         }
     }
 
+    @Test func inputIconKeepsATwoToneBadgeWithClearMargins() throws {
+        // A dark badge with light lettering inside a transparent margin, as some input methods draw.
+        let bitmap = try #require(NSBitmapImageRep(data: png(transparent: true)))
+        var dark = [30, 30, 30, 255]
+        var light = [240, 240, 240, 255]
+        for y in 4..<28 {
+            for x in 8..<56 { bitmap.setPixel(&dark, atX: x, y: y) }
+        }
+        for y in 12..<20 {
+            for x in 20..<44 { bitmap.setPixel(&light, atX: x, y: y) }
+        }
+        let data = try #require(bitmap.representation(using: .png, properties: [:]))
+        #expect(!InputSourceAppearance.isTemplateCompatible(try #require(NSImage(data: data))))
+    }
+
+    @Test func inputIconReadsOnlyLocalFiles() throws {
+        #expect(InputSourceAppearance.loadIcon(at: try #require(URL(string: "https://example.com/input.png"))) == nil)
+    }
+
+    @Test func inputMenuFollowsSwitchedSources() throws {
+        let first = try #require(NSImage(data: png()))
+        let second = try #require(NSImage(data: png()))
+        var loads = [String]()
+        var selection: InputSourceAppearance.Selection? = .init(id: "first", name: "First") {
+            loads.append("first")
+            return first
+        }
+        let appearance = InputSourceAppearance(currentSelection: { selection }, changeNotification: nil)
+        #expect(appearance.name == "First")
+        #expect(appearance.icon === first)
+
+        selection = .init(id: "second", name: "Second") {
+            loads.append("second")
+            return second
+        }
+        appearance.refresh()
+        #expect(appearance.name == "Second")
+        #expect(appearance.icon === second)
+
+        selection = .init(id: "first", name: "First") {
+            loads.append("first")
+            return first
+        }
+        appearance.refresh()
+        #expect(appearance.name == "First")
+        #expect(appearance.icon === first)
+        // Switching back reuses the icon instead of reading it again.
+        #expect(loads == ["first", "second"])
+    }
+
+    @Test func inputMenuResetsWhenTheSourceDisappears() throws {
+        let image = try #require(NSImage(data: png()))
+        var selection: InputSourceAppearance.Selection? = .init(id: "source", name: "Source") { image }
+        let appearance = InputSourceAppearance(currentSelection: { selection }, changeNotification: nil)
+        #expect(appearance.icon === image)
+
+        selection = nil
+        appearance.refresh()
+        #expect(appearance.name.isEmpty)
+        #expect(appearance.icon !== image)
+        #expect(appearance.icon.isTemplate)
+    }
+
+    @Test func inputMenuFallsBackWhenTheSourceHasNoIcon() {
+        let appearance = InputSourceAppearance(
+            currentSelection: { .init(id: "source", name: "Source") { nil } },
+            changeNotification: nil
+        )
+        #expect(appearance.name == "Source")
+        #expect(appearance.icon.isTemplate)
+    }
+
     private func png(transparent: Bool = false, width: Int = 64, height: Int = 32) throws -> Data {
         let bitmap = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
