@@ -547,6 +547,18 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
     private var queue: [MenuBarAgentClient.Snapshot]
     private(set) var events: [String] = []
     var completions: [(Error?) -> Void] = []
+    /// While set, each activation confirms at once, as MenuBarAgent does; while clear, its
+    /// completion waits in `completions` for the test. Every app that launches or quits on the
+    /// Mac changes the allowed bundles and so takes a new activation, which a test can't count
+    /// on confirming by hand.
+    var confirmsActivations = false
+    /// Assertions taken and not yet invalidated.
+    private var held: Set<ObjectIdentifier> = []
+
+    /// Exactly one assertion held: hiding, with no replacement pending.
+    var isHiding: Bool {
+        lock.withLock { held.count == 1 }
+    }
 
     init(_ snapshots: [MenuBarAgentClient.Snapshot]) {
         queue = snapshots
@@ -604,11 +616,18 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
             snapshot: { [self] in next() },
             activate: { [self] _, _, completion in
                 log("activate")
-                completions.append(completion)
-                return NSObject()
+                let assertion = NSObject()
+                lock.withLock { _ = held.insert(ObjectIdentifier(assertion)) }
+                if confirmsActivations {
+                    completion(nil)
+                } else {
+                    completions.append(completion)
+                }
+                return assertion
             },
             invalidate: { [self] assertion in
-                if assertion != nil {
+                if let assertion {
+                    lock.withLock { _ = held.remove(ObjectIdentifier(assertion)) }
                     log("invalidate")
                 }
             }
@@ -717,23 +736,25 @@ struct MenuBarControllerLifecycleTests {
         #expect(before == [battery.id, bluetooth.id])
 
         let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
         let controller = MenuBarController(model: model, client: agent.client(settle: .milliseconds(60)))
         controller.start()
-        await waitUntil { agent.count("activate") == 1 }
-        agent.completions.last?(nil)
-        await waitUntil { controller.isHidingSettled }  // confirmed, and settled
-        #expect(controller.isHidingSettled)
+        await waitUntil { agent.isHiding && controller.isHidingSettled }  // confirmed, and settled
+        #expect(agent.isHiding && controller.isHidingSettled)
 
         // Show: the replacement assertion is pending (its completion has not run), and the
         // old one still hides Bluetooth, so a read now omits it.
+        agent.confirmsActivations = false
+        let activations = agent.count("activate")
         model.setHidden(false, for: bluetooth)
-        #expect(agent.count("activate") == 2)
+        #expect(agent.count("activate") == activations + 1, "one Show takes one replacement")
         await controller.refresh()
         #expect(model.hasPendingShown, "a read under a pending replacement settles nothing")
         #expect(model.listedItems.map(\.id) == before)
 
         // The replacement takes effect; once settled, a read shows the item.
         agent.setSnapshots([FakeMenuBarAgent.withBluetooth])
+        agent.confirmsActivations = true
         agent.completions.last?(nil)
         await waitUntil { !model.hasPendingShown }
         #expect(model.discovered.contains { $0.id == bluetooth.id })
@@ -753,12 +774,11 @@ struct MenuBarControllerLifecycleTests {
         let before = model.listedItems.map(\.id)
 
         let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
         let controller = MenuBarController(model: model, client: agent.client(settle: .milliseconds(60)))
         controller.start()
-        await waitUntil { agent.count("activate") == 1 }
-        agent.completions.last?(nil)
-        await waitUntil { controller.isHidingSettled }
-        #expect(controller.isHidingSettled)
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
 
         // An ordinary read starts, and stays in flight far longer than four 50 ms tries.
         let readsBefore = agent.count("read")
@@ -770,7 +790,6 @@ struct MenuBarControllerLifecycleTests {
 
         model.setHidden(false, for: bluetooth)
         agent.setSnapshots([FakeMenuBarAgent.withBluetooth])
-        agent.completions.last?(nil)
         #expect(model.listedItems.map(\.id) == before)
 
         // Past the four tries the old follow-up spent as no-ops, the read is still in flight.
