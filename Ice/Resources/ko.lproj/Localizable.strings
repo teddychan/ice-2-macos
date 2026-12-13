@@ -66,3 +66,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "macOS가 표시할 수 없는 앱이 실행 중이어서 숨기기가 일시 정지되었습니다.";
 "app.general.items.forget" = "잊기";
 "app.general.items.forgetHelp" = "macOS가 이 앱의 아이콘을 없앤다는 기록을 잊고, 이 앱이 실행 중일 때도 Ice 2가 다시 숨기게 합니다.";
+"app.general.items.defaultVisibility" = "새 항목의 기본 표시 상태";
+"app.general.items.defaultVisibilityHint" = "처음 발견된 항목에만 적용됩니다. 기존 항목의 설정은 유지됩니다.";
+"app.backup.contents.hideNewItems" = "새 메뉴 막대 항목의 기본 표시 상태";
