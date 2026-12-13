@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The input menu shows your current input method.** In Settings ▸ General ▸ Menu Bar Items and
+  in the Ice Bar, the input menu showed the icon of the system helper behind it and the name
+  "Input Menu", whatever you typed with. It now shows the icon and name of the input method you have selected and changes
+  when you switch. Contributed by maclaylq in
+  [#194](https://github.com/teddychan/ice-2-macos/pull/194).
+
 ## 3.2.0 - 2026-12-13
 
 ### Fixed
