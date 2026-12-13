@@ -13,7 +13,9 @@ has none of them.
 | `-IceDebugOpenAddApp` | `IceDebugOpenAddApp -bool YES` | Opens Settings on General and the Add App sheet |
 | `-IceDebugAddApp <path> [hide\|invisible]` | `IceDebugAddApp "<path>"` or `IceDebugAddApp -array "<path>" invisible` | Opens the Add App sheet and adds the app as if it were picked with Choose from Applications: the same resolving, helper lookup, refusals (Apple apps, Ice) and commit. Hide unless `invisible` is given |
 
-Launch the built Debug app with arguments (several can be combined; they run in order):
+Launch the built Debug app with arguments. Several can be combined, and routes from defaults
+keys join them: they run one at a time, in order, each to its end (the Ice Bar open, the reveal
+pressed, the picked app added or refused) before the next starts.
 
 ```sh
 open -a "$HOME/Applications/Ice 2 Debug.app" --args -IceDebugOpenIceBar
