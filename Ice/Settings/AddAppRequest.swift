@@ -13,34 +13,50 @@ final class AddAppRequest {
     private var task: Task<Void, Never>?
     /// Counts the requests started and cancelled; a request commits only while it is the latest.
     private var current = 0
+    /// Called once when the current request ends.
+    private var onEnd: (@MainActor () -> Void)?
 
     /// Starts resolving, cancelling any request before. `commit` runs on the main actor only if
-    /// this request is still current when `resolve` finishes, and `resolve` gave an app. The
-    /// returned task ends after the commit, or when the request ends without one.
-    @discardableResult
+    /// this request is still current when `resolve` finishes, and `resolve` gave an app.
+    /// `onEnd` runs once when the request ends: after the commit, when `resolve` gave no app, or
+    /// at once when it is cancelled or replaced, without waiting for a `resolve` that may stall.
     func start(
         resolve: @escaping @Sendable () async -> ResolvedApp?,
-        commit: @escaping @MainActor (ResolvedApp) -> Void
-    ) -> Task<Void, Never> {
-        task?.cancel()
+        commit: @escaping @MainActor (ResolvedApp) -> Void,
+        onEnd: (@MainActor () -> Void)? = nil
+    ) {
+        endCurrent()
         current += 1
         let id = current
-        let task = Task { [weak self] in
+        self.onEnd = onEnd
+        task = Task { [weak self] in
             let app = await resolve()
-            guard let self, !Task.isCancelled, self.current == id, let app else {
+            // A cancelled or replaced request already ended; it commits nothing.
+            guard let self, !Task.isCancelled, self.current == id else {
                 return
             }
             self.task = nil
-            commit(app)
+            let onEnd = self.onEnd
+            self.onEnd = nil
+            if let app {
+                commit(app)
+            }
+            onEnd?()
         }
-        self.task = task
-        return task
     }
 
     /// Drops the pending request (Cancel, or the sheet closing).
     func cancel() {
+        endCurrent()
+        current += 1
+    }
+
+    /// Cancels the current request and ends it now.
+    private func endCurrent() {
         task?.cancel()
         task = nil
-        current += 1
+        let onEnd = onEnd
+        self.onEnd = nil
+        onEnd?()
     }
 }

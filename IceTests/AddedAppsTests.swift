@@ -796,6 +796,108 @@ struct AddAppRequestTests {
 
         #expect(committed == ["com.example.app"])
     }
+
+    /// A request ends once: after its commit, or when resolving finds no app.
+    @Test func aRequestEndsOnceAfterItsCommitOrWithNoApp() async {
+        let request = AddAppRequest()
+        var log: [String] = []
+
+        request.start(resolve: { Self.app("com.example.app") }, commit: { log.append("commit \($0.bundle)") }, onEnd: { log.append("end") })
+        await settle()
+        request.start(resolve: { nil }, commit: { log.append("commit \($0.bundle)") }, onEnd: { log.append("end none") })
+        await settle()
+        request.cancel()
+
+        #expect(log == ["commit com.example.app", "end", "end none"])
+    }
+
+    /// Cancel (or the sheet closing) ends a request at once, while its resolve is stalled; the
+    /// resolve finishing later commits nothing and doesn't end it again.
+    @Test func cancelEndsAStalledRequestAtOnce() async {
+        let request = AddAppRequest()
+        let gate = Gate()
+        var log: [String] = []
+
+        request.start(resolve: { await gate.wait(); return Self.app("com.example.stalled") }, commit: { log.append("commit \($0.bundle)") }, onEnd: { log.append("end") })
+        await settle()
+        #expect(log.isEmpty)
+        request.cancel()
+        #expect(log == ["end"])
+        gate.open()
+        await settle()
+
+        #expect(log == ["end"])
+    }
+
+    /// A later pick ends the stalled one before it starts.
+    @Test func aLaterPickEndsAStalledOneAtOnce() async {
+        let request = AddAppRequest()
+        let gate = Gate()
+        var log: [String] = []
+
+        request.start(resolve: { await gate.wait(); return Self.app("com.example.older") }, commit: { log.append("commit \($0.bundle)") }, onEnd: { log.append("end older") })
+        request.start(resolve: { Self.app("com.example.newer") }, commit: { log.append("commit \($0.bundle)") }, onEnd: { log.append("end newer") })
+        await settle()
+        gate.open()
+        await settle()
+
+        #expect(log == ["end older", "commit com.example.newer", "end newer"])
+    }
+
+    #if DEBUG
+    /// A Debug Add App route whose pick is stalled resolving moves on when the sheet closes:
+    /// the queue advances, and the resolve finishing later commits nothing.
+    @Test func closingTheSheetReleasesADebugRouteStalledResolving() async {
+        let requests = DebugAddAppRequests()
+        let request = AddAppRequest()
+        let gate = Gate()
+        let log = Lines()
+        let sheet = Task { @MainActor in
+            // Stands in for the sheet: takes the pick and starts its Add, which stalls.
+            guard await DebugLaunchRoute.wait(timeout: .seconds(5), until: { requests.pick != nil }), let pick = requests.pick else {
+                return
+            }
+            requests.pick = nil
+            request.start(
+                resolve: { await gate.wait(); return Self.app("com.example.stalled") },
+                commit: { log.all.append("commit \($0.bundle)") },
+                onEnd: { requests.end(pick) }
+            )
+            log.started = true
+        }
+        defer { sheet.cancel() }
+        let queue = DebugRouteQueue { route in
+            switch route {
+            case let .addApp(path, visibility):
+                let pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: path), visibility: visibility)
+                let taken = await requests.submit(pick, timeout: .seconds(5))
+                log.all.append("taken \(taken)")
+            default:
+                log.all.append("next route")
+            }
+        }
+
+        queue.enqueue(.addApp(path: "/Volumes/Stalled/App.app", visibility: .hide))
+        queue.enqueue(.openIceBar)
+        let started = await DebugLaunchRoute.wait(timeout: .seconds(5)) { log.started }
+        #expect(started)
+        await settle()
+        #expect(log.all.isEmpty, "the route waits while the pick is resolving")
+        request.cancel()   // the sheet closes
+        let advanced = await DebugLaunchRoute.wait(timeout: .seconds(5)) { !queue.isRunning }
+        #expect(advanced)
+        gate.open()
+        await settle()
+
+        #expect(log.all == ["taken true", "next route"])
+    }
+
+    @MainActor
+    private final class Lines {
+        var all: [String] = []
+        var started = false
+    }
+    #endif
 }
 
 /// Round 2, findings 2 and 3: pending Locate and adoption work apply only to the row they

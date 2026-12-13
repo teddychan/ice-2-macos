@@ -86,12 +86,7 @@ struct AddAppSheet: View {
             }
             requests.pick = nil
             visibility = pick.visibility
-            let added = choose(pick.url, as: pick.visibility)
-            // Unstructured: taking the pick changes this task's id, which cancels it.
-            Task {
-                await added.value
-                requests.end(pick)
-            }
+            choose(pick.url, as: pick.visibility) { requests.end(pick) }
         }
         #endif
         .onDisappear { request.cancel() }
@@ -128,10 +123,9 @@ struct AddAppSheet: View {
         choose(url, as: chosen)
     }
 
-    /// Adds the app picked in Finder. The task ends once the Add has (or was cancelled).
-    @discardableResult
-    private func choose(_ url: URL, as chosen: ItemVisibility) -> Task<Void, Never> {
-        request.start(resolve: { [model] in await model.resolve(url) }, commit: { add($0, as: chosen) })
+    /// Adds the app picked in Finder. `onEnd` runs once the Add ended (see ``AddAppRequest``).
+    private func choose(_ url: URL, as chosen: ItemVisibility, onEnd: (@MainActor () -> Void)? = nil) {
+        request.start(resolve: { [model] in await model.resolve(url) }, commit: { add($0, as: chosen) }, onEnd: onEnd)
     }
 
     /// Adds an eligible app and closes the sheet, or says why the app can't be added.

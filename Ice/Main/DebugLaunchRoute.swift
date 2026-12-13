@@ -172,13 +172,17 @@ final class DebugAddAppRequests {
 
     var opensAddApp = false
     var pick: Pick?
-    /// The picks whose Add request ended: added, refused with a message, no app found, or
-    /// cancelled (Cancel, or the sheet closing).
+    /// The picks a route is waiting on.
+    @ObservationIgnored private var awaited = Set<UUID>()
+    /// The awaited picks whose Add request ended: added, refused with a message, no app found,
+    /// or cancelled (Cancel, or the sheet closing, ends it at once).
     @ObservationIgnored private var ended = Set<UUID>()
 
-    /// The sheet's Add request for `pick` ended.
+    /// The sheet's Add request for `pick` ended. A pick no route waits on any more is ignored.
     func end(_ pick: Pick) {
-        ended.insert(pick.id)
+        if awaited.contains(pick.id) {
+            ended.insert(pick.id)
+        }
     }
 
     /// Hands `pick` to the sheet and waits until the sheet took it and its Add request ended,
@@ -186,6 +190,11 @@ final class DebugAddAppRequests {
     /// still commit and the next pick never cancels it. False, with the pick dropped so it can't
     /// fire later, when the sheet didn't take it within `timeout`.
     func submit(_ pick: Pick, timeout: Duration = .seconds(10)) async -> Bool {
+        awaited.insert(pick.id)
+        defer {
+            awaited.remove(pick.id)
+            ended.remove(pick.id)
+        }
         self.pick = pick
         opensAddApp = true
         guard await DebugLaunchRoute.wait(timeout: timeout, until: { self.pick != pick }) else {
@@ -194,9 +203,9 @@ final class DebugAddAppRequests {
             }
             return false
         }
-        // No deadline once taken: the request always ends, since resolving is bounded.
+        // No deadline once taken: the request ends when it commits or finds no app, and Cancel
+        // or closing the sheet ends it at once, even while resolving the app is stalled.
         _ = await DebugLaunchRoute.wait(timeout: nil) { self.ended.contains(pick.id) }
-        ended.remove(pick.id)
         return true
     }
 }
