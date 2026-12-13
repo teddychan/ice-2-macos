@@ -16,6 +16,11 @@
   it doesn't hide. There's no setting for this: the indicator is how you know your camera is on.
   Thanks to [besbes](https://github.com/besbes)
   ([#191](https://github.com/teddychan/ice-2-macos/pull/191)).
+- **Choose whether new menu bar items start shown or hidden.** Settings ▸ General ▸ Menu Bar Items
+  has a new "Default for new items" choice, Show or Hide. Show stays the default. It applies only
+  to items Ice 2 finds for the first time; items already in the list keep their choice. Thanks to
+  [maclaylq](https://github.com/maclaylq)
+  ([#192](https://github.com/teddychan/ice-2-macos/pull/192)).
 
 ### Fixed
 
