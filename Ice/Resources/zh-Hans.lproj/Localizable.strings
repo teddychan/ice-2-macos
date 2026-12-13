@@ -64,3 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "有 macOS 无法显示的 App 正在运行，隐藏已暂停。";
 "app.general.items.forget" = "忘记";
 "app.general.items.forgetHelp" = "忘记 macOS 会去掉此 App 的图标，让 Ice 2 在它运行时也继续隐藏。";
+"app.general.items.defaultVisibility" = "新项目默认状态";
+"app.general.items.defaultVisibilityHint" = "仅对首次发现的项目生效，已有项目保留各自的显示或隐藏设置。";
+"app.backup.contents.hideNewItems" = "新菜单栏项目的默认显示或隐藏状态";
