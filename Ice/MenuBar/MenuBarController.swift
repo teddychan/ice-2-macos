@@ -32,6 +32,8 @@ struct MenuBarAgentClient {
     var failureBackoff: Duration = .seconds(15)
     /// Whether to install the Notification Center bridge's event tap.
     var installsEventTap = true
+    /// The cameras (see ``CameraMonitor``).
+    var camera: CameraHardware = .live
 
     static let live = MenuBarAgentClient(
         isAvailable: { ICEMenuBarAgentAvailable() },
@@ -101,7 +103,7 @@ final class MenuBarController {
     @ObservationIgnored private var hideNotBefore: ContinuousClock.Instant?
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private let logger = Logger(category: "MenuBar")
-    @ObservationIgnored private let camera = CameraMonitor()
+    @ObservationIgnored private let camera: CameraMonitor
 
     // Notification Center bridge state. See the extension at the end of this file.
     @ObservationIgnored fileprivate var isSuspendedForNotificationCenter = false
@@ -111,6 +113,7 @@ final class MenuBarController {
     init(model: SettingsModel, client: MenuBarAgentClient = .live) {
         self.model = model
         self.client = client
+        camera = CameraMonitor(hardware: client.camera)
     }
 
     func start() {
@@ -269,7 +272,9 @@ final class MenuBarController {
     func synchronize() {
         // Notification Center is open; the bridge re-synchronizes when it closes. Asleep: wake
         // re-synchronizes through refresh().
+        // Every early exit clears the pause notes: no pause is why items show then.
         guard !isSuspendedForNotificationCenter, !isHalted else {
+            setPauses(.none)
             return
         }
         guard client.isAvailable() else {
@@ -282,7 +287,7 @@ final class MenuBarController {
         }
         // No hiding before a baseline: an affected app already running must be seen first.
         guard macOSHiddenApps.hasBaseline else {
-            model.setPausedFor([])
+            setPauses(.none)
             apply(nil)
             scheduleRecheck()
             return
@@ -290,7 +295,7 @@ final class MenuBarController {
         // Reads keep failing while Ice hides: wait before hiding again (the 15 s timer's read
         // retries) rather than hide and show every poll.
         if let hideNotBefore, ContinuousClock.now < hideNotBefore {
-            model.setPausedFor([])
+            setPauses(.none)
             apply(nil)
             return
         }
@@ -305,20 +310,27 @@ final class MenuBarController {
         // settings, which synchronizes again.
         let stale = model.settings.staleAppsMacOSHides(runningBuilds: builds)
         guard stale.isEmpty else {
+            setPauses(.none)
             model.recordAppsMacOSHides(learned: [:], forgotten: stale)
             return
         }
-        let pausing = model.settings.appsThatPauseHiding(runningBuilds: builds, suspects: suspects)
-        let hiding = HidingPolicy.configuration(hidden: model.settings.hidden, runningBundles: running, revealing: revealing)
-        model.setPausedFor(hiding == nil ? [] : pausing)
-        isPausedForCamera = camera.isCameraInUse && hiding != nil
-        apply(HidingPolicy.configuration(
+        let decision = HidingPolicy.decision(
             hidden: model.settings.hidden,
             runningBundles: running,
             revealing: revealing,
-            pausingFor: pausing,
+            pausingFor: model.settings.appsThatPauseHiding(runningBuilds: builds, suspects: suspects),
             cameraInUse: camera.isCameraInUse
-        ))
+        )
+        setPauses(decision)
+        apply(decision.configuration)
+    }
+
+    /// Shows why hiding is paused, from the decision that paused it.
+    private func setPauses(_ decision: HidingPolicy.Decision) {
+        model.setPausedFor(decision.pausedForApps)
+        if isPausedForCamera != decision.pausedForCamera {
+            isPausedForCamera = decision.pausedForCamera
+        }
     }
 
     /// Forgets that macOS drops `item`'s icon (Forget in Settings): hiding resumes, and the
@@ -687,6 +699,7 @@ final class MenuBarController {
     }
 
     private func failOpen(_ message: String) {
+        setPauses(.none)
         restore()
         if errorMessage != message {
             logger.error("\(message, privacy: .public)")
