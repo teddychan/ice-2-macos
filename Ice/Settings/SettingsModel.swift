@@ -104,7 +104,8 @@ final class SettingsModel {
     /// Whether a just-shown item still waits for a read to confirm it.
     var hasPendingShown: Bool { !pendingShown.isEmpty }
 
-    /// Records the items discovered on screen; new ones join the order as shown.
+    /// Records the items discovered on screen; new ones join the order with the default for
+    /// new items.
     /// - Parameter readMark: ``showMark`` from before the read began; items shown after it
     ///   stay pending, since that read saw them hidden. Defaults to now.
     func update(
@@ -246,6 +247,11 @@ final class SettingsModel {
     var showInMenuBar: Bool {
         get { settings.showInMenuBar }
         set { settings.showInMenuBar = newValue }
+    }
+
+    var hideNewItems: Bool {
+        get { settings.hideNewItems }
+        set { settings.hideNewItems = newValue }
     }
 
     var launchAtLogin: Bool {
