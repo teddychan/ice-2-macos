@@ -21,6 +21,14 @@
   to items Ice 2 finds for the first time; items already in the list keep their choice. Thanks to
   [maclaylq](https://github.com/maclaylq)
   ([#192](https://github.com/teddychan/ice-2-macos/pull/192)).
+- **Hide any app's menu bar icon, running or not.** Settings ▸ General ▸ Menu Bar Items has a new
+  "Add App…" button. Pick a running app from the list, or any app with "Choose from
+  Applications…", and set it to Hide or Invisible. Ice 2 hides its icons every time it opens,
+  even when it has never seen them, as with an app that isn't running or an icon in the macOS
+  overflow. Ice 2 also hides the helper apps inside it, which is where some apps draw their icon.
+  The row says when the app isn't running or can't be found, and Remove takes it out of the list.
+  In the Ice Bar, an app macOS can't verify now says that macOS doesn't allow showing it from
+  there ([#195](https://github.com/teddychan/ice-2-macos/issues/195)).
 
 ### Fixed
 

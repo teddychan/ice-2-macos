@@ -418,3 +418,51 @@ struct AddAppCandidateTests {
         #expect(list.first?.parentName == "Gemini")
     }
 }
+
+/// What an added app's row says under its name.
+@MainActor
+struct AddedAppStatusTests {
+    private func model(_ suite: String) throws -> SettingsModel {
+        SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+    }
+
+    @Test func anAppThatIsNowhereIsNotFound() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        model.add(ResolvedApp(bundle: "com.example.gone.\(UUID().uuidString)", name: "Gone", path: "/nowhere/Gone.app", helpers: []), as: .hide)
+        let item = try #require(model.listedItems.first)
+
+        #expect(model.isAdded(item))
+        #expect(model.addedAppStatus(item) == .notFound)
+    }
+
+    @Test func anAppOnDiskThatIsNotRunningAppliesWhenItOpens() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("IceTests-Status-\(UUID().uuidString).app")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try model(suite)
+        model.add(ResolvedApp(bundle: "com.example.quit.\(UUID().uuidString)", name: "Quit", path: folder.path, helpers: []), as: .hide)
+        let item = try #require(model.listedItems.first)
+
+        #expect(model.addedAppStatus(item) == .notRunning)
+    }
+
+    @Test func removeIsSavedAndOnlyAddedRowsHaveIt() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        model.add(ResolvedApp(bundle: "com.example.app", name: "App", path: "/nowhere/App.app", helpers: ["com.example.helper"]), as: .hide)
+        let item = try #require(model.listedItems.first)
+        let wifi = try #require(MenuBarItem(id: "system:6", name: ""))
+
+        model.removeAddedApp(item)
+
+        #expect(!model.isAdded(wifi))
+        #expect(model.listedItems.isEmpty)
+        #expect(try self.model(suite).settings.addedApps.isEmpty)
+        #expect(try self.model(suite).settings.hidden.isEmpty)
+    }
+}

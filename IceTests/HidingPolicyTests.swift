@@ -1472,8 +1472,12 @@ struct MenuBarControllerNewcomerTests {
     }
 
     /// Two hidden items, so revealing one still hides the other; hiding confirmed and settled.
-    private func hiding(_ suite: String) async throws -> (MenuBarController, FakeMenuBarAgent) {
+    private func hiding(
+        _ suite: String,
+        prepare: (SettingsModel) -> Void = { _ in }
+    ) async throws -> (MenuBarController, FakeMenuBarAgent) {
         let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        prepare(model)
         model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
         model.setHidden(true, for: try #require(MenuBarItem(id: "system:0", name: "")))
         let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
@@ -1493,6 +1497,25 @@ struct MenuBarControllerNewcomerTests {
         await controller.refresh()
 
         #expect(agent.isShowingEverything, "the check reads without the assertion")
+        controller.quit()
+    }
+
+    /// An app added in Settings is set to Hide or Invisible, and so is every helper it resolved:
+    /// none of them is a newcomer, so none brings a check that shows the hidden items.
+    @Test(arguments: [ItemVisibility.hide, .invisible])
+    func anAddedAppsHelperNeverBringsACheck(_ visibility: ItemVisibility) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent) = try await hiding(suite) { model in
+            model.add(
+                ResolvedApp(bundle: "com.example.app", name: "Example", path: "/nowhere/Example.app", helpers: [helper.bundle]),
+                as: visibility
+            )
+        }
+
+        await controller.refresh()
+
+        #expect(agent.isHiding, "no check: the helper is set to \(visibility) with its app")
         controller.quit()
     }
 
