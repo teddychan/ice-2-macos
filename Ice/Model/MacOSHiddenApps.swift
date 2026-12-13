@@ -141,7 +141,9 @@ struct MacOSHiddenApps: Equatable {
     /// Asks for a new baseline when one of `candidates` (settled processes with no icon on
     /// screen that could own one macOS hides, each with its bundle) needs a look without an
     /// assertion: a process no such read has seen settled, once its app's ``bundleCooldown``
-    /// is over, or one seen ``recheckDelay`` ago or more, up to ``maxChecksPerProcess`` checks.
+    /// is over, or one checked here and seen ``recheckDelay`` ago or more, up to
+    /// ``maxChecksPerProcess`` checks. A process a read saw settled but never checked here is
+    /// no newcomer: its icon had its chance in that read.
     /// One check covers every candidate waiting, at most one per ``newcomerCooldown``. `now`
     /// is monotonic, so a change to the Mac's clock moves no limit. Returns whether it asked.
     /// Without a baseline the next one checks them anyway.
@@ -153,15 +155,13 @@ struct MacOSHiddenApps: Equatable {
             guard !cleared.contains(process), newcomerChecks[process, default: 0] < Self.maxChecksPerProcess else {
                 return false
             }
-            let seen = seenSettledWithoutAssertion[process]
             // Only a process that was itself checked retries after the recheck delay. One that a
-            // baseline merely happened to see (taken for another app, or after a wake) still goes
-            // by its bundle's cooldown, so a relaunch can't skip it.
-            if newcomerChecks[process, default: 0] > 0, let seen {
-                return now - seen >= Self.recheckDelay
+            // baseline saw settled without checking it (at launch, after a wake, for another
+            // app) had its icon's chance then: it is no newcomer.
+            if let seen = seenSettledWithoutAssertion[process] {
+                return newcomerChecks[process, default: 0] > 0 && now - seen >= Self.recheckDelay
             }
-            let bundleReady = newcomerBundlesChecked[bundle].map { now - $0 >= Self.bundleCooldown } ?? true
-            return bundleReady && (seen.map { now - $0 >= Self.recheckDelay } ?? true)
+            return newcomerBundlesChecked[bundle].map { now - $0 >= Self.bundleCooldown } ?? true
         }
         guard !waiting.isEmpty else {
             return false

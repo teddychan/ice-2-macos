@@ -1414,8 +1414,8 @@ struct MacOSHiddenAppsNewcomerTests {
     }
 
     /// A checked helper relaunches, and a baseline taken for something else (another app, a
-    /// wake) sees the new process: it had no check of its own, so its bundle's cooldown still
-    /// holds; the 30-minute recheck is only for a process that was itself checked.
+    /// wake) sees the new process: it had no check of its own, so it gets no 30-minute recheck,
+    /// which is only for a process that was itself checked.
     @Test func aRelaunchSeenByAnUnrelatedBaselineStillWaitsForItsBundle() {
         var apps = MacOSHiddenApps()
         _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
@@ -1432,9 +1432,26 @@ struct MacOSHiddenAppsNewcomerTests {
 
         let afterRecheckDelay = apps.checkNewcomers([relaunched: unverified], now: unrelated + MacOSHiddenApps.recheckDelay)
         #expect(!afterRecheckDelay, "an incidental baseline gives no 30-minute recheck")
-        let cooldown = start + MacOSHiddenApps.bundleCooldown
-        let atCooldown = apps.checkNewcomers([relaunched: unverified], now: cooldown)
-        #expect(atCooldown, "the bundle's cooldown has run out")
+        let atCooldown = apps.checkNewcomers([relaunched: unverified], now: start + MacOSHiddenApps.bundleCooldown)
+        #expect(!atCooldown, "the baseline saw it settled: its icon had its chance, so it is no newcomer")
+    }
+
+    /// A helper already running at Ice's launch baseline, with no icon, had its chance then:
+    /// it is no newcomer, so it never brings a check (no flashes after every launch).
+    @Test func aHelperSeenByTheLaunchBaselineNeverAsks() {
+        var apps = MacOSHiddenApps()
+        let helper = MacOSHiddenApps.Process(pid: 800)
+        _ = apps.record(observation(
+            onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess, "com.example.helper": helper]
+        ))
+        for now in [
+            start + MacOSHiddenApps.recheckDelay,
+            start + .seconds(90 * 60),
+            start + MacOSHiddenApps.bundleCooldown,
+        ] {
+            let asked = apps.checkNewcomers([helper: "com.example.helper"], now: now)
+            #expect(!asked)
+        }
     }
 }
 
