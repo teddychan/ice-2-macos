@@ -71,6 +71,16 @@ if [[ ! -d Ice.xcodeproj || ! -f scripts/run-debug.sh ]]; then
   exit 2
 fi
 
+# The codesign line below signs with a literal fingerprint (a computed value can't be read by the
+# bot guard that vets codesign calls). Fail here if that literal and SIGN_CERT_SHA1 ever differ.
+sign_literal=$(sed -n 's/^codesign --force --deep --sign \([0-9A-Fa-f]\{40\}\) .*/\1/p' scripts/run-debug.sh)
+if [[ -z "$sign_literal" ]] \
+  || [[ "$(echo "$sign_literal" | tr '[:lower:]' '[:upper:]')" != "$(echo "$SIGN_CERT_SHA1" | tr '[:lower:]' '[:upper:]')" ]]; then
+  echo "error: the codesign line in scripts/run-debug.sh must sign with the literal SIGN_CERT_SHA1" >&2
+  echo "       ($SIGN_CERT_SHA1), found: ${sign_literal:-none}. Update both together." >&2
+  exit 2
+fi
+
 if [[ $# -ne 2 ]]; then
   echo "usage: bash scripts/run-debug.sh <build-number> <commit-date>" >&2
   echo "       the commit count and the commit's ISO 8601 date; see the Usage note at the top." >&2
@@ -209,7 +219,7 @@ if ! identities=$(security find-identity -p codesigning 2>&1) \
   exit 1
 fi
 echo "==> Re-signing after stamping Debug channel, v$short_version ($build_number), as: $SIGN_IDENTITY ($SIGN_CERT_SHA1)"
-codesign --force --deep --sign "$sign_sha1_upper" "$app"
+codesign --force --deep --sign 975B9679A2F7EB512FE55179AEDC160C2008BA8D "$app"
 
 # Check the signature is exactly the stable one before it replaces the installed copy.
 expected_requirement="designated => identifier \"$DEBUG_ID\" and certificate leaf = H\"$SIGN_CERT_SHA1\""
