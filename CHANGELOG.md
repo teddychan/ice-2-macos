@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Clicking the Ice icon again closes the Ice Bar.** With the Ice Bar open, a second click on the
+  Ice icon could close the bar and open it again at once, so it seemed to flicker and stay open.
+  The bar now stays closed. Thanks to [AdrianSimionov](https://github.com/AdrianSimionov)
+  ([#207](https://github.com/teddychan/ice-2-macos/pull/207)).
+
 ## 3.2.0 - 2026-12-13
 
 ### Fixed
