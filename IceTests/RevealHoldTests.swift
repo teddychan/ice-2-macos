@@ -21,9 +21,12 @@ struct RevealHoldTests {
         pid == app || pid == helper
     }
 
-    private func isOpen(before: Set<RevealHold.Window> = [], now: [RevealHold.Window]) -> Bool {
+    private func isOpen(
+        before: [RevealHold.Window] = [], now: [RevealHold.Window], spaceChanged: Bool = false
+    ) -> Bool {
         RevealHold.isOpen(
-            before: before, now: now, isApp: isApp, mainMenuLevel: mainMenuLevel, statusLevel: statusLevel
+            before: before, now: now, spaceChanged: spaceChanged,
+            isApp: isApp, mainMenuLevel: mainMenuLevel, statusLevel: statusLevel
         )
     }
 
@@ -69,8 +72,26 @@ struct RevealHoldTests {
     @Test func aMainWindowAlreadyOnScreenDoesNotCount() {
         let main = RevealHold.Window(number: 3, owner: app, layer: 0)
         #expect(!isOpen(before: [main], now: [main]))
+        #expect(!isOpen(before: [main], now: [main], spaceChanged: true))
         // Its menu still counts.
         #expect(isOpen(before: [main], now: [main, .init(number: 8, owner: app, layer: menuLevel)]))
+    }
+
+    @Test func aWindowOnAnotherSpaceDoesNotCountWhenItsSpaceComesUp() {
+        // On another Space at the press: listed, off screen.
+        let away = RevealHold.Window(number: 3, owner: app, layer: 0, isOnScreen: false)
+        let shown = RevealHold.Window(number: 3, owner: app, layer: 0)
+        #expect(!isOpen(before: [away], now: [shown], spaceChanged: true))
+        // A window the press opens still counts after a Space change.
+        #expect(isOpen(before: [away], now: [shown, .init(number: 9, owner: app, layer: 3)], spaceChanged: true))
+    }
+
+    @Test func aPopoverTheAppReusesCounts() {
+        // Ordered out before the press, shown again by it on the same Space.
+        let orderedOut = RevealHold.Window(number: 5, owner: app, layer: 3, isOnScreen: false)
+        #expect(isOpen(before: [orderedOut], now: [.init(number: 5, owner: app, layer: 3)]))
+        let reusedMenu = RevealHold.Window(number: 6, owner: helper, layer: menuLevel, isOnScreen: false)
+        #expect(isOpen(before: [reusedMenu], now: [.init(number: 6, owner: helper, layer: menuLevel)]))
     }
 
     @Test func theItemsOwnStatusWindowDoesNotCount() {
@@ -103,12 +124,37 @@ struct RevealHoldTests {
         #expect(RevealHold.isPart(main, of: owner))
     }
 
-    @Test func aHelperWithTheAppsBundleIdentifierIsTheApps() {
+    @Test func anotherCopyOfTheSameAppIsTheApps() {
         let owner = RevealHold.Process(path: "/Applications/Foo.app", bundleIdentifier: "com.foo.Foo")
-        let helper = RevealHold.Process(
+        let copy = RevealHold.Process(path: "/Users/me/Applications/Foo.app", bundleIdentifier: "com.foo.Foo")
+        #expect(RevealHold.isPart(copy, of: owner))
+    }
+
+    @Test func appsThatShareABundleIdentifierPrefixAreNotTheSameApp() {
+        let drive = RevealHold.Process(path: "/Applications/Google Drive.app", bundleIdentifier: "com.google.drivefs")
+        let chrome = RevealHold.Process(path: "/Applications/Google Chrome.app", bundleIdentifier: "com.google.Chrome")
+        #expect(!RevealHold.isPart(chrome, of: drive))
+        #expect(!RevealHold.isPart(drive, of: chrome))
+        let music = RevealHold.Process(path: "/System/Applications/Music.app", bundleIdentifier: "com.apple.Music")
+        let tv = RevealHold.Process(path: "/System/Applications/TV.app", bundleIdentifier: "com.apple.TV")
+        #expect(!RevealHold.isPart(tv, of: music))
+        #expect(!RevealHold.isPart(music, of: tv))
+        // A dotted prefix alone doesn't make a helper either.
+        let foo = RevealHold.Process(path: "/Applications/Foo.app", bundleIdentifier: "com.foo.Foo")
+        let elsewhere = RevealHold.Process(
             path: "/Library/Application Support/Foo/Agent.app", bundleIdentifier: "com.foo.Foo.Agent"
         )
-        #expect(RevealHold.isPart(helper, of: owner))
+        #expect(!RevealHold.isPart(elsewhere, of: foo))
+        #expect(!RevealHold.isPart(foo, of: elsewhere))
+    }
+
+    @Test func aHelperInsideTheAppIsTheAppsWhateverItsBundleIdentifier() {
+        let drive = RevealHold.Process(path: "/Applications/Google Drive.app", bundleIdentifier: "com.google.drivefs")
+        let helper = RevealHold.Process(
+            path: "/Applications/Google Drive.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper",
+            bundleIdentifier: "com.google.drivefs.helper.renderer"
+        )
+        #expect(RevealHold.isPart(helper, of: drive))
     }
 
     @Test func anotherAppIsNotTheApps() {

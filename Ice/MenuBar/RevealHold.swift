@@ -9,12 +9,13 @@ import Foundation
 ///
 /// The item stays shown while a menu, popover or window that its app opened after the press is on
 /// screen, including one drawn by a helper process of the app. A window that was already on screen
-/// before the press never counts, so an app's ordinary main window doesn't keep its item shown.
+/// before the press never counts, so an app's ordinary main window doesn't keep its item shown,
+/// and neither does one that comes into view with a Space change.
 /// After the last one closes the item hides after a short grace, so moving into a submenu or a
 /// second click doesn't make it disappear.
 ///
-/// Everything here is pure: the caller reads windows (owner pid, number and layer only, which
-/// need no Screen Recording permission) and asks this type what to do.
+/// Everything here is pure: the caller reads windows (number, owner pid, layer and whether on
+/// screen only, which need no Screen Recording permission) and asks this type what to do.
 enum RevealHold {
     /// How long to wait for anything to open before hiding again.
     static let openWait: Duration = .seconds(2)
@@ -23,11 +24,12 @@ enum RevealHold {
     /// The longest the item stays shown while nothing of its app's is open.
     static let cap: Duration = .seconds(120)
 
-    /// One on-screen window: its number, its owner's pid and its layer.
+    /// One window: its number, its owner's pid, its layer and whether it is on screen.
     struct Window: Hashable {
         let number: Int
         let owner: pid_t
         let layer: Int
+        var isOnScreen = true
     }
 
     /// A process, as far as it can be told without Screen Recording permission.
@@ -44,34 +46,49 @@ enum RevealHold {
         layer >= 0 && layer != mainMenuLevel && layer != statusLevel
     }
 
-    /// Whether any window in `now` was opened after the press by the app: it is owned by one of
-    /// its processes (`isApp`), was not on screen in `before`, and is at a layer that counts.
+    /// Whether any window on screen `now` was opened after the press by the app: it is owned by
+    /// one of its processes (`isApp`), is at a layer that counts, and was either not there at
+    /// all just before the press or was there off screen, as a popover or menu the app reuses.
+    ///
+    /// - Parameters:
+    ///   - before: every window just before the press, on screen or not, on any Space.
+    ///   - now: the windows on screen now.
+    ///   - spaceChanged: whether the active Space has changed since the press. A window that
+    ///     existed off screen at the press may then just be on the Space that came up, such as
+    ///     the app's main window, so from then on only windows new since the press count.
     static func isOpen(
-        before: Set<Window>,
+        before: [Window],
         now: [Window],
+        spaceChanged: Bool,
         isApp: (pid_t) -> Bool,
         mainMenuLevel: Int,
         statusLevel: Int
     ) -> Bool {
-        let earlier = Set(before.map(\.number))
+        let earlier = Dictionary(before.map { ($0.number, $0.isOnScreen) }, uniquingKeysWith: { $0 || $1 })
         return now.contains { window in
-            !earlier.contains(window.number)
+            let isNew = switch earlier[window.number] {
+            case nil: true
+            case false?: !spaceChanged
+            case true?: false
+            }
+            return isNew
                 && counts(layer: window.layer, mainMenuLevel: mainMenuLevel, statusLevel: statusLevel)
                 && isApp(window.owner)
         }
     }
 
-    /// Whether `process` belongs to the app of `owner`, the process that owns the item: it is
-    /// inside the same outermost app bundle (a helper, XPC service or login item shipped in the
-    /// app), or its bundle identifier extends the owner's or the owner's extends it (a helper
-    /// such as `com.example.App.Helper` installed elsewhere).
+    /// Whether `process` belongs to the app of `owner`, the process that owns the item: another
+    /// process of the same app (the same bundle identifier), or a process inside the same
+    /// outermost app bundle (a helper, XPC service or login item shipped in the app). A shared
+    /// bundle identifier prefix says nothing: `com.google.drivefs` and `com.google.Chrome` are
+    /// different apps.
     static func isPart(_ process: Process, of owner: Process) -> Bool {
         if let root = owner.path.flatMap(appRoot), let path = process.path,
            path == root || path.hasPrefix(root + "/") {
             return true
         }
         if let ownerID = owner.bundleIdentifier, let id = process.bundleIdentifier {
-            return id == ownerID || id.hasPrefix(ownerID + ".") || ownerID.hasPrefix(id + ".")
+            return id == ownerID
         }
         return false
     }
