@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "缓存和支持文件";
 "app.settings.windowTitle" = "%@ 设置";
 "app.general.startup" = "启动";
-"app.whatsNew.summary" = "修正了菜单栏项目列表和“登录时启动”的问题。";
+"app.whatsNew.summary" = "现在可以选择菜单栏项目的显示位置。";
 "app.menuBar.unavailable" = "此版本的 macOS 无法隐藏项目，已全部显示。";
 "app.menuBar.needsAccessibility" = "Ice 2 需要“辅助功能”权限才能隐藏菜单栏项目。在你允许之前，所有项目都会显示。";
 "app.menuBar.timeout" = "macOS 未确认隐藏，因此已全部显示。Ice 2 会再试一次。";
@@ -48,11 +48,13 @@
 "app.backup.contents.order" = "Ice Bar 中项目的顺序";
 "app.whatsNew.changed1" = "设置使用的共用工具包已更新至 DragonKit 4.5.1。";
 "app.whatsNew.changed2" = "Ice 2 3.0 需要 macOS 27 或更高版本。macOS 26 或更早版本的 Mac 会继续使用 Ice 2 2.17。";
-"app.whatsNew.added1" = "当 macOS 去掉它无法验证的 App（例如未经公证的 App）的图标时，Ice 2 现在可以在该 App 运行期间暂停隐藏，让它的图标显示出来。在它退出前，你隐藏的项目也会显示。Ice 2 需要在开始隐藏前看到该 App 的图标，所以在已经隐藏时打开的 App 可能不会被发现。设为“隐藏”的 App 不会暂停隐藏。设置中会列出 Ice 2 发现的 App，并提供“忘记”和关闭此功能的开关。";
-"app.whatsNew.added2" = "在 Ice Bar 或设置中拖移项目即可更改顺序。";
+"app.whatsNew.added1" = "选择“不可见”可同时在菜单栏和 Ice Bar 中隐藏项目。“新项目默认”可设为“显示”或“隐藏”。";
+"app.whatsNew.added2" = "使用“添加 App…”即可隐藏第三方 App 的图标，即使 App 尚未运行。";
+"app.whatsNew.added3" = "使用摄像头时，Ice 2 会暂停隐藏，让摄像头指示器保持可见。";
 "app.whatsNew.removed1" = "“始终隐藏”项目、快捷键、布局描述文件、间隔、搜索和菜单栏样式已移除。";
-"app.whatsNew.fixed1" = "在菜单栏项目中将隐藏的项目改回“显示”后，该行不会再消失几秒钟或在列表中换位置。";
-"app.whatsNew.fixed2" = "如果“登录时启动”已关闭，而让 Ice 2 在登录时启动的请求仍在系统设置中等待批准，Ice 2 现在会取消该请求，之后批准它也不会再让 Ice 2 在登录时启动。";
+"app.whatsNew.fixed1" = "从 Ice Bar 打开的项目会一直显示，直到其菜单、弹出式面板或窗口关闭。暂停隐藏时也能点按项目。再次点按 Ice 图标即可关闭 Ice Bar。";
+"app.whatsNew.fixed2" = "即使 App 在开始隐藏后才启动，Ice 2 也会检查 macOS 能否显示它的图标。";
+"app.whatsNew.fixed3" = "输入法菜单会显示当前输入法的名称和图标。";
 "app.system.inputMenu" = "输入法菜单";
 "app.system.screenSharing" = "屏幕共享";
 "app.general.language" = "语言";
