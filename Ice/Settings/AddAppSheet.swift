@@ -129,6 +129,10 @@ struct AddAppSheet: View {
 
     /// Adds an eligible app and closes the sheet, or says why the app can't be added.
     private func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
+        #if DEBUG
+        // A debug route waits for this before it hands over its next pick.
+        defer { DebugAddAppRequests.shared.finished += 1 }
+        #endif
         switch AddedAppEligibility(bundle: app.bundle) {
         case .eligible:
             model.add(app, as: visibility)

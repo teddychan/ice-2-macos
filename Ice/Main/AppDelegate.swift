@@ -32,6 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     #if DEBUG
     private var debugDefaultsWatch: DebugDefaultsWatch?
+    private lazy var debugRoutes = DebugRouteQueue { [weak self] route in
+        await self?.performDebugRoute(route)
+    }
     #endif
 
     private lazy var settingsController = DragonSettingsWindowController(
@@ -174,13 +177,13 @@ extension AppDelegate {
         var routes = DebugLaunchRoute.routes(arguments: ProcessInfo.processInfo.arguments)
         routes += DebugLaunchRoute.keys.compactMap { takeDefaultsRoute($0) }
         for route in routes {
-            runDebugRoute(route)
+            debugRoutes.enqueue(route)
         }
         debugDefaultsWatch = DebugDefaultsWatch { [weak self] key in
             guard let self, let route = takeDefaultsRoute(key) else {
                 return
             }
-            runDebugRoute(route)
+            debugRoutes.enqueue(route)
         }
     }
 
@@ -196,23 +199,29 @@ extension AppDelegate {
         return DebugLaunchRoute.route(key: key, defaultsValue: value)
     }
 
-    private func runDebugRoute(_ route: DebugLaunchRoute) {
+    /// Runs one route to its end: the Ice Bar opened, the reveal pressed, or the picked app
+    /// added or refused. DebugRouteQueue starts the next one only then.
+    private func performDebugRoute(_ route: DebugLaunchRoute) async {
         Self.debugLogger.notice("Debug launch route: \(String(describing: route), privacy: .public)")
         switch route {
         case .openIceBar:
-            Task { await openIceBarForDebug() }
+            await openIceBarForDebug()
         case .reveal(let query):
-            Task { await revealForDebug(query) }
+            await revealForDebug(query)
         case .openMenuBarItems:
             showSettings(pane: GeneralPane.paneID)
         case .openAddApp:
             DebugAddAppRequests.shared.opensAddApp = true
             showSettings(pane: GeneralPane.paneID)
         case let .addApp(path, visibility):
-            let requests = DebugAddAppRequests.shared
-            requests.pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: path), visibility: visibility)
-            requests.opensAddApp = true
             showSettings(pane: GeneralPane.paneID)
+            let pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: path), visibility: visibility)
+            let finished = await DebugAddAppRequests.shared.submit(pick)
+            if !finished {
+                Self.debugLogger.notice("Debug add: \(path, privacy: .public) was not added or refused in time")
+            }
+            // Lets a sheet that closed on Add finish closing before the next route opens one.
+            try? await Task.sleep(for: .milliseconds(500))
         }
     }
 
@@ -259,15 +268,9 @@ extension AppDelegate {
         return screen?.frame.maxX ?? mouse.x
     }
 
-    /// Waits up to 10 seconds for `condition`, checking every 250 ms.
+    /// Waits up to 10 seconds for `condition`.
     private func waitForDebug(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<40 {
-            if condition() {
-                return true
-            }
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-        return condition()
+        await DebugLaunchRoute.wait(timeout: .seconds(10), until: condition)
     }
 }
 #endif

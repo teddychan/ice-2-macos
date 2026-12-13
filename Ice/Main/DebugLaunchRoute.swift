@@ -170,6 +170,69 @@ final class DebugAddAppRequests {
 
     var opensAddApp = false
     var pick: Pick?
+    /// Counts the Adds the sheet finished, added or refused with a message.
+    var finished = 0
+
+    /// Hands `pick` to the sheet and waits until the sheet took it and finished it, so the next
+    /// pick never replaces one the sheet hasn't taken. False, with the pick dropped, when the
+    /// sheet didn't take it in time; false when it took it but didn't finish (no app found).
+    func submit(_ pick: Pick, timeout: Duration = .seconds(10)) async -> Bool {
+        let finishedBefore = finished
+        self.pick = pick
+        opensAddApp = true
+        guard await DebugLaunchRoute.wait(timeout: timeout, until: { self.pick != pick }) else {
+            if self.pick == pick {
+                self.pick = nil
+            }
+            return false
+        }
+        return await DebugLaunchRoute.wait(timeout: timeout) { self.finished != finishedBefore }
+    }
+}
+
+/// Runs debug routes one at a time, in the order they arrive, each to its end (``perform``
+/// returns) before the next starts. A route that arrives meanwhile, from a `defaults write`,
+/// waits its turn.
+@MainActor
+final class DebugRouteQueue {
+    private let perform: @MainActor (DebugLaunchRoute) async -> Void
+    private var pending = [DebugLaunchRoute]()
+    private(set) var isRunning = false
+
+    init(perform: @escaping @MainActor (DebugLaunchRoute) async -> Void) {
+        self.perform = perform
+    }
+
+    func enqueue(_ route: DebugLaunchRoute) {
+        pending.append(route)
+        guard !isRunning else {
+            return
+        }
+        isRunning = true
+        Task { await drain() }
+    }
+
+    private func drain() async {
+        while !pending.isEmpty {
+            await perform(pending.removeFirst())
+        }
+        isRunning = false
+    }
+}
+
+extension DebugLaunchRoute {
+    /// Waits until `condition` holds, up to `timeout`, checking every 50 ms. True when it held.
+    @MainActor
+    static func wait(timeout: Duration, until condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return true
+    }
 }
 
 /// Calls `onChange` with a key of ``DebugLaunchRoute/keys`` when it changes in the standard
