@@ -21,8 +21,8 @@
   to items Ice 2 finds for the first time; items already in the list keep their choice. Thanks to
   [maclaylq](https://github.com/maclaylq)
   ([#192](https://github.com/teddychan/ice-2-macos/pull/192)).
-- **Hide a third-party app’s menu bar icon even before you open it.** Settings ▸ General ▸ Menu Bar Items has a new
-  "Add App…" button. Pick a running app from the list, or choose one with "Choose from
+- **Hide a third-party app’s menu bar icon even before you open it.** Settings ▸ General ▸ Menu Bar
+  Items has a new "Add App…" button. Pick a running app from the list, or choose one with "Choose from
   Applications…", and set it to Hide or Invisible. Ice 2 hides its icons every time it opens,
   even when it has never seen them, as with an app that isn't running or an icon in the macOS
   overflow. Ice 2 also hides the helper apps inside it, which is where some apps draw their icon.
@@ -52,8 +52,6 @@
   that was already open doesn't keep it shown, and if nothing opens it hides after 2 seconds as
   before. Thanks to [kendoori](https://github.com/kendoori)
   ([#217](https://github.com/teddychan/ice-2-macos/issues/217)).
-- **Clicks in the Ice Bar work while hiding is paused.** Clicking an item could do nothing
-  while hiding was paused or Show All was on. The click now opens the item in either case.
 - **Clicking the Ice icon again closes the Ice Bar.** With the Ice Bar open, a second click on the
   Ice icon could close the bar and open it again at once, so it seemed to flicker and stay open.
   The bar now stays closed. Thanks to [AdrianSimionov](https://github.com/AdrianSimionov)

@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Cachés y archivos de soporte";
 "app.settings.windowTitle" = "Ajustes de %@";
 "app.general.startup" = "Inicio";
-"app.whatsNew.summary" = "Ahora puedes elegir dónde aparecen los elementos de la barra de menús.";
+"app.whatsNew.summary" = "Puedes ocultar el icono de una app de terceros antes de abrirla o elegir Invisible para ocultar un elemento en ambas barras. Los elementos que abres desde la Ice Bar siguen visibles mientras los usas.";
 "app.menuBar.unavailable" = "No se pueden ocultar elementos en esta versión de macOS. Se muestra todo.";
 "app.menuBar.needsAccessibility" = "Ice 2 necesita el permiso de Accesibilidad para ocultar elementos de la barra de menús. Se muestra todo hasta que lo concedas.";
 "app.menuBar.timeout" = "macOS no confirmó la ocultación, así que se muestra todo. Ice 2 lo volverá a intentar.";
@@ -52,7 +52,7 @@
 "app.whatsNew.added2" = "Usa «Añadir app…» para ocultar los iconos de una app de terceros aunque esté cerrada.";
 "app.whatsNew.added3" = "Ice 2 deja de ocultar elementos mientras se usa una cámara para que el indicador siga visible.";
 "app.whatsNew.removed1" = "Se han quitado los elementos siempre ocultos, los atajos, los perfiles de disposición, los separadores, la búsqueda y el estilo de la barra de menús.";
-"app.whatsNew.fixed1" = "Si abres un elemento desde la Ice Bar, seguirá visible mientras su menú, panel emergente o ventana siga abierto. Los clics también funcionan cuando Ice 2 deja de ocultar elementos. Vuelve a hacer clic en el icono de Ice para cerrar la Ice Bar.";
+"app.whatsNew.fixed1" = "Si abres un elemento desde la Ice Bar, seguirá visible mientras su menú, panel emergente o ventana siga abierto. Vuelve a hacer clic en el icono de Ice para cerrar la Ice Bar.";
 "app.whatsNew.fixed2" = "Ice 2 ahora busca las apps que macOS no puede mostrar aunque se abran después de que Ice 2 empiece a ocultar elementos.";
 "app.whatsNew.fixed3" = "El menú de teclado muestra el nombre y el icono del método de entrada actual.";
 "app.system.inputMenu" = "Menú de teclado";

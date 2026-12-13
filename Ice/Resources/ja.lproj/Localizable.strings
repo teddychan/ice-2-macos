@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "キャッシュとサポートファイル";
 "app.settings.windowTitle" = "%@ 設定";
 "app.general.startup" = "起動";
-"app.whatsNew.summary" = "メニューバーの項目をどこに表示するか選べるようになりました。";
+"app.whatsNew.summary" = "他社製アプリのアイコンを起動前に非表示にできます。「不可視」を選ぶと両方のバーから項目を隠せます。Ice Bar から開いた項目は使用中ずっと表示されます。";
 "app.menuBar.unavailable" = "このバージョンの macOS では非表示にできません。すべて表示しています。";
 "app.menuBar.needsAccessibility" = "メニューバー項目を非表示にするには、Ice 2 にアクセシビリティの許可が必要です。許可するまではすべて表示されます。";
 "app.menuBar.timeout" = "macOS が非表示を確認しなかったため、すべて表示しています。Ice 2 はもう一度試します。";
@@ -52,7 +52,7 @@
 "app.whatsNew.added2" = "「アプリを追加…」で、起動していない他社製アプリのアイコンも非表示にできます。";
 "app.whatsNew.added3" = "カメラの使用中はインジケータが見えるように、Ice 2 が非表示を一時停止します。";
 "app.whatsNew.removed1" = "常に非表示の項目、ホットキー、レイアウトプロファイル、スペーサー、検索、メニューバーのスタイルはなくなりました。";
-"app.whatsNew.fixed1" = "Ice Bar から開いた項目は、メニューやポップオーバー、ウインドウが開いている間はずっと表示されます。非表示の一時停止中もクリックできます。Ice アイコンをもう一度クリックすると Ice Bar が閉じます。";
+"app.whatsNew.fixed1" = "Ice Bar から開いた項目は、メニューやポップオーバー、ウインドウが開いている間はずっと表示されます。Ice アイコンをもう一度クリックすると Ice Bar が閉じます。";
 "app.whatsNew.fixed2" = "項目を非表示にした後に起動したアプリも、macOS が表示できないものがないか確認します。";
 "app.whatsNew.fixed3" = "入力メニューに現在の入力方法の名前とアイコンが表示されます。";
 "app.system.inputMenu" = "入力メニュー";
