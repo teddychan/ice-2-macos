@@ -21,7 +21,7 @@ final class AddAppRequest {
     func start(
         resolve: @escaping @Sendable () async -> ResolvedApp?,
         commit: @escaping @MainActor (ResolvedApp) -> Void
-    ) {
+    ) -> Task<Void, Never> {
         task?.cancel()
         current += 1
         let id = current
