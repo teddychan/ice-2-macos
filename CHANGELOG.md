@@ -43,6 +43,14 @@
   most three looks in all while it runs.
   Looks wait while the Ice Bar is open or shows an item. This check is off when "Pause hiding while an app macOS can't show is running" is
   off ([#195](https://github.com/teddychan/ice-2-macos/issues/195)).
+- **An item you open from the Ice Bar stays shown while you use it.** A hidden item opened from
+  the Ice Bar hid again as soon as its menu closed, or after 2 seconds if it opened a popover or
+  window instead, so you had to open it again to finish a change. It now stays shown while a menu,
+  popover or window it opened is on screen, including one drawn by a helper of the app, and hides
+  about a second after the last one closes, so moving into a submenu doesn't hide it. A window
+  that was already open doesn't keep it shown, and if nothing opens it hides after 2 seconds as
+  before. Thanks to [kendoori](https://github.com/kendoori)
+  ([#217](https://github.com/teddychan/ice-2-macos/issues/217)).
 - **Clicking the Ice icon again closes the Ice Bar.** With the Ice Bar open, a second click on the
   Ice icon could close the bar and open it again at once, so it seemed to flicker and stay open.
   The bar now stays closed. Thanks to [AdrianSimionov](https://github.com/AdrianSimionov)
