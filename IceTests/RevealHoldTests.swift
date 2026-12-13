@@ -25,7 +25,7 @@ struct RevealHoldTests {
         before: [RevealHold.Window] = [], now: [RevealHold.Window], spaceChanged: Bool = false
     ) -> Bool {
         RevealHold.isOpen(
-            before: before, now: now, spaceChanged: spaceChanged,
+            before: RevealHold.Baseline(before), now: now, spaceChanged: spaceChanged,
             isApp: isApp, mainMenuLevel: mainMenuLevel, statusLevel: statusLevel
         )
     }

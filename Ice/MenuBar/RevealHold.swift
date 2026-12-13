@@ -32,6 +32,21 @@ enum RevealHold {
         var isOnScreen = true
     }
 
+    /// Every window just before the press, on any Space, by number: whether it was on screen.
+    /// Built once per press, then asked on every poll.
+    struct Baseline {
+        private let onScreen: [Int: Bool]
+
+        init(_ windows: [Window]) {
+            onScreen = Dictionary(windows.map { ($0.number, $0.isOnScreen) }, uniquingKeysWith: { $0 || $1 })
+        }
+
+        /// Whether window `number` was there at the press: nil if not, else whether on screen.
+        subscript(number: Int) -> Bool? {
+            onScreen[number]
+        }
+    }
+
     /// A process, as far as it can be told without Screen Recording permission.
     struct Process: Equatable {
         /// The path of its bundle or executable, if known.
@@ -57,16 +72,15 @@ enum RevealHold {
     ///     existed off screen at the press may then just be on the Space that came up, such as
     ///     the app's main window, so from then on only windows new since the press count.
     static func isOpen(
-        before: [Window],
+        before: Baseline,
         now: [Window],
         spaceChanged: Bool,
         isApp: (pid_t) -> Bool,
         mainMenuLevel: Int,
         statusLevel: Int
     ) -> Bool {
-        let earlier = Dictionary(before.map { ($0.number, $0.isOnScreen) }, uniquingKeysWith: { $0 || $1 })
-        return now.contains { window in
-            let isNew = switch earlier[window.number] {
+        now.contains { window in
+            let isNew = switch before[window.number] {
             case nil: true
             case false?: !spaceChanged
             case true?: false
@@ -81,7 +95,11 @@ enum RevealHold {
     /// process of the same app (the same bundle identifier), or a process inside the same
     /// outermost app bundle (a helper, XPC service or login item shipped in the app). A shared
     /// bundle identifier prefix says nothing: `com.google.drivefs` and `com.google.Chrome` are
-    /// different apps.
+    /// different apps. An app nested inside another app's bundle matches that outer app too, as
+    /// it ships with it.
+    ///
+    /// Both paths must have their symbolic links resolved, so a helper reached through a link
+    /// still matches the app it lives in (the caller resolves them).
     static func isPart(_ process: Process, of owner: Process) -> Bool {
         if let root = owner.path.flatMap(appRoot), let path = process.path,
            path == root || path.hasPrefix(root + "/") {

@@ -1985,22 +1985,35 @@ struct MenuBarControllerCameraTests {
     }
 }
 
-/// A hold on an item opened from the Ice Bar lasts as long as what it opened stays on screen,
-/// so it ends at sleep, quit, a pause and Show All, and its polling stops (#217).
+/// An Ice Bar click always presses the item. The hold that keeps it shown lasts as long as what
+/// the press opened stays on screen, so it ends at sleep, quit, a pause and Show All, and its
+/// polling stops (#217). These go through the real press and wait, with only MenuBarAgent's
+/// press and the window list stood in for.
 @MainActor
 struct MenuBarControllerRevealHoldTests {
-    /// Stands in for the press and the wait: holds until cancelled, and counts both.
+    /// Stands in for MenuBarAgent's press and the window list, and counts both.
     @MainActor
-    private final class Hold {
-        var started = 0
-        var cancelled = 0
+    private final class Fake {
+        /// The pid that owns the pressed item.
+        let owner: pid_t = 4242
+        var presses = 0
+        /// Reads of the windows on screen: one per poll of the wait.
+        var polls = 0
+        /// Whether a popover the press opened is on screen.
+        var isOpen = true
 
-        func run() async {
-            started += 1
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(10))
+        func attach(to controller: MenuBarController) {
+            controller.revealPress = { [unowned self] _ in
+                presses += 1
+                return owner
             }
-            cancelled += 1
+            controller.revealWindows = { [unowned self] onScreenOnly in
+                guard onScreenOnly else {
+                    return []
+                }
+                polls += 1
+                return isOpen ? [RevealHold.Window(number: 77, owner: owner, layer: 3)] : []
+            }
         }
     }
 
@@ -2011,39 +2024,71 @@ struct MenuBarControllerRevealHoldTests {
         }
     }
 
-    /// A controller hiding Bluetooth, with a hold on it from the Ice Bar.
-    private func holding(
-        _ suite: String
-    ) async throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, Hold, MenuBarItem) {
+    /// A controller hiding Bluetooth, with the camera in use if `cameraInUse`.
+    private func controller(
+        _ suite: String,
+        cameraInUse: Bool = false
+    ) async throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, Fake, MenuBarItem) {
         let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
         let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
         model.setHidden(true, for: bluetooth)
         let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
         agent.confirmsActivations = true
+        agent.camera.isRunning = cameraInUse
         let controller = MenuBarController(model: model, client: agent.client())
+        let fake = Fake()
+        fake.attach(to: controller)
         await controller.refresh()
-        await waitUntil { agent.isHiding }
-        #expect(agent.isHiding)
-        let hold = Hold()
-        controller.revealHold = { _ in await hold.run() }
+        if !cameraInUse {
+            await waitUntil { agent.isHiding }
+            #expect(agent.isHiding)
+        }
+        return (controller, agent, model, fake, bluetooth)
+    }
+
+    /// A controller hiding Bluetooth, with a hold on it from the Ice Bar: pressed once, and its
+    /// wait polling while the popover it opened is on screen.
+    private func holding(
+        _ suite: String
+    ) async throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, Fake, MenuBarItem) {
+        let (controller, agent, model, fake, bluetooth) = try await controller(suite)
         controller.reveal(bluetooth)
-        await waitUntil { hold.started == 1 }
+        await waitUntil { fake.polls >= 2 }
+        #expect(fake.presses == 1)
+        #expect(fake.polls >= 2)
         #expect(controller.revealingForTesting == bluetooth.id)
         // Hiding goes on during the hold, with the held item the only hidden one.
         controller.synchronize()
         #expect(controller.revealingForTesting == bluetooth.id)
-        #expect(hold.cancelled == 0)
-        return (controller, agent, model, hold, bluetooth)
+        return (controller, agent, model, fake, bluetooth)
+    }
+
+    /// Whether the wait has stopped polling: no poll for well over one poll interval.
+    private func pollingStopped(_ fake: Fake) async -> Bool {
+        let polls = fake.polls
+        try? await Task.sleep(for: .milliseconds(450))
+        return fake.polls == polls
+    }
+
+    @Test func theHoldLastsWhileThePopoverIsOpenAndEndsAfterItCloses() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, _, _, fake, _) = try await holding(suite)
+        fake.isOpen = false
+        await waitUntil { controller.revealingForTesting == nil }
+        #expect(controller.revealingForTesting == nil, "hides a moment after the popover closes")
+        #expect(await pollingStopped(fake))
+        #expect(fake.presses == 1)
+        controller.quit()
     }
 
     @Test func sleepEndsTheHold() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
-        let (controller, agent, _, hold, _) = try await holding(suite)
+        let (controller, agent, _, fake, _) = try await holding(suite)
         controller.sleep()
         #expect(controller.revealingForTesting == nil)
-        await waitUntil { hold.cancelled == 1 }
-        #expect(hold.cancelled == 1, "the wait stops polling")
+        #expect(await pollingStopped(fake), "the wait stops polling")
         #expect(agent.isShowingEverything)
         controller.quit()
     }
@@ -2051,54 +2096,85 @@ struct MenuBarControllerRevealHoldTests {
     @Test func quitEndsTheHold() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
-        let (controller, agent, _, hold, bluetooth) = try await holding(suite)
+        let (controller, agent, _, fake, bluetooth) = try await holding(suite)
         controller.quit()
         #expect(controller.revealingForTesting == nil)
-        await waitUntil { hold.cancelled == 1 }
-        #expect(hold.cancelled == 1)
+        #expect(await pollingStopped(fake))
         #expect(agent.isShowingEverything)
-        // Nothing holds again after quit.
+        // Nothing is pressed or held after quit.
         controller.reveal(bluetooth)
         #expect(controller.revealingForTesting == nil)
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(hold.started == 1)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(fake.presses == 1)
     }
 
     @Test func aPauseEndsTheHold() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
-        let (controller, agent, _, hold, _) = try await holding(suite)
+        let (controller, agent, _, fake, _) = try await holding(suite)
         agent.camera.isRunning = true
         await controller.refresh()
         #expect(controller.isPausedForCamera, "the pause still says why items show")
         #expect(controller.revealingForTesting == nil)
-        await waitUntil { hold.cancelled == 1 }
-        #expect(hold.cancelled == 1)
+        #expect(await pollingStopped(fake))
+        #expect(fake.presses == 1)
         controller.quit()
     }
 
     @Test func showAllEndsTheHold() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
-        let (controller, agent, model, hold, bluetooth) = try await holding(suite)
+        let (controller, agent, model, fake, bluetooth) = try await holding(suite)
         model.setHidden(false, for: bluetooth)
         controller.synchronize()
         #expect(agent.isShowingEverything)
         #expect(controller.revealingForTesting == nil)
-        await waitUntil { hold.cancelled == 1 }
-        #expect(hold.cancelled == 1)
+        #expect(await pollingStopped(fake))
+        #expect(fake.presses == 1)
         controller.quit()
     }
 
-    @Test func revealingWhileAsleepHoldsNothing() async throws {
+    @Test func aClickWhileHidingIsPausedPressesOnceAndHoldsNothing() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
-        let (controller, _, _, hold, bluetooth) = try await holding(suite)
+        let (controller, agent, _, fake, bluetooth) = try await controller(suite, cameraInUse: true)
+        #expect(controller.isPausedForCamera)
+        #expect(agent.isShowingEverything)
+        controller.reveal(bluetooth)
+        #expect(controller.revealingForTesting == nil, "the item shows anyway, so nothing holds it")
+        await waitUntil { fake.presses == 1 }
+        try? await Task.sleep(for: .milliseconds(450))
+        #expect(fake.presses == 1, "the click opens the item, once")
+        #expect(fake.polls == 0, "nothing waits or polls")
+        #expect(agent.isShowingEverything)
+        controller.quit()
+    }
+
+    @Test func aClickWithNothingToHidePressesOnceAndHoldsNothing() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, fake, bluetooth) = try await controller(suite)
+        model.setHidden(false, for: bluetooth)
+        controller.synchronize()
+        #expect(agent.isShowingEverything)
+        controller.reveal(bluetooth)
+        #expect(controller.revealingForTesting == nil)
+        await waitUntil { fake.presses == 1 }
+        try? await Task.sleep(for: .milliseconds(450))
+        #expect(fake.presses == 1)
+        #expect(fake.polls == 0)
+        controller.quit()
+    }
+
+    @Test func revealingWhileAsleepPressesNothing() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, _, _, fake, bluetooth) = try await holding(suite)
         controller.sleep()
         controller.reveal(bluetooth)
         #expect(controller.revealingForTesting == nil)
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(hold.started == 1)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(fake.presses == 1)
         controller.quit()
     }
 }
