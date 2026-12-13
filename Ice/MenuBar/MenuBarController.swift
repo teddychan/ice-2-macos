@@ -99,8 +99,7 @@ final class MenuBarController {
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
     /// The hidden item shown while its menu is open, from the Ice Bar.
-    /// Set by ``reveal(_:)``; internal so a test can stand in for a reveal in flight.
-    @ObservationIgnored var revealing: String?
+    @ObservationIgnored private var revealing: String?
     /// Whether the Ice Bar is open (set by the app delegate): a newcomer check waits until it
     /// closes, since it would show every hidden item under the open bar.
     @ObservationIgnored var isIceBarOpen: @MainActor () -> Bool = { false }
@@ -610,6 +609,15 @@ final class MenuBarController {
         }
         return hash.map { String(format: "%02x", $0) }.joined()
     }
+
+    #if DEBUG
+    /// For tests: stands in for a reveal in flight (or its end) without pressing a real item,
+    /// so the newcomer check's reveal guard can be tested.
+    func setRevealingForTesting(_ id: String?) {
+        revealing = id
+        synchronize()
+    }
+    #endif
 
     // MARK: Reveal
 

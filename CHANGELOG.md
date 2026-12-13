@@ -29,9 +29,10 @@
   and the app was missing from Settings. Now, at least 10 seconds after an app without a Dock icon
   opens with no icon in the menu bar, Ice 2 shows everything for a moment to look for its icon.
   If macOS hides it, Ice 2 lists the app and pauses hiding while it runs, as it does for apps that
-  were open before. One look covers every app that opened since the last, and it happens at most
-  every 5 minutes, and at most once a day for the same app. It waits while the Ice Bar is open or
-  shows an item. This check is off when "Pause hiding while an app macOS can't show is running" is
+  were open before. One look covers every app waiting, and looks are at least 5 minutes apart. An
+  app that reopens is looked at again only after a day. An app that had no icon yet is looked at
+  again after 30 minutes, in case it puts one up later, at most three looks in all while it runs.
+  Looks wait while the Ice Bar is open or shows an item. This check is off when "Pause hiding while an app macOS can't show is running" is
   off ([#195](https://github.com/teddychan/ice-2-macos/issues/195)).
 - **Clicking the Ice icon again closes the Ice Bar.** With the Ice Bar open, a second click on the
   Ice icon could close the bar and open it again at once, so it seemed to flicker and stay open.

@@ -1254,21 +1254,23 @@ struct MacOSHiddenAppsNewcomerTests {
     private let statsProcess = MacOSHiddenApps.Process(pid: 700)
     private let newcomer = MacOSHiddenApps.Process(pid: 501, launched: Date(timeIntervalSince1970: 900))
     private var allowed: MacOSHiddenApps.Hiding { .confirmed(allowed: [unverified, stats]) }
-    private let start = Date(timeIntervalSince1970: 10_000)
+    /// Monotonic time the tests drive by hand: a wall-clock change can't move it.
+    private let start = ContinuousClock.now
 
     private func observation(
         onScreen: [String: Int32],
         hiding: MacOSHiddenApps.Hiding,
-        running: [String: MacOSHiddenApps.Process]
+        running: [String: MacOSHiddenApps.Process],
+        at: ContinuousClock.Instant? = nil
     ) -> MacOSHiddenApps.Observation {
         MacOSHiddenApps.Observation(
             onScreen: onScreen, isComplete: true, hiding: hiding,
             runningBefore: running, runningAfter: running, hidden: ["system:1"],
-            settled: Set(running.values)
+            settled: Set(running.values), at: at ?? start
         )
     }
 
-    @Test func aProcessThatStartedWhileHidingAsksForANewBaselineOnce() {
+    @Test func aProcessThatStartedWhileHidingAsksForANewBaseline() {
         var apps = MacOSHiddenApps()
         _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
         #expect(apps.hasBaseline)
@@ -1282,15 +1284,15 @@ struct MacOSHiddenAppsNewcomerTests {
 
         // The baseline shows its icon; under the assertion again it goes, so it is suspected.
         _ = apps.record(observation(onScreen: [stats: 700, unverified: 501], hiding: .nothing, running: running))
-        let askedAgain = apps.checkNewcomers([statsProcess: stats, newcomer: unverified], now: start + .days(1))
-        #expect(!askedAgain, "a checked process asks only once")
+        let askedAgain = apps.checkNewcomers([statsProcess: stats, newcomer: unverified], now: start + .seconds(60))
+        #expect(!askedAgain, "a checked process doesn't ask again soon")
         _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed, running: running))
         #expect(apps.suspects == [unverified: newcomer])
         let after = apps.record(observation(onScreen: [stats: 700, unverified: 501], hiding: .nothing, running: running))
         #expect(after.learn == [unverified: newcomer])
     }
 
-    @Test func processesSeenSettledAtTheBaselineAndClearedOnesAskNothing() {
+    @Test func processesSeenSettledAtTheBaselineAndClearedOnesAskNothingSoon() {
         var apps = MacOSHiddenApps()
         let beforeBaseline = apps.checkNewcomers([newcomer: unverified], now: start)
         #expect(!beforeBaseline, "no baseline yet: the next one checks it anyway")
@@ -1302,9 +1304,67 @@ struct MacOSHiddenAppsNewcomerTests {
 
         let later = MacOSHiddenApps.Process(pid: 502, launched: Date(timeIntervalSince1970: 950))
         apps.clear(later)
-        let forgotten = apps.checkNewcomers([later: "com.example.later"], now: start)
+        let forgotten = apps.checkNewcomers([later: "com.example.later"], now: start + .seconds(7200))
         #expect(!forgotten, "Forget rules a process out of checks too")
         #expect(apps.hasBaseline)
+    }
+
+    /// A process with no icon when it was checked can put one up later (after a sign-in, or
+    /// when the user turns it on): it is checked again after the recheck delay, and learned.
+    @Test func theSameProcessGettingAnIconAfterItsFirstCheckIsFound() {
+        var apps = MacOSHiddenApps()
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
+        let running = [stats: statsProcess, unverified: newcomer]
+        let first = apps.checkNewcomers([newcomer: unverified], now: start)
+        #expect(first)
+        // No icon yet.
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: running, at: start))
+
+        // It makes its icon now, under the assertion, which drops it.
+        let recheck = start + MacOSHiddenApps.recheckDelay
+        let tooSoon = apps.checkNewcomers([newcomer: unverified], now: recheck - .nanoseconds(1))
+        #expect(!tooSoon)
+        let again = apps.checkNewcomers([newcomer: unverified], now: recheck)
+        #expect(again, "the negative check expired")
+        _ = apps.record(observation(onScreen: [stats: 700, unverified: 501], hiding: .nothing, running: running, at: recheck))
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed, running: running, at: recheck))
+        #expect(apps.suspects == [unverified: newcomer])
+        let after = apps.record(observation(onScreen: [stats: 700, unverified: 501], hiding: .nothing, running: running, at: recheck))
+        #expect(after.learn == [unverified: newcomer])
+        #expect(MacOSHiddenApps.recheckDelay == .seconds(30 * 60))
+    }
+
+    /// A helper that never makes an icon stops costing checks after a few.
+    @Test func aProcessThatNeverMakesAnIconIsCheckedAtMostACappedNumberOfTimes() {
+        var apps = MacOSHiddenApps()
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
+        let running = [stats: statsProcess, unverified: newcomer]
+        var checks = 0
+        for minute in 0..<(24 * 60) {
+            let now = start + .seconds(60 * minute)
+            if apps.checkNewcomers([newcomer: unverified], now: now) {
+                checks += 1
+                _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: running, at: now))
+            }
+        }
+        #expect(checks == MacOSHiddenApps.maxChecksPerProcess)
+        #expect(MacOSHiddenApps.maxChecksPerProcess == 3)
+    }
+
+    /// The global cooldown, to the nanosecond, on the monotonic clock.
+    @Test func theGlobalCooldownBoundary() {
+        var apps = MacOSHiddenApps()
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
+        let firstAsked = apps.checkNewcomers([newcomer: unverified], now: start)
+        #expect(firstAsked)
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess, unverified: newcomer]))
+        let other = MacOSHiddenApps.Process(pid: 600)
+        let cooldown = start + MacOSHiddenApps.newcomerCooldown
+        let justBefore = apps.checkNewcomers([other: "com.example.other"], now: cooldown - .nanoseconds(1))
+        #expect(!justBefore)
+        let atCooldown = apps.checkNewcomers([other: "com.example.other"], now: cooldown)
+        #expect(atCooldown)
+        #expect(MacOSHiddenApps.newcomerCooldown == .seconds(5 * 60))
     }
 
     /// Helpers that show no item, launched one after another: one check covers those waiting,
@@ -1314,24 +1374,23 @@ struct MacOSHiddenAppsNewcomerTests {
         _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
         var checks = 0
         // 40 helpers, one every 15 s (the poll), for 10 minutes. A check's baseline read sees the
-        // helpers that were waiting, so they never ask again.
+        // helpers that were waiting, so they don't ask again within the recheck delay.
         var running = [stats: statsProcess]
         for index in 0..<40 {
-            let now = start + .seconds(15 * Double(index))
+            let now = start + .seconds(15 * index)
             let helper = MacOSHiddenApps.Process(pid: 1000 + Int32(index))
             running["com.example.helper\(index)"] = helper
             let waiting = Dictionary(uniqueKeysWithValues: running.map { ($0.value, $0.key) })
             if apps.checkNewcomers(waiting, now: now) {
                 checks += 1
-                _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: running))
+                _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: running, at: now))
             }
         }
         #expect(checks == 2, "one at the start and one after the 5-minute cooldown, not 40")
-        #expect(MacOSHiddenApps.newcomerCooldown == .minutes(5))
     }
 
     /// An agent that relaunches every hour is a new process each time, but its bundle was
-    /// checked: no new check until the bundle's cooldown runs out.
+    /// checked: no new check until the bundle's cooldown runs out, to the nanosecond.
     @Test func aRelaunchedBundleIsNotRecheckedInsideItsCooldown() {
         var apps = MacOSHiddenApps()
         _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
@@ -1342,21 +1401,17 @@ struct MacOSHiddenAppsNewcomerTests {
 
         for hour in 1..<24 {
             let relaunched = MacOSHiddenApps.Process(pid: 900 + Int32(hour), launched: Date(timeIntervalSince1970: 100 + 3600 * Double(hour)))
-            let askedOnRelaunch = apps.checkNewcomers([relaunched: unverified], now: start + .hours(Double(hour)))
+            let askedOnRelaunch = apps.checkNewcomers([relaunched: unverified], now: start + .seconds(3600 * hour))
             #expect(!askedOnRelaunch, "hour \(hour)")
         }
         let nextDay = MacOSHiddenApps.Process(pid: 950)
-        let askedNextDay = apps.checkNewcomers([nextDay: unverified], now: start + .hours(24))
+        let cooldown = start + MacOSHiddenApps.bundleCooldown
+        let justBefore = apps.checkNewcomers([nextDay: unverified], now: cooldown - .nanoseconds(1))
+        #expect(!justBefore)
+        let askedNextDay = apps.checkNewcomers([nextDay: unverified], now: cooldown)
         #expect(askedNextDay, "the bundle's cooldown has run out")
-        #expect(MacOSHiddenApps.bundleCooldown == .hours(24))
+        #expect(MacOSHiddenApps.bundleCooldown == .seconds(24 * 60 * 60))
     }
-}
-
-private extension TimeInterval {
-    static func seconds(_ value: Double) -> TimeInterval { value }
-    static func minutes(_ value: Double) -> TimeInterval { value * 60 }
-    static func hours(_ value: Double) -> TimeInterval { value * 3600 }
-    static func days(_ value: Double) -> TimeInterval { value * 86400 }
 }
 
 /// The newcomer check in the controller: it releases the assertion for a read, but never while
@@ -1405,14 +1460,14 @@ struct MenuBarControllerNewcomerTests {
         defer { ScratchDefaults.destroy(suite) }
         let (controller, agent) = try await hiding(suite)
         // As reveal() does, without pressing a real item: allow it, and let that settle.
-        controller.revealing = "system:1"
-        controller.synchronize()
+        controller.setRevealingForTesting("system:1")
         await waitUntil { agent.isHiding && controller.isHidingSettled }
 
         await controller.refresh()
         #expect(agent.isHiding, "the other hidden item stays hidden while one is revealed")
 
-        controller.revealing = nil
+        controller.setRevealingForTesting(nil)
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
         await controller.refresh()
         #expect(agent.isShowingEverything, "the check waited, it wasn't dropped")
         controller.quit()

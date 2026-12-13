@@ -75,6 +75,8 @@ struct MacOSHiddenApps: Equatable {
         var learned: Set<String> = []
         /// The processes that have run long enough to have made their icon.
         var settled: Set<Process> = []
+        /// When the read was taken, on the monotonic clock.
+        var at: ContinuousClock.Instant = .now
     }
 
     /// What one read changes in the learned apps.
@@ -100,9 +102,11 @@ struct MacOSHiddenApps: Equatable {
     private(set) var suspects: [String: Process] = [:]
     /// Processes ruled out, or forgotten from Settings: never suspected again while they run.
     private(set) var cleared: Set<Process> = []
-    /// The settled processes the last settled read without an assertion saw running: their
-    /// icons, if any, had their chance to show in it.
-    private(set) var checked: Set<Process> = []
+    /// When a settled read without an assertion last saw each settled, running process: its
+    /// icon, if any, had its chance to show then.
+    private var seenSettledWithoutAssertion: [Process: ContinuousClock.Instant] = [:]
+    /// How many newcomer checks each running process has had.
+    private var newcomerChecks: [Process: Int] = [:]
     /// Settled reads in a row, while Ice held no assertion, in which a learned app's running,
     /// settled process had no item.
     private var misses: [String: Int] = [:]
@@ -119,37 +123,51 @@ struct MacOSHiddenApps: Equatable {
     }
 
     /// The least time between two newcomer checks: each shows every hidden item for a moment.
-    static let newcomerCooldown: TimeInterval = 5 * 60
-    /// The least time before a checked app is checked again, also as a new process, so an
-    /// agent that relaunches every hour doesn't bring a check every hour.
-    static let bundleCooldown: TimeInterval = 24 * 60 * 60
+    static let newcomerCooldown: Duration = .seconds(5 * 60)
+    /// The least time before a new process of a checked app is checked, so an agent that
+    /// relaunches every hour doesn't bring a check every hour.
+    static let bundleCooldown: Duration = .seconds(24 * 60 * 60)
+    /// How long a process seen without its icon waits before it is checked again: an app can
+    /// put its icon up later (after a sign-in, or when the user turns it on).
+    static let recheckDelay: Duration = .seconds(30 * 60)
+    /// The most newcomer checks one process gets, so a helper that never makes an icon stops
+    /// costing them.
+    static let maxChecksPerProcess = 3
     /// When the last newcomer check asked for a baseline.
-    private var lastNewcomerCheck: Date?
+    private var lastNewcomerCheck: ContinuousClock.Instant?
     /// When each app was last checked as a newcomer.
-    private var newcomerBundlesChecked: [String: Date] = [:]
+    private var newcomerBundlesChecked: [String: ContinuousClock.Instant] = [:]
 
-    /// Asks for a new baseline when one of `candidates` (settled processes that could own an
-    /// icon macOS hides, each with its bundle) started after the last one, so its icon is seen
-    /// once without an assertion. One check covers every candidate waiting; within
-    /// ``newcomerCooldown`` of the last check, or ``bundleCooldown`` of its app's, a candidate
-    /// waits. Returns whether it asked. Without a baseline the next one checks them anyway.
-    mutating func checkNewcomers(_ candidates: [Process: String], now: Date) -> Bool {
+    /// Asks for a new baseline when one of `candidates` (settled processes with no icon on
+    /// screen that could own one macOS hides, each with its bundle) needs a look without an
+    /// assertion: a process no such read has seen settled, once its app's ``bundleCooldown``
+    /// is over, or one seen ``recheckDelay`` ago or more, up to ``maxChecksPerProcess`` checks.
+    /// One check covers every candidate waiting, at most one per ``newcomerCooldown``. `now`
+    /// is monotonic, so a change to the Mac's clock moves no limit. Returns whether it asked.
+    /// Without a baseline the next one checks them anyway.
+    mutating func checkNewcomers(_ candidates: [Process: String], now: ContinuousClock.Instant) -> Bool {
         guard hasBaseline else {
             return false
         }
         let waiting = candidates.filter { process, bundle in
-            !checked.contains(process) && !cleared.contains(process)
-                && newcomerBundlesChecked[bundle].map { now.timeIntervalSince($0) >= Self.bundleCooldown } ?? true
+            guard !cleared.contains(process), newcomerChecks[process, default: 0] < Self.maxChecksPerProcess else {
+                return false
+            }
+            if let seen = seenSettledWithoutAssertion[process] {
+                return now - seen >= Self.recheckDelay
+            }
+            return newcomerBundlesChecked[bundle].map { now - $0 >= Self.bundleCooldown } ?? true
         }
         guard !waiting.isEmpty else {
             return false
         }
-        if let lastNewcomerCheck, now.timeIntervalSince(lastNewcomerCheck) < Self.newcomerCooldown {
+        if let lastNewcomerCheck, now - lastNewcomerCheck < Self.newcomerCooldown {
             return false
         }
         lastNewcomerCheck = now
-        for bundle in waiting.values {
+        for (process, bundle) in waiting {
             newcomerBundlesChecked[bundle] = now
+            newcomerChecks[process, default: 0] += 1
         }
         hasBaseline = false
         return true
@@ -168,6 +186,8 @@ struct MacOSHiddenApps: Equatable {
         let alive = observation.alive ?? Set(observation.runningAfter.values)
         suspects = suspects.filter { alive.contains($0.value) }
         cleared = cleared.intersection(alive)
+        seenSettledWithoutAssertion = seenSettledWithoutAssertion.filter { alive.contains($0.key) }
+        newcomerChecks = newcomerChecks.filter { alive.contains($0.key) }
         guard observation.isComplete else {
             return Verdict()
         }
@@ -189,7 +209,9 @@ struct MacOSHiddenApps: Equatable {
         hiddenBundles: Set<String>
     ) -> Verdict {
         hasBaseline = true
-        checked = observation.settled.intersection(observation.alive ?? Set(observation.runningAfter.values))
+        for process in observation.settled.intersection(observation.alive ?? Set(observation.runningAfter.values)) {
+            seenSettledWithoutAssertion[process] = observation.at
+        }
         seenWithoutAssertion = steady.filter { observation.onScreen[$0.key] == $0.value.pid }
         hasControlCenterIconsMacOSHides = observation.identifiers.contains(where: MenuBarItem.isHiddenByMacOSWhileHiding)
         bundles = []
