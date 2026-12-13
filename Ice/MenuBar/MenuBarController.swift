@@ -258,6 +258,13 @@ final class MenuBarController {
         if macOSHiddenApps.suspects != suspectsBefore, !macOSHiddenApps.suspects.isEmpty {
             scheduleRecheck()
         }
+        // An app that started while Ice hid: macOS drops a name-keyed icon as soon as it is made,
+        // so only a read without the assertion can show it. synchronize() below then releases
+        // the assertion and rechecks, once per such process (#195).
+        if unchanged, case .confirmed = hidingBefore,
+           macOSHiddenApps.checkNewcomers(newcomerCandidates(runningApps, onScreen: Self.onScreenPIDs(snapshot.rows))) {
+            logger.notice("A menu bar app started while hiding: checking it without hiding")
+        }
         let discovered = snapshot.rows.compactMap { row in
             MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
         }
@@ -498,6 +505,32 @@ final class MenuBarController {
             },
             uniquingKeysWith: { first, _ in first }
         )
+    }
+
+    /// The settled processes that could own an icon macOS drops under the assertion: apps
+    /// without a Dock icon (as menu bar apps and their helpers are) that aren't Apple's or Ice,
+    /// with no item on screen, not set to Hide and not learned already. Nothing while the pause
+    /// is off, since a check shows the hidden items for a moment.
+    private func newcomerCandidates(
+        _ apps: [NSRunningApplication],
+        onScreen: [String: Int32]
+    ) -> Set<MacOSHiddenApps.Process> {
+        guard model.settings.pausesHidingForAppsMacOSHides else {
+            return []
+        }
+        let settled = Self.settledProcesses(apps)
+        let learned = model.settings.rememberedAppsMacOSHides
+        return Set(apps.compactMap { app in
+            guard
+                app.activationPolicy == .accessory, let bundle = app.bundleIdentifier,
+                !bundle.hasPrefix("com.apple."), !MacOSHiddenApps.isIce(bundle, pid: app.processIdentifier),
+                onScreen[bundle] != app.processIdentifier, !model.settings.hidden.contains("bundle:\(bundle)"),
+                learned[bundle] == nil, settled.contains(Self.process(app))
+            else {
+                return nil
+            }
+            return Self.process(app)
+        })
     }
 
     /// The processes that have run for 10 s, long enough to have made their icon.

@@ -33,7 +33,9 @@ import Foundation
 ///
 /// Hiding also waits for a baseline: a complete, settled read without an assertion (see
 /// ``hasBaseline``), at launch, after wake and after a failed read, so an affected app that
-/// was already running can be seen before Ice hides anything.
+/// was already running can be seen before Ice hides anything. An app that starts while Ice
+/// already hides never shows its icon under the assertion, so ``checkNewcomers(_:)`` asks for
+/// one more baseline once such a process has settled, once per process.
 struct MacOSHiddenApps: Equatable {
     /// One running process. A pid alone can be reused by a later process; the launch time tells
     /// them apart.
@@ -98,6 +100,9 @@ struct MacOSHiddenApps: Equatable {
     private(set) var suspects: [String: Process] = [:]
     /// Processes ruled out, or forgotten from Settings: never suspected again while they run.
     private(set) var cleared: Set<Process> = []
+    /// The settled processes the last settled read without an assertion saw running: their
+    /// icons, if any, had their chance to show in it.
+    private(set) var checked: Set<Process> = []
     /// Settled reads in a row, while Ice held no assertion, in which a learned app's running,
     /// settled process had no item.
     private var misses: [String: Int] = [:]
@@ -111,6 +116,17 @@ struct MacOSHiddenApps: Equatable {
     mutating func clear(_ process: Process) {
         cleared.insert(process)
         suspects = suspects.filter { $0.value != process }
+    }
+
+    /// Asks for a new baseline when one of `candidates` (settled processes that could own an
+    /// icon macOS hides) started after the last one, so its icon is seen once without an
+    /// assertion. Returns whether it asked. Without a baseline the next one checks them anyway.
+    mutating func checkNewcomers(_ candidates: Set<Process>) -> Bool {
+        guard hasBaseline, !candidates.subtracting(checked).subtracting(cleared).isEmpty else {
+            return false
+        }
+        hasBaseline = false
+        return true
     }
 
     /// Gives up on the suspects that no read could check in time: they are cleared, so their
@@ -147,6 +163,7 @@ struct MacOSHiddenApps: Equatable {
         hiddenBundles: Set<String>
     ) -> Verdict {
         hasBaseline = true
+        checked = observation.settled.intersection(observation.alive ?? Set(observation.runningAfter.values))
         seenWithoutAssertion = steady.filter { observation.onScreen[$0.key] == $0.value.pid }
         hasControlCenterIconsMacOSHides = observation.identifiers.contains(where: MenuBarItem.isHiddenByMacOSWhileHiding)
         bundles = []

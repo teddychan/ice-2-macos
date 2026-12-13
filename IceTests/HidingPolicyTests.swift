@@ -1243,6 +1243,68 @@ struct MenuBarAgentRequiredAttributeTests {
 
 /// Round 4: Forget excludes every running copy of an app, and an exclusion stays while any
 /// copy that earned it still runs.
+/// An app that starts while Ice already hides: macOS drops a name-keyed icon as soon as it is
+/// made, so no read under the assertion can show it. Ice checks such a process once, with a
+/// new baseline, and learns it the usual way (#195).
+struct MacOSHiddenAppsNewcomerTests {
+    private let unverified = "com.example.unverified"
+    private let stats = "eu.exelban.Stats"
+    private let statsProcess = MacOSHiddenApps.Process(pid: 700)
+    private let newcomer = MacOSHiddenApps.Process(pid: 501, launched: Date(timeIntervalSince1970: 900))
+    private var allowed: MacOSHiddenApps.Hiding { .confirmed(allowed: [unverified, stats]) }
+
+    private func observation(
+        onScreen: [String: Int32],
+        hiding: MacOSHiddenApps.Hiding,
+        running: [String: MacOSHiddenApps.Process]
+    ) -> MacOSHiddenApps.Observation {
+        MacOSHiddenApps.Observation(
+            onScreen: onScreen, isComplete: true, hiding: hiding,
+            runningBefore: running, runningAfter: running, hidden: ["system:1"],
+            settled: Set(running.values)
+        )
+    }
+
+    @Test func aProcessThatStartedWhileHidingAsksForANewBaselineOnce() {
+        var apps = MacOSHiddenApps()
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
+        #expect(apps.hasBaseline)
+
+        // It starts under the assertion; its icon is dropped at once, so the read can't show it.
+        let running = [stats: statsProcess, unverified: newcomer]
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed, running: running))
+        let asked = apps.checkNewcomers([statsProcess, newcomer])
+        #expect(asked)
+        #expect(!apps.hasBaseline, "hiding stops until a read without an assertion")
+
+        // The baseline shows its icon; under the assertion again it goes, so it is suspected.
+        _ = apps.record(observation(onScreen: [stats: 700, unverified: 501], hiding: .nothing, running: running))
+        let askedAgain = apps.checkNewcomers([statsProcess, newcomer])
+        #expect(!askedAgain, "a checked process asks only once")
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed, running: running))
+        #expect(apps.suspects == [unverified: newcomer])
+        let after = apps.record(observation(onScreen: [stats: 700, unverified: 501], hiding: .nothing, running: running))
+        #expect(after.learn == [unverified: newcomer])
+    }
+
+    @Test func processesSeenSettledAtTheBaselineAndClearedOnesAskNothing() {
+        var apps = MacOSHiddenApps()
+        let beforeBaseline = apps.checkNewcomers([newcomer])
+        #expect(!beforeBaseline, "no baseline yet: the next one checks it anyway")
+        _ = apps.record(observation(
+            onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess, unverified: newcomer]
+        ))
+        let seenAtBaseline = apps.checkNewcomers([statsProcess, newcomer])
+        #expect(!seenAtBaseline)
+
+        let later = MacOSHiddenApps.Process(pid: 502, launched: Date(timeIntervalSince1970: 950))
+        apps.clear(later)
+        let forgotten = apps.checkNewcomers([later])
+        #expect(!forgotten, "Forget rules a process out of checks too")
+        #expect(apps.hasBaseline)
+    }
+}
+
 struct MacOSHiddenAppsSecondCopyTests {
     @Test func anExclusionStaysWhileItsProcessRunsBesideAnotherCopy() {
         let bundle = "com.example.unverified"
