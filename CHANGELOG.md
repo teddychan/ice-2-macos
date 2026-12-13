@@ -46,8 +46,9 @@
 - **An item you open from the Ice Bar stays shown while you use it.** A hidden item opened from
   the Ice Bar hid again as soon as its menu closed, or after 2 seconds if it opened a popover or
   window instead, so you had to open it again to finish a change. It now stays shown while a menu,
-  popover or window it opened is on screen, including one drawn by a helper of the app, and hides
-  about a second after the last one closes, so moving into a submenu doesn't hide it. A window
+  popover or window it opened is on screen, including one drawn by a helper of the app, with no
+  time limit, and hides about a second after the last one closes, so moving into a submenu doesn't
+  hide it. While it stays shown, Ice 2's check for newly opened apps waits. A window
   that was already open doesn't keep it shown, and if nothing opens it hides after 2 seconds as
   before. Thanks to [kendoori](https://github.com/kendoori)
   ([#217](https://github.com/teddychan/ice-2-macos/issues/217)).

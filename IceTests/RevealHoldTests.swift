@@ -192,15 +192,17 @@ struct RevealHoldTests {
         #expect(!RevealHold.shouldHide(elapsed: .milliseconds(2_500), openNow: true, lastOpen: .milliseconds(2_500)))
     }
 
-    @Test func somethingOpenNeverHidesEvenPastTheCap() {
-        #expect(!RevealHold.shouldHide(elapsed: .seconds(600), openNow: true, lastOpen: .seconds(600)))
+    @Test func somethingOpenNeverHidesHoweverLong() {
+        // No time limit: a settings window left open for hours keeps its item shown.
+        #expect(!RevealHold.shouldHide(elapsed: .seconds(36_000), openNow: true, lastOpen: .seconds(36_000)))
         #expect(hidesAt(polls(from: 0, to: 300_000, open: true)) == nil)
     }
 
-    @Test func theCapHidesOnceNothingIsOpen() {
-        // A window open for over two minutes closes: the cap ends the grace at once.
-        #expect(RevealHold.shouldHide(elapsed: .milliseconds(130_100), openNow: false, lastOpen: .seconds(130)))
-        // Before the cap the grace still applies.
-        #expect(!RevealHold.shouldHide(elapsed: .milliseconds(60_100), openNow: false, lastOpen: .seconds(60)))
+    @Test func aLongOpenWindowStillGetsTheGraceWhenItCloses() {
+        // A window open for ten minutes closes: the item hides a second later, not at once.
+        let run = polls(from: 0, to: 600_000, open: true) + polls(from: 600_000, to: 603_000, open: false)
+        // Last seen open at 599,850 ms; hidden at the first poll a second or more later.
+        #expect(hidesAt(run) == 600_900)
+        #expect(!RevealHold.shouldHide(elapsed: .milliseconds(600_500), openNow: false, lastOpen: .seconds(600)))
     }
 }

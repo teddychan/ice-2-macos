@@ -14,6 +14,11 @@ import Foundation
 /// After the last one closes the item hides after a short grace, so moving into a submenu or a
 /// second click doesn't make it disappear.
 ///
+/// There is no time limit: the item stays shown for as long as anything the press opened is
+/// open, even a main or settings window left open for hours. An item that hides while the
+/// person still uses the window it opened looks broken. Ice's check for newly opened apps waits
+/// until the hold ends, since it would show every hidden item under that window.
+///
 /// Everything here is pure: the caller reads windows (number, owner pid, layer and whether on
 /// screen only, which need no Screen Recording permission) and asks this type what to do.
 enum RevealHold {
@@ -21,8 +26,6 @@ enum RevealHold {
     static let openWait: Duration = .seconds(2)
     /// How long the item stays shown after the last menu, popover or window closes.
     static let grace: Duration = .seconds(1)
-    /// The longest the item stays shown while nothing of its app's is open.
-    static let cap: Duration = .seconds(120)
 
     /// One window: its number, its owner's pid, its layer and whether it is on screen.
     struct Window: Hashable {
@@ -131,9 +134,6 @@ enum RevealHold {
         // Never hide under the person while something from the press is open.
         if openNow {
             return false
-        }
-        if elapsed >= cap {
-            return true
         }
         guard let lastOpen else {
             return elapsed >= openWait
