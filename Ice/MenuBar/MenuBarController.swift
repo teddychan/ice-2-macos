@@ -149,6 +149,7 @@ final class MenuBarController {
     /// ``wake()``. Set first, so a refresh in flight can't.
     func sleep() {
         isSuspendedForSleep = true
+        camera.stop()
         cancelRecheck()
         restore()
     }
@@ -161,6 +162,8 @@ final class MenuBarController {
         isSuspendedForSleep = false
         macOSHiddenApps.requireBaseline()
         restore()
+        // From unknown (in use) until the cameras are read again.
+        camera.start()
         // A just-shown row still pending after sleep is reconciled by this read or the 15 s timer's.
         Task { await refresh() }
     }
@@ -170,6 +173,7 @@ final class MenuBarController {
     func quit() {
         isStopped = true
         cancellables.removeAll()
+        camera.stop()
         cancelRecheck()
         restore()
     }

@@ -72,8 +72,9 @@ struct CameraHardware {
 /// indicator from the menu bar, and no allowed system item or bundle brings it back. The
 /// indicator can't be watched for directly (it is gone from MenuBarAgent's tree while hidden),
 /// so this watches its cause instead: CoreMediaIO's "running somewhere" flag on each video
-/// device. The indicator is a privacy signal, so a read that fails counts as in use, and so
-/// does the time before the first read. Camera activity is never logged.
+/// device. The indicator is a privacy signal, so the state is unknown, and counts as in use,
+/// until every read and every listener has succeeded: a camera plugged in or turned on between
+/// reads must never go unseen. Camera activity is never logged.
 @MainActor
 final class CameraMonitor {
     /// Whether a camera may be running in any process, as of the last check.
@@ -85,6 +86,8 @@ final class CameraMonitor {
     private let hardware: CameraHardware
     private var watchedDevices: [CMIOObjectID: CMIOObjectPropertyListenerBlock] = [:]
     private var devicesListener: CMIOObjectPropertyListenerBlock?
+    /// After ``stop()``: listeners are gone, and a callback already queued does nothing.
+    private var isStopped = false
 
     init(hardware: CameraHardware = .live) {
         self.hardware = hardware
@@ -99,43 +102,71 @@ final class CameraMonitor {
         return devices.contains { isRunning($0) ?? true }
     }
 
+    /// Starts watching, from an unknown state (in use) until the first complete read. After
+    /// ``stop()``, starts again (wake).
     func start() {
-        guard devicesListener == nil else {
-            return
-        }
-        let listener: CMIOObjectPropertyListenerBlock = { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.update() }
-        }
-        // Without it, a new camera is found by the 15 s refresh instead.
-        if hardware.addListener(CameraHardware.systemObject, kCMIOHardwarePropertyDevices, listener) {
-            devicesListener = listener
-        }
+        isStopped = false
         update()
     }
 
-    /// Re-reads the devices and their state. Listeners call this; ``MenuBarController``'s
-    /// periodic refresh calls it too, in case a notification was missed.
+    /// Removes every listener and goes back to unknown (in use), for sleep and quit. Callbacks
+    /// already queued are ignored. Doesn't call ``onChange``: the controller is halted.
+    func stop() {
+        isStopped = true
+        if let devicesListener {
+            hardware.removeListener(CameraHardware.systemObject, kCMIOHardwarePropertyDevices, devicesListener)
+        }
+        devicesListener = nil
+        for (device, listener) in watchedDevices {
+            hardware.removeListener(device, kCMIODevicePropertyDeviceIsRunningSomewhere, listener)
+        }
+        watchedDevices = [:]
+        isCameraInUse = true
+    }
+
+    /// Registers any listener still missing (one that failed before is tried again), then
+    /// re-reads the devices and their state. Listeners call this; ``MenuBarController``'s
+    /// periodic refresh calls it too, in case a notification was missed. Does nothing after
+    /// ``stop()`` until ``start()``.
     func update() {
+        guard !isStopped else {
+            return
+        }
+        if devicesListener == nil {
+            let listener = makeListener()
+            if hardware.addListener(CameraHardware.systemObject, kCMIOHardwarePropertyDevices, listener) {
+                devicesListener = listener
+            }
+        }
         let devices = hardware.devices()
+        var isWatchingEveryDevice = false
         if let devices {
             for (device, listener) in watchedDevices where !devices.contains(device) {
                 hardware.removeListener(device, kCMIODevicePropertyDeviceIsRunningSomewhere, listener)
                 watchedDevices[device] = nil
             }
             for device in devices where watchedDevices[device] == nil {
-                let listener: CMIOObjectPropertyListenerBlock = { [weak self] _, _ in
-                    MainActor.assumeIsolated { self?.update() }
-                }
+                let listener = makeListener()
                 if hardware.addListener(device, kCMIODevicePropertyDeviceIsRunningSomewhere, listener) {
                     watchedDevices[device] = listener
                 }
             }
+            isWatchingEveryDevice = devices.allSatisfy { watchedDevices[$0] != nil }
         }
-        let inUse = Self.isInUse(devices: devices, isRunning: hardware.isRunning)
+        // Without every listener, a camera plugged in or a short session could go unseen until
+        // the next refresh, so the state stays unknown.
+        let isWatching = devicesListener != nil && isWatchingEveryDevice
+        let inUse = !isWatching || Self.isInUse(devices: devices, isRunning: hardware.isRunning)
         guard inUse != isCameraInUse else {
             return
         }
         isCameraInUse = inUse
         onChange()
+    }
+
+    private func makeListener() -> CMIOObjectPropertyListenerBlock {
+        { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.update() }
+        }
     }
 }
