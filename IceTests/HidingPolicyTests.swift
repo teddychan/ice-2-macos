@@ -4,6 +4,7 @@
 //
 
 import ApplicationServices
+import CoreMediaIO
 import DragonKit
 import Foundation
 import Testing
@@ -566,6 +567,14 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         lock.withLock { held.count == 1 }
     }
 
+    /// No assertion held: nothing hidden.
+    var isShowingEverything: Bool {
+        lock.withLock { held.isEmpty }
+    }
+
+    /// The cameras, idle unless a test says otherwise.
+    let camera = FakeCamera()
+
     init(_ snapshots: [MenuBarAgentClient.Snapshot]) {
         queue = snapshots
     }
@@ -642,6 +651,7 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         client.recheckDelay = recheck
         client.failureBackoff = backoff
         client.installsEventTap = false
+        client.camera = camera.hardware
         return client
     }
 
@@ -1292,5 +1302,189 @@ struct IceNeverLearnsItselfTests {
         // The next record drops the saved self entry, and never stores a new one.
         settings.recordAppsMacOSHides(learned: ["com.dragonapp.ice": "3.1.2 1 aa"])
         #expect(settings.appsMacOSHides == ["com.example.unverified": "1.0"])
+    }
+}
+
+/// Stands in for the cameras: one device, idle, whose reads can fail.
+private final class FakeCamera: @unchecked Sendable {
+    var isRunning = false
+    var listFails = false
+    var stateFails = false
+    var devices: [CMIOObjectID] = [7]
+
+    var hardware: CameraHardware {
+        CameraHardware(
+            devices: { [self] in listFails ? nil : devices },
+            isRunning: { [self] _ in stateFails ? nil : isRunning },
+            addListener: { _, _, _ in true },
+            removeListener: { _, _, _ in }
+        )
+    }
+}
+
+/// The camera indicator is a privacy signal and assessment mode removes it, so hiding pauses
+/// while a camera is in use, with no setting to turn that off. The camera pause and the pause
+/// for apps macOS hides are separate reasons: hiding resumes only once both have cleared.
+struct CameraPauseDecisionTests {
+    private let running: Set<String> = ["com.getdropbox.dropbox", "com.example.unverified"]
+    private let hidden: Set<String> = ["bundle:com.getdropbox.dropbox"]
+
+    private func decide(apps: Bool, camera: Bool, revealing: String? = nil) -> HidingPolicy.Decision {
+        HidingPolicy.decision(
+            hidden: hidden,
+            runningBundles: running,
+            revealing: revealing,
+            pausingFor: apps ? ["com.example.unverified"] : [],
+            cameraInUse: camera
+        )
+    }
+
+    @Test func overlappingPausesWhereTheCameraEndsFirst() {
+        let both = decide(apps: true, camera: true)
+        #expect(both.configuration == nil)
+        #expect(both.pausedForCamera)
+        #expect(both.pausedForApps == ["com.example.unverified"])
+
+        let appsOnly = decide(apps: true, camera: false)
+        #expect(appsOnly.configuration == nil, "the app still pauses hiding")
+        #expect(!appsOnly.pausedForCamera)
+        #expect(appsOnly.pausedForApps == ["com.example.unverified"])
+
+        let neither = decide(apps: false, camera: false)
+        #expect(neither.configuration != nil)
+        #expect(!neither.pausedForCamera && neither.pausedForApps.isEmpty)
+    }
+
+    @Test func overlappingPausesWhereTheAppsEndFirst() {
+        #expect(decide(apps: true, camera: true).configuration == nil)
+
+        let cameraOnly = decide(apps: false, camera: true)
+        #expect(cameraOnly.configuration == nil, "the camera still pauses hiding")
+        #expect(cameraOnly.pausedForCamera)
+        #expect(cameraOnly.pausedForApps.isEmpty)
+
+        #expect(decide(apps: false, camera: false).configuration != nil)
+    }
+
+    @Test func revealingTheOnlyHiddenItemShowsNoCameraNote() {
+        let decision = decide(apps: false, camera: true, revealing: "bundle:com.getdropbox.dropbox")
+        #expect(decision == .none, "nothing would hide anyway, so the camera is not why items show")
+    }
+
+    @Test func revealingOneOfTwoHiddenItemsKeepsTheCameraNote() {
+        let decision = HidingPolicy.decision(
+            hidden: ["bundle:com.getdropbox.dropbox", "system:1"],
+            runningBundles: running,
+            revealing: "bundle:com.getdropbox.dropbox",
+            cameraInUse: true
+        )
+        #expect(decision.configuration == nil)
+        #expect(decision.pausedForCamera)
+    }
+
+    @Test func nothingHiddenShowsNoCameraNote() {
+        #expect(HidingPolicy.decision(hidden: [], runningBundles: running, cameraInUse: true) == .none)
+    }
+
+    @Test func aFailedOrUnknownReadCountsAsInUse() {
+        #expect(CameraMonitor.isInUse(devices: nil, isRunning: { _ in false }), "the device list failed")
+        #expect(CameraMonitor.isInUse(devices: [1, 2], isRunning: { $0 == 2 ? nil : false }), "one device's state failed")
+        #expect(!CameraMonitor.isInUse(devices: [1, 2], isRunning: { _ in false }))
+        #expect(!CameraMonitor.isInUse(devices: [], isRunning: { _ in nil }), "no cameras at all")
+        #expect(CameraMonitor.isInUse(devices: [1], isRunning: { _ in true }))
+    }
+
+    @Test func thereIsNoSettingForTheCameraPause() throws {
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(IceSettings())) as? [String: Any]
+        let keys = try #require(json).keys
+        #expect(!keys.contains { $0.localizedCaseInsensitiveContains("camera") })
+    }
+}
+
+@MainActor
+struct CameraMonitorTests {
+    @Test func theCameraCountsAsInUseUntilTheFirstRead() {
+        #expect(CameraMonitor(hardware: FakeCamera().hardware).isCameraInUse)
+    }
+
+    @Test func aFailedReadAfterAnIdleOneCountsAsInUse() {
+        let camera = FakeCamera()
+        let monitor = CameraMonitor(hardware: camera.hardware)
+        var changes = 0
+        monitor.onChange = { changes += 1 }
+        monitor.update()
+        #expect(!monitor.isCameraInUse)
+
+        camera.listFails = true
+        monitor.update()
+        #expect(monitor.isCameraInUse)
+
+        camera.listFails = false
+        monitor.update()
+        camera.stateFails = true
+        monitor.update()
+        #expect(monitor.isCameraInUse)
+        #expect(changes == 4)
+    }
+}
+
+/// The controller with a camera in use, with MenuBarAgent and the cameras faked.
+@MainActor
+struct MenuBarControllerCameraTests {
+    private func makeModel(_ suite: String) throws -> SettingsModel {
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        return model
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test func aCameraInUsePausesHidingAndSaysWhyUntilItTurnsOff() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        agent.camera.isRunning = true
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client())
+
+        await controller.refresh()
+        #expect(agent.count("activate") == 0, "nothing hides while the camera is on")
+        #expect(controller.isPausedForCamera)
+
+        agent.camera.isRunning = false
+        await controller.refresh()
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding, "hiding resumes once the camera is off")
+        #expect(!controller.isPausedForCamera)
+
+        agent.camera.isRunning = true
+        await controller.refresh()
+        #expect(agent.isShowingEverything, "the assertion is released when the camera turns on")
+        #expect(controller.isPausedForCamera)
+        controller.quit()
+        controller.synchronize()
+        #expect(!controller.isPausedForCamera, "after quit no pause is why items show")
+    }
+
+    @Test func aFailedCameraReadReleasesTheAssertion() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client())
+        await controller.refresh()
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding)
+
+        agent.camera.stateFails = true
+        await controller.refresh()
+        #expect(agent.isShowingEverything, "an unknown camera state fails open")
+        #expect(controller.isPausedForCamera)
+        controller.quit()
     }
 }
