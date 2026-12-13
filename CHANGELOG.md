@@ -8,6 +8,11 @@
   Ice icon could close the bar and open it again at once, so it seemed to flicker and stay open.
   The bar now stays closed. Thanks to [AdrianSimionov](https://github.com/AdrianSimionov)
   ([#207](https://github.com/teddychan/ice-2-macos/pull/207)).
+- **The input menu shows your current input method.** In Settings ▸ General ▸ Menu Bar Items and
+  in the Ice Bar, the input menu showed the icon of the system helper behind it and the name
+  "Input Menu", whatever you typed with. It now shows the icon and name of the input method you
+  have selected and changes when you switch. Thanks to [maclaylq](https://github.com/maclaylq)
+  ([#194](https://github.com/teddychan/ice-2-macos/pull/194)).
 
 ## 3.2.0 - 2026-12-13
 
