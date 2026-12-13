@@ -30,6 +30,11 @@ defaults write com.dragonapp.ice.debug IceDebugOpenIceBar -bool YES
 defaults write com.dragonapp.ice.debug IceDebugReveal "com.example.App"
 ```
 
+Ice 2 Debug's own icon may be missing: macOS 27 drops a dev-signed build's status item while
+anything is hidden. The Ice Bar route doesn't need it. When macOS reports no on-screen frame for
+the icon, the bar opens just under the menu bar at the right end of the screen the pointer is
+on (8 pt from the edge). A reveal doesn't use the bar or the icon.
+
 A reveal waits up to 10 seconds for the item to be in the Ice Bar. When none matches, the log
 says so and lists what the Ice Bar has:
 
