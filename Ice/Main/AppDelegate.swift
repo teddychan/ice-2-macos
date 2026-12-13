@@ -243,13 +243,20 @@ extension AppDelegate {
         }
     }
 
-    /// Where the Ice icon is: its window when macOS reports one, else the pointer, as a click
-    /// measures it on macOS 27 (which reports a status item's window frame as zero).
+    /// Where the Ice icon is, when macOS reports its window on a screen. Otherwise the right end
+    /// of the screen the Ice Bar opens on: macOS 27 reports a status item's window frame as
+    /// zero, and drops a dev-signed Ice 2 Debug's own icon while anything is hidden (see
+    /// MacOSHiddenApps), so there may be no icon to anchor to. IceBarPlacement then keeps the
+    /// bar's right edge its margin from the screen's, just under the menu bar.
     private var debugIconX: CGFloat {
-        if let frame = statusItem?.button?.window?.frame, frame.width > 0 {
+        if let frame = statusItem?.button?.window?.frame, frame.width > 0,
+           NSScreen.screens.contains(where: { $0.frame.intersects(frame) }) {
             return frame.midX
         }
-        return NSEvent.mouseLocation.x
+        // The screen IceBarPanel.toggle(anchorX:) picks: the pointer's, else the main one.
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        return screen?.frame.maxX ?? mouse.x
     }
 
     /// Waits up to 10 seconds for `condition`, checking every 250 ms.
