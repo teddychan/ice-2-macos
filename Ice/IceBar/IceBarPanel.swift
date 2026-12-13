@@ -42,7 +42,14 @@ final class IceBarPanel: NSPanel {
         glass.cornerRadius = 14
         glass.contentView = hostingView
         contentView = glass
-        setAccessibilityLabel(L("app.iceBar.title"))
+        applyName()
+    }
+
+    /// Names the panel for VoiceOver and screen tools, in the current language. A borderless
+    /// window draws no title, but its title is what they read (AXTitle).
+    private func applyName() {
+        title = L("app.iceBar.title")
+        setAccessibilityLabel(title)
     }
 
     override var canBecomeKey: Bool { true }
@@ -62,6 +69,7 @@ final class IceBarPanel: NSPanel {
             return
         }
         anchor = (anchorX, screen)
+        applyName()
         layOut()
         makeKeyAndOrderFront(nil)
         installMonitors()
@@ -197,6 +205,8 @@ struct IceBarView: View {
                 .buttonStyle(.plain)
                 .help(ItemAppearance.name(for: item))
                 .accessibilityLabel(ItemAppearance.name(for: item))
+                // The label replaces the caption under the icon, so it is read as the hint.
+                .accessibilityHint(model.isKeyedByName(item) ? L("app.iceBar.keyedByName") : "")
                 .draggable(item.id)
                 .dropDestination(for: String.self) { ids, _ in
                     guard

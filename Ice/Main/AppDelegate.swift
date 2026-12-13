@@ -5,6 +5,7 @@
 
 import AppKit
 import DragonKit
+import OSLog
 import SwiftUI
 
 @main
@@ -26,9 +27,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updates = UpdatesManager()
     private let selection = SettingsSelection()
     private var statusItem: NSStatusItem?
-    private lazy var iceBar = IceBarPanel(model: model) { [menuBar, model] item in
-        menuBar.reveal(model.revealTarget(for: item))
+    private lazy var iceBar = IceBarPanel(model: model) { [weak self] item in
+        self?.pressIceBarItem(item)
     }
+    #if DEBUG
+    private var debugDefaultsWatch: DebugDefaultsWatch?
+    #endif
 
     private lazy var settingsController = DragonSettingsWindowController(
         title: String(format: L("app.settings.windowTitle"), Constants.displayName),
@@ -67,6 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Never trap the user: with the icon hidden, Settings is the only way back in.
             showSettings(pane: GeneralPane.paneID)
         }
+        #if DEBUG
+        startDebugRoutes()
+        #endif
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -80,6 +87,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: Ice icon
+
+    /// A click on an item in the Ice Bar, which has closed itself: opens the item's menu.
+    private func pressIceBarItem(_ item: MenuBarItem) {
+        menuBar.reveal(model.revealTarget(for: item))
+    }
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -149,3 +161,106 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsController.show()
     }
 }
+
+#if DEBUG
+// MARK: Debug launch routes
+
+/// QA routes (see ``DebugLaunchRoute``), each through the code of the click it stands in for.
+extension AppDelegate {
+    private static let debugLogger = Logger(category: "DebugLaunchRoute")
+
+    /// Runs the routes on the command line and in the defaults, then watches the defaults keys.
+    private func startDebugRoutes() {
+        var routes = DebugLaunchRoute.routes(arguments: ProcessInfo.processInfo.arguments)
+        routes += DebugLaunchRoute.keys.compactMap { takeDefaultsRoute($0) }
+        for route in routes {
+            runDebugRoute(route)
+        }
+        debugDefaultsWatch = DebugDefaultsWatch { [weak self] key in
+            guard let self, let route = takeDefaultsRoute(key) else {
+                return
+            }
+            runDebugRoute(route)
+        }
+    }
+
+    /// The route a defaults key asks for, removing the key so writing it again runs it again.
+    /// Only the app's own domain counts: a launch argument sits in the argument domain, which
+    /// can't be removed and was read already.
+    private func takeDefaultsRoute(_ key: String) -> DebugLaunchRoute? {
+        let defaults = UserDefaults.standard
+        guard let value = defaults.persistentDomain(forName: Constants.bundleIdentifier)?[key] else {
+            return nil
+        }
+        defaults.removeObject(forKey: key)
+        return DebugLaunchRoute.route(key: key, defaultsValue: value)
+    }
+
+    private func runDebugRoute(_ route: DebugLaunchRoute) {
+        Self.debugLogger.notice("Debug launch route: \(String(describing: route), privacy: .public)")
+        switch route {
+        case .openIceBar:
+            Task { await openIceBarForDebug() }
+        case .reveal(let query):
+            Task { await revealForDebug(query) }
+        case .openMenuBarItems:
+            showSettings(pane: GeneralPane.paneID)
+        case .openAddApp:
+            DebugAddAppRequests.shared.opensAddApp = true
+            showSettings(pane: GeneralPane.paneID)
+        case let .addApp(path, visibility):
+            let requests = DebugAddAppRequests.shared
+            requests.pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: path), visibility: visibility)
+            requests.opensAddApp = true
+            showSettings(pane: GeneralPane.paneID)
+        }
+    }
+
+    /// Opens the Ice Bar as a click on the Ice icon does, once the menu bar has been read.
+    private func openIceBarForDebug() async {
+        _ = await waitForDebug { !self.model.discovered.isEmpty }
+        guard !iceBar.isVisible else {
+            return
+        }
+        iceBar.toggle(anchorX: debugIconX)
+    }
+
+    /// Opens a hidden item as a click on it in the Ice Bar does, once the Ice Bar shows it.
+    private func revealForDebug(_ query: String) async {
+        _ = await waitForDebug { self.debugHiddenItem(named: query) != nil }
+        guard let item = debugHiddenItem(named: query) else {
+            let names = model.hiddenItems.map { ItemAppearance.name(for: $0) }.joined(separator: ", ")
+            Self.debugLogger.notice("Debug reveal: no hidden item \(query, privacy: .public); the Ice Bar has \(names, privacy: .public)")
+            return
+        }
+        iceBar.hide()
+        pressIceBarItem(item)
+    }
+
+    private func debugHiddenItem(named query: String) -> MenuBarItem? {
+        model.hiddenItems.first {
+            DebugLaunchRoute.matches(query, name: ItemAppearance.name(for: $0), bundleIdentifier: $0.bundleIdentifier)
+        }
+    }
+
+    /// Where the Ice icon is: its window when macOS reports one, else the pointer, as a click
+    /// measures it on macOS 27 (which reports a status item's window frame as zero).
+    private var debugIconX: CGFloat {
+        if let frame = statusItem?.button?.window?.frame, frame.width > 0 {
+            return frame.midX
+        }
+        return NSEvent.mouseLocation.x
+    }
+
+    /// Waits up to 10 seconds for `condition`, checking every 250 ms.
+    private func waitForDebug(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<40 {
+            if condition() {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return condition()
+    }
+}
+#endif

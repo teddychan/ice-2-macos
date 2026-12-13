@@ -77,6 +77,17 @@ struct AddAppSheet: View {
         .padding(20)
         .frame(width: 480)
         .task { candidates = await model.addAppCandidates() }
+        #if DEBUG
+        // A debug route (DebugLaunchRoute) picks an app, as Choose from Applications does.
+        .task(id: DebugAddAppRequests.shared.pick) {
+            guard let pick = DebugAddAppRequests.shared.pick else {
+                return
+            }
+            DebugAddAppRequests.shared.pick = nil
+            visibility = pick.visibility
+            choose(pick.url, as: pick.visibility)
+        }
+        #endif
         .onDisappear { request.cancel() }
         .dragonLocalized()
     }
@@ -108,6 +119,11 @@ struct AddAppSheet: View {
         guard let url = AddAppPanel.pick() else {
             return
         }
+        choose(url, as: chosen)
+    }
+
+    /// Adds the app picked in Finder.
+    private func choose(_ url: URL, as chosen: ItemVisibility) {
         request.start(resolve: { [model] in await model.resolve(url) }, commit: { add($0, as: chosen) })
     }
 
