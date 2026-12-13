@@ -19,7 +19,8 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// Whether the Ice icon is in the menu bar. With it hidden, Settings is the way back in.
     var showInMenuBar = true
 
-    /// Applies only when an item is first discovered.
+    /// Whether an item Ice finds for the first time starts as Hide ("Default for new items").
+    /// Show by default. Changing it leaves the items already ordered as they are.
     var hideNewItems = false
 
     /// The ids of hidden items (see ``MenuBarItem/id``). Every other item is shown.
@@ -61,20 +62,27 @@ extension IceSettings {
 // MARK: Items
 
 extension IceSettings {
-    /// Adds newly discovered items using the chosen default visibility and records
+    /// Adds newly discovered items to the end of the order (see ``addNew(_:)``) and records
     /// each app's current name.
     mutating func merge(discovered: [MenuBarItem]) {
         var known = Set(order)
         for item in discovered {
             if known.insert(item.id).inserted {
-                order.append(item.id)
-                if hideNewItems {
-                    hidden.insert(item.id)
-                }
+                addNew(item.id)
             }
             if item.bundleIdentifier != nil, !item.name.isEmpty, names[item.id] != item.name {
                 names[item.id] = item.name
             }
+        }
+    }
+
+    /// Adds an item Ice hasn't ordered before to the end of the order, set to Hide when
+    /// ``hideNewItems`` is on. Every way an item first joins the order comes through here, so
+    /// the default applies once, and an item already ordered keeps the choice it has.
+    private mutating func addNew(_ id: String) {
+        order.append(id)
+        if hideNewItems {
+            hidden.insert(id)
         }
     }
 
@@ -132,8 +140,10 @@ extension IceSettings {
     /// `forgotten` lists apps to drop.
     mutating func recordAppsMacOSHides(learned: [String: String], forgotten: Set<String> = []) {
         // A learned app joins the order (if it isn't there yet) so Settings can list and move it.
+        // It may be learned before discovery ever ordered it, so it takes the new-item default
+        // here; set to Hide, it is hidden rather than pausing hiding (see appsThatPauseHiding).
         for bundle in learned.keys.sorted() where !order.contains("bundle:\(bundle)") {
-            order.append("bundle:\(bundle)")
+            addNew("bundle:\(bundle)")
         }
         // Ice itself is never kept, also when an older build saved it.
         var updated = appsMacOSHides.merging(learned) { _, new in new }.filter { !MacOSHiddenApps.isIce($0.key) }
