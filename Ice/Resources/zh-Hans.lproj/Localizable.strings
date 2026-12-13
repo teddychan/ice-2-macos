@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "缓存和支持文件";
 "app.settings.windowTitle" = "%@ 设置";
 "app.general.startup" = "启动";
-"app.whatsNew.summary" = "Ice 2 可以为 macOS 无法显示的 App 暂停隐藏，并修正了一些问题。";
+"app.whatsNew.summary" = "修正了菜单栏项目列表和“登录时启动”的问题。";
 "app.menuBar.unavailable" = "此版本的 macOS 无法隐藏项目，已全部显示。";
 "app.menuBar.needsAccessibility" = "Ice 2 需要“辅助功能”权限才能隐藏菜单栏项目。在你允许之前，所有项目都会显示。";
 "app.menuBar.timeout" = "macOS 未确认隐藏，因此已全部显示。Ice 2 会再试一次。";
@@ -48,8 +48,8 @@
 "app.whatsNew.added1" = "当 macOS 去掉它无法验证的 App（例如未经公证的 App）的图标时，Ice 2 现在可以在该 App 运行期间暂停隐藏，让它的图标显示出来。在它退出前，你隐藏的项目也会显示。Ice 2 需要在开始隐藏前看到该 App 的图标，所以在已经隐藏时打开的 App 可能不会被发现。设为“隐藏”的 App 不会暂停隐藏。设置中会列出 Ice 2 发现的 App，并提供“忘记”和关闭此功能的开关。";
 "app.whatsNew.added2" = "在 Ice Bar 或设置中拖移项目即可更改顺序。";
 "app.whatsNew.removed1" = "“始终隐藏”项目、快捷键、布局描述文件、间隔、搜索和菜单栏样式已移除。";
-"app.whatsNew.fixed1" = "Ice 2 无法读取整个菜单栏时，现在会显示所有项目，直到可以再次读取。";
-"app.whatsNew.fixed2" = "Mac 睡眠期间或退出 Ice 2 后，Ice 2 不会再重新隐藏项目。";
+"app.whatsNew.fixed1" = "在菜单栏项目中将隐藏的项目改回“显示”后，该行不会再消失几秒钟或在列表中换位置。";
+"app.whatsNew.fixed2" = "如果“登录时启动”已关闭，而让 Ice 2 在登录时启动的请求仍在系统设置中等待批准，Ice 2 现在会取消该请求，之后批准它也不会再让 Ice 2 在登录时启动。";
 "app.system.inputMenu" = "输入法菜单";
 "app.system.screenSharing" = "屏幕共享";
 "app.general.language" = "语言";

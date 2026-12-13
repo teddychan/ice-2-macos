@@ -1,9 +1,14 @@
 # Changelog
 
-## 3.2.0 - 2026-12-12
+## 3.2.0 - 2026-12-13
 
 ### Fixed
 
+- **A menu bar item keeps its row in Settings when you set it to Show.** In Settings ▸ General ▸
+  Menu Bar Items, setting a hidden item back to Show could make its row disappear for up to 15
+  seconds and come back somewhere else in the list. The row now stays where it was, and Ice 2
+  reads the menu bar again as soon as hiding settles
+  ([#216](https://github.com/teddychan/ice-2-macos/issues/216)).
 - **Launch at login stays off when you turned it off.** If Ice 2 had asked to launch at login and
   was still waiting for your approval in System Settings, turning the setting off left that
   request in place, and approving it later started Ice 2 at login anyway. Ice 2 now cancels the
