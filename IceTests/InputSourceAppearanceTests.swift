@@ -4,7 +4,6 @@
 //
 
 import AppKit
-import Carbon
 import Foundation
 import Testing
 @testable import Ice_2
@@ -44,22 +43,58 @@ struct InputSourceAppearanceTests {
         #expect(InputSourceAppearance.loadIcon(at: directory.appendingPathComponent("missing.png")) == nil)
     }
 
-    @Test func inputMenuUsesTheSelectedInputSourceWhenAvailable() throws {
-        // Headless CI may not have a selected keyboard input source.
-        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return }
+    @Test func inputMenuUsesTheSelectedInputSource() throws {
+        let image = try #require(NSImage(data: png()))
+        let original = ItemAppearance.inputSource
+        defer { ItemAppearance.inputSource = original }
+        ItemAppearance.inputSource = InputSourceAppearance(
+            currentSelection: { .init(id: "fixture", name: "Fixture Source") { image } },
+            observesSystem: false
+        )
         let item = try #require(MenuBarItem(id: "bundle:com.apple.TextInputMenuAgent", name: "TextInputMenuAgent"))
-        if let pointer = TISGetInputSourceProperty(source, kTISPropertyLocalizedName) {
-            let name = Unmanaged<CFString>.fromOpaque(pointer).takeUnretainedValue() as String
-            #expect(ItemAppearance.name(for: item) == name)
-        }
-        if let pointer = TISGetInputSourceProperty(source, kTISPropertyIconImageURL) {
-            let url = Unmanaged<CFURL>.fromOpaque(pointer).takeUnretainedValue() as URL
-            if let expected = NSImage(contentsOf: url) {
-                #expect(ItemAppearance.icon(for: item).tiffRepresentation == expected.tiffRepresentation)
-            } else {
-                #expect(ItemAppearance.icon(for: item).isValid)
-            }
-        }
+        #expect(ItemAppearance.name(for: item) == "Fixture Source")
+        #expect(ItemAppearance.icon(for: item) === image)
+    }
+
+    @Test func inputIconSkipsPathsThatAreNotRegularFiles() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("folder.png"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(InputSourceAppearance.loadIcon(at: directory.appendingPathComponent("folder.png")) == nil)
+
+        // A symlink to a real image still loads.
+        try png().write(to: directory.appendingPathComponent("real.png"))
+        let link = directory.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: directory.appendingPathComponent("real.png"))
+        #expect(InputSourceAppearance.loadIcon(at: link) != nil)
+    }
+
+    @Test func inputMenuRetriesAnIconThatFailedToLoad() throws {
+        let image = try #require(NSImage(data: png()))
+        var available: NSImage?
+        let appearance = InputSourceAppearance(
+            currentSelection: { .init(id: "source", name: "Source") { available } },
+            observesSystem: false
+        )
+        #expect(appearance.icon !== image)
+        available = image
+        appearance.refresh()
+        #expect(appearance.icon === image)
+    }
+
+    @Test func inputMenuReloadsIconsWhenTheSourcesChange() throws {
+        let old = try #require(NSImage(data: png()))
+        let updated = try #require(NSImage(data: png()))
+        var current = old
+        let appearance = InputSourceAppearance(
+            currentSelection: { .init(id: "source", name: "Source") { current } },
+            observesSystem: false
+        )
+        current = updated
+        appearance.refresh()
+        #expect(appearance.icon === old)
+        appearance.sourcesChanged()
+        #expect(appearance.icon === updated)
     }
 
     @Test func inputIconKeepsATwoToneBadgeWithClearMargins() throws {
@@ -89,7 +124,7 @@ struct InputSourceAppearanceTests {
             loads.append("first")
             return first
         }
-        let appearance = InputSourceAppearance(currentSelection: { selection }, changeNotification: nil)
+        let appearance = InputSourceAppearance(currentSelection: { selection }, observesSystem: false)
         #expect(appearance.name == "First")
         #expect(appearance.icon === first)
 
@@ -115,7 +150,7 @@ struct InputSourceAppearanceTests {
     @Test func inputMenuResetsWhenTheSourceDisappears() throws {
         let image = try #require(NSImage(data: png()))
         var selection: InputSourceAppearance.Selection? = .init(id: "source", name: "Source") { image }
-        let appearance = InputSourceAppearance(currentSelection: { selection }, changeNotification: nil)
+        let appearance = InputSourceAppearance(currentSelection: { selection }, observesSystem: false)
         #expect(appearance.icon === image)
 
         selection = nil
@@ -128,7 +163,7 @@ struct InputSourceAppearanceTests {
     @Test func inputMenuFallsBackWhenTheSourceHasNoIcon() {
         let appearance = InputSourceAppearance(
             currentSelection: { .init(id: "source", name: "Source") { nil } },
-            changeNotification: nil
+            observesSystem: false
         )
         #expect(appearance.name == "Source")
         #expect(appearance.icon.isTemplate)
