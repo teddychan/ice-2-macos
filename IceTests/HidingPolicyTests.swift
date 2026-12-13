@@ -1206,20 +1206,69 @@ struct IceNeverLearnsItselfTests {
     }
 }
 
-/// Stands in for the cameras: one device, idle, whose reads can fail.
+/// Stands in for the cameras: one device, idle, whose reads and listener registrations can
+/// fail. Keeps every listener ever added, so a test can fire one that was already removed, as
+/// a callback queued before removal would.
 private final class FakeCamera: @unchecked Sendable {
     var isRunning = false
     var listFails = false
     var stateFails = false
+    /// Registering the device-list listener fails while set.
+    var devicesListenerFails = false
+    /// Registering these devices' running-state listeners fails.
+    var deviceListenerFails: Set<CMIOObjectID> = []
     var devices: [CMIOObjectID] = [7]
+
+    struct Listener {
+        let object: CMIOObjectID
+        let block: CMIOObjectPropertyListenerBlock
+    }
+
+    /// Listeners registered and not removed, in order.
+    private(set) var active: [Listener] = []
+    /// Every listener ever registered.
+    private(set) var everAdded: [Listener] = []
 
     var hardware: CameraHardware {
         CameraHardware(
             devices: { [self] in listFails ? nil : devices },
             isRunning: { [self] _ in stateFails ? nil : isRunning },
-            addListener: { _, _, _ in true },
-            removeListener: { _, _, _ in }
+            addListener: { [self] object, _, block in
+                let fails = object == CameraHardware.systemObject ? devicesListenerFails : deviceListenerFails.contains(object)
+                guard !fails else {
+                    return false
+                }
+                active.append(Listener(object: object, block: block))
+                everAdded.append(Listener(object: object, block: block))
+                return true
+            },
+            removeListener: { [self] object, _, _ in
+                if let index = active.firstIndex(where: { $0.object == object }) {
+                    active.remove(at: index)
+                }
+            }
         )
+    }
+
+    func isWatching(_ object: CMIOObjectID) -> Bool {
+        active.contains { $0.object == object }
+    }
+
+    /// Calls the active listeners on `object`, as CoreMediaIO does on a change.
+    func fire(_ object: CMIOObjectID) {
+        call(active.filter { $0.object == object })
+    }
+
+    /// Calls every listener ever added on `object`, removed ones too.
+    func fireEvenRemoved(_ object: CMIOObjectID) {
+        call(everAdded.filter { $0.object == object })
+    }
+
+    private func call(_ listeners: [Listener]) {
+        var address = CMIOObjectPropertyAddress()
+        for listener in listeners {
+            listener.block(1, &address)
+        }
     }
 }
 
@@ -1327,6 +1376,93 @@ struct CameraMonitorTests {
         #expect(monitor.isCameraInUse)
         #expect(changes == 4)
     }
+
+    @Test func aFailedDeviceListListenerKeepsTheStateUnknownUntilARetrySucceeds() {
+        let camera = FakeCamera()
+        camera.devicesListenerFails = true
+        let monitor = CameraMonitor(hardware: camera.hardware)
+        monitor.start()
+        #expect(monitor.isCameraInUse, "a camera plugged in now would go unseen")
+        #expect(!camera.isWatching(CameraHardware.systemObject))
+
+        monitor.update()
+        #expect(monitor.isCameraInUse, "still failing: still unknown")
+
+        camera.devicesListenerFails = false
+        monitor.update()
+        #expect(camera.isWatching(CameraHardware.systemObject), "the refresh registered it again")
+        #expect(!monitor.isCameraInUse)
+    }
+
+    @Test func aFailedDeviceListenerKeepsTheStateUnknownUntilARetrySucceeds() {
+        let camera = FakeCamera()
+        camera.deviceListenerFails = [7]
+        let monitor = CameraMonitor(hardware: camera.hardware)
+        monitor.start()
+        #expect(monitor.isCameraInUse, "a short session on that camera would go unseen")
+
+        camera.deviceListenerFails = []
+        monitor.update()
+        #expect(camera.isWatching(7))
+        #expect(!monitor.isCameraInUse)
+    }
+
+    @Test func aCallbackRereadsTheCamera() {
+        let camera = FakeCamera()
+        let monitor = CameraMonitor(hardware: camera.hardware)
+        var changes = 0
+        monitor.onChange = { changes += 1 }
+        monitor.start()
+        #expect(!monitor.isCameraInUse)
+
+        camera.isRunning = true
+        camera.fire(7)
+        #expect(monitor.isCameraInUse, "the running-state listener saw the camera turn on")
+
+        camera.isRunning = false
+        camera.fire(7)
+        #expect(!monitor.isCameraInUse)
+        #expect(changes == 3)
+    }
+
+    @Test func aCameraPluggedInIsWatched() {
+        let camera = FakeCamera()
+        let monitor = CameraMonitor(hardware: camera.hardware)
+        monitor.start()
+
+        camera.devices = [7, 8]
+        camera.fire(CameraHardware.systemObject)
+        #expect(camera.isWatching(8), "the device-list listener added the new camera's")
+
+        camera.devices = [7]
+        camera.fire(CameraHardware.systemObject)
+        #expect(!camera.isWatching(8), "and removed it when the camera went away")
+    }
+
+    @Test func stopRemovesEveryListenerAndIgnoresQueuedCallbacks() {
+        let camera = FakeCamera()
+        let monitor = CameraMonitor(hardware: camera.hardware)
+        var changes = 0
+        monitor.onChange = { changes += 1 }
+        monitor.start()
+        #expect(!monitor.isCameraInUse)
+        let changesBeforeStop = changes
+
+        monitor.stop()
+        #expect(camera.active.isEmpty)
+        #expect(monitor.isCameraInUse, "stopped is unknown")
+
+        camera.fireEvenRemoved(7)
+        camera.fireEvenRemoved(CameraHardware.systemObject)
+        monitor.update()
+        #expect(monitor.isCameraInUse, "a callback queued before stop reads nothing")
+        #expect(camera.active.isEmpty, "and registers nothing")
+        #expect(changes == changesBeforeStop)
+
+        monitor.start()
+        #expect(!monitor.isCameraInUse, "start reads again")
+        #expect(camera.isWatching(7) && camera.isWatching(CameraHardware.systemObject))
+    }
 }
 
 /// The controller with a camera in use, with MenuBarAgent and the cameras faked.
@@ -1387,5 +1523,52 @@ struct MenuBarControllerCameraTests {
         #expect(agent.isShowingEverything, "an unknown camera state fails open")
         #expect(controller.isPausedForCamera)
         controller.quit()
+    }
+
+    @Test func aFailedListenerRegistrationReleasesTheAssertion() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        agent.camera.deviceListenerFails = [8]
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client())
+        await controller.refresh()
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding)
+
+        // A camera is plugged in whose listener can't be registered.
+        agent.camera.devices = [7, 8]
+        await controller.refresh()
+        #expect(agent.isShowingEverything, "an unwatched camera fails open")
+        #expect(controller.isPausedForCamera)
+        controller.quit()
+    }
+
+    @Test func sleepAndQuitStopTheCameraListenersAndWakeStartsThemAgain() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        let controller = MenuBarController(model: try makeModel(suite), client: agent.client())
+        await controller.refresh()
+        await waitUntil { agent.isHiding }
+        #expect(agent.camera.isWatching(7))
+
+        controller.sleep()
+        #expect(agent.camera.active.isEmpty, "nothing reads the cameras while asleep")
+        let activations = agent.count("activate")
+        agent.camera.fireEvenRemoved(7)
+        #expect(agent.count("activate") == activations, "a queued callback does nothing")
+        #expect(agent.isShowingEverything)
+
+        controller.wake()
+        #expect(agent.camera.isWatching(7) && agent.camera.isWatching(CameraHardware.systemObject))
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding, "hiding resumes after a new baseline with the camera idle")
+
+        controller.quit()
+        #expect(agent.camera.active.isEmpty, "nothing reads the cameras after quit")
+        agent.camera.fireEvenRemoved(7)
+        #expect(agent.isShowingEverything)
     }
 }
