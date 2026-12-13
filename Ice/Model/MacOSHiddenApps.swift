@@ -34,8 +34,8 @@ import Foundation
 /// Hiding also waits for a baseline: a complete, settled read without an assertion (see
 /// ``hasBaseline``), at launch, after wake and after a failed read, so an affected app that
 /// was already running can be seen before Ice hides anything. An app that starts while Ice
-/// already hides never shows its icon under the assertion, so ``checkNewcomers(_:)`` asks for
-/// one more baseline once such a process has settled, once per process.
+/// already hides never shows its icon under the assertion, so ``checkNewcomers(_:now:)`` asks
+/// for one more baseline once such a process has settled, rarely (see its cooldowns).
 struct MacOSHiddenApps: Equatable {
     /// One running process. A pid alone can be reused by a later process; the launch time tells
     /// them apart.
@@ -118,12 +118,38 @@ struct MacOSHiddenApps: Equatable {
         suspects = suspects.filter { $0.value != process }
     }
 
+    /// The least time between two newcomer checks: each shows every hidden item for a moment.
+    static let newcomerCooldown: TimeInterval = 5 * 60
+    /// The least time before a checked app is checked again, also as a new process, so an
+    /// agent that relaunches every hour doesn't bring a check every hour.
+    static let bundleCooldown: TimeInterval = 24 * 60 * 60
+    /// When the last newcomer check asked for a baseline.
+    private var lastNewcomerCheck: Date?
+    /// When each app was last checked as a newcomer.
+    private var newcomerBundlesChecked: [String: Date] = [:]
+
     /// Asks for a new baseline when one of `candidates` (settled processes that could own an
-    /// icon macOS hides) started after the last one, so its icon is seen once without an
-    /// assertion. Returns whether it asked. Without a baseline the next one checks them anyway.
-    mutating func checkNewcomers(_ candidates: Set<Process>) -> Bool {
-        guard hasBaseline, !candidates.subtracting(checked).subtracting(cleared).isEmpty else {
+    /// icon macOS hides, each with its bundle) started after the last one, so its icon is seen
+    /// once without an assertion. One check covers every candidate waiting; within
+    /// ``newcomerCooldown`` of the last check, or ``bundleCooldown`` of its app's, a candidate
+    /// waits. Returns whether it asked. Without a baseline the next one checks them anyway.
+    mutating func checkNewcomers(_ candidates: [Process: String], now: Date) -> Bool {
+        guard hasBaseline else {
             return false
+        }
+        let waiting = candidates.filter { process, bundle in
+            !checked.contains(process) && !cleared.contains(process)
+                && newcomerBundlesChecked[bundle].map { now.timeIntervalSince($0) >= Self.bundleCooldown } ?? true
+        }
+        guard !waiting.isEmpty else {
+            return false
+        }
+        if let lastNewcomerCheck, now.timeIntervalSince(lastNewcomerCheck) < Self.newcomerCooldown {
+            return false
+        }
+        lastNewcomerCheck = now
+        for bundle in waiting.values {
+            newcomerBundlesChecked[bundle] = now
         }
         hasBaseline = false
         return true

@@ -34,6 +34,24 @@ struct MenuBarAgentClient {
     var installsEventTap = true
     /// The cameras (see ``CameraMonitor``).
     var camera: CameraHardware = .live
+    /// The running apps without a Dock icon, as menu bar apps and their helpers are: the
+    /// newcomers the check in ``MenuBarController/refresh()`` looks at.
+    var appsWithoutDockIcon: @Sendable () -> [BackgroundApp] = {
+        NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .accessory, let bundle = app.bundleIdentifier else {
+                return nil
+            }
+            return BackgroundApp(
+                bundle: bundle,
+                process: MacOSHiddenApps.Process(pid: app.processIdentifier, launched: app.launchDate)
+            )
+        }
+    }
+
+    struct BackgroundApp: Sendable {
+        var bundle: String
+        var process: MacOSHiddenApps.Process
+    }
 
     static let live = MenuBarAgentClient(
         isAvailable: { ICEMenuBarAgentAvailable() },
@@ -81,7 +99,11 @@ final class MenuBarController {
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
     /// The hidden item shown while its menu is open, from the Ice Bar.
-    @ObservationIgnored private var revealing: String?
+    /// Set by ``reveal(_:)``; internal so a test can stand in for a reveal in flight.
+    @ObservationIgnored var revealing: String?
+    /// Whether the Ice Bar is open (set by the app delegate): a newcomer check waits until it
+    /// closes, since it would show every hidden item under the open bar.
+    @ObservationIgnored var isIceBarOpen: @MainActor () -> Bool = { false }
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     @ObservationIgnored private var macOSHiddenApps = MacOSHiddenApps()
     /// When the assertion last took effect or went away, so a read can wait for items to settle.
@@ -260,9 +282,10 @@ final class MenuBarController {
         }
         // An app that started while Ice hid: macOS drops a name-keyed icon as soon as it is made,
         // so only a read without the assertion can show it. synchronize() below then releases
-        // the assertion and rechecks, once per such process (#195).
-        if unchanged, case .confirmed = hidingBefore,
-           macOSHiddenApps.checkNewcomers(newcomerCandidates(runningApps, onScreen: Self.onScreenPIDs(snapshot.rows))) {
+        // the assertion and rechecks (#195). Never while an item is revealed or the Ice Bar is
+        // open: the check waits for the next read after.
+        if unchanged, case .confirmed = hidingBefore, revealing == nil, !isIceBarOpen(),
+           macOSHiddenApps.checkNewcomers(newcomerCandidates(onScreen: Self.onScreenPIDs(snapshot.rows)), now: .now) {
             logger.notice("A menu bar app started while hiding: checking it without hiding")
         }
         let discovered = snapshot.rows.compactMap { row in
@@ -511,33 +534,34 @@ final class MenuBarController {
     /// without a Dock icon (as menu bar apps and their helpers are) that aren't Apple's or Ice,
     /// with no item on screen, not set to Hide and not learned already. Nothing while the pause
     /// is off, since a check shows the hidden items for a moment.
-    private func newcomerCandidates(
-        _ apps: [NSRunningApplication],
-        onScreen: [String: Int32]
-    ) -> Set<MacOSHiddenApps.Process> {
+    private func newcomerCandidates(onScreen: [String: Int32]) -> [MacOSHiddenApps.Process: String] {
         guard model.settings.pausesHidingForAppsMacOSHides else {
-            return []
+            return [:]
         }
-        let settled = Self.settledProcesses(apps)
         let learned = model.settings.rememberedAppsMacOSHides
-        return Set(apps.compactMap { app in
+        var candidates: [MacOSHiddenApps.Process: String] = [:]
+        for app in client.appsWithoutDockIcon() {
+            let bundle = app.bundle
+            let pid = app.process.pid
             guard
-                app.activationPolicy == .accessory, let bundle = app.bundleIdentifier,
-                !bundle.hasPrefix("com.apple."), !MacOSHiddenApps.isIce(bundle, pid: app.processIdentifier),
-                onScreen[bundle] != app.processIdentifier, !model.settings.hidden.contains("bundle:\(bundle)"),
-                learned[bundle] == nil, settled.contains(Self.process(app))
+                !bundle.hasPrefix("com.apple."), !MacOSHiddenApps.isIce(bundle, pid: pid), onScreen[bundle] != pid,
+                !model.settings.hidden.contains("bundle:\(bundle)"), learned[bundle] == nil,
+                Self.isSettled(launched: app.process.launched)
             else {
-                return nil
+                continue
             }
-            return Self.process(app)
-        })
+            candidates[app.process] = bundle
+        }
+        return candidates
     }
 
     /// The processes that have run for 10 s, long enough to have made their icon.
     private static func settledProcesses(_ apps: [NSRunningApplication]) -> Set<MacOSHiddenApps.Process> {
-        Set(apps.compactMap { app in
-            (app.launchDate.map { -$0.timeIntervalSinceNow >= 10 } ?? true) ? process(app) : nil
-        })
+        Set(apps.compactMap { app in isSettled(launched: app.launchDate) ? process(app) : nil })
+    }
+
+    private static func isSettled(launched: Date?) -> Bool {
+        launched.map { -$0.timeIntervalSinceNow >= 10 } ?? true
     }
 
     /// The builds of the running apps among `bundles`.

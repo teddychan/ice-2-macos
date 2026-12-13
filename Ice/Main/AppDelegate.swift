@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates.showUpdatesPane = { [weak self] in self?.showSettings(pane: "updates") }
         updates.performSetup()
         installStatusItem()
+        menuBar.isIceBarOpen = { [weak self] in self?.iceBar.isVisible ?? false }
         menuBar.start()
         if !AXIsProcessTrusted() {
             showSettings(pane: "permissions")

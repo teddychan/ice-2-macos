@@ -623,7 +623,8 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
     func client(
         settle: Duration = .zero,
         recheck: Duration = .milliseconds(20),
-        backoff: Duration = .seconds(15)
+        backoff: Duration = .seconds(15),
+        appsWithoutDockIcon: [MenuBarAgentClient.BackgroundApp] = []
     ) -> MenuBarAgentClient {
         var client = MenuBarAgentClient(
             isAvailable: { true },
@@ -652,6 +653,8 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         client.failureBackoff = backoff
         client.installsEventTap = false
         client.camera = camera.hardware
+        // The test Mac's own apps never take part.
+        client.appsWithoutDockIcon = { appsWithoutDockIcon }
         return client
     }
 
@@ -1241,17 +1244,17 @@ struct MenuBarAgentRequiredAttributeTests {
     }
 }
 
-/// Round 4: Forget excludes every running copy of an app, and an exclusion stays while any
-/// copy that earned it still runs.
 /// An app that starts while Ice already hides: macOS drops a name-keyed icon as soon as it is
-/// made, so no read under the assertion can show it. Ice checks such a process once, with a
-/// new baseline, and learns it the usual way (#195).
+/// made, so no read under the assertion can show it. Ice checks such a process with a new
+/// baseline and learns it the usual way (#195). A check shows every hidden item for a moment,
+/// so one check covers every newcomer waiting, and cooldowns keep it rare.
 struct MacOSHiddenAppsNewcomerTests {
     private let unverified = "com.example.unverified"
     private let stats = "eu.exelban.Stats"
     private let statsProcess = MacOSHiddenApps.Process(pid: 700)
     private let newcomer = MacOSHiddenApps.Process(pid: 501, launched: Date(timeIntervalSince1970: 900))
     private var allowed: MacOSHiddenApps.Hiding { .confirmed(allowed: [unverified, stats]) }
+    private let start = Date(timeIntervalSince1970: 10_000)
 
     private func observation(
         onScreen: [String: Int32],
@@ -1273,13 +1276,13 @@ struct MacOSHiddenAppsNewcomerTests {
         // It starts under the assertion; its icon is dropped at once, so the read can't show it.
         let running = [stats: statsProcess, unverified: newcomer]
         _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed, running: running))
-        let asked = apps.checkNewcomers([statsProcess, newcomer])
+        let asked = apps.checkNewcomers([statsProcess: stats, newcomer: unverified], now: start)
         #expect(asked)
         #expect(!apps.hasBaseline, "hiding stops until a read without an assertion")
 
         // The baseline shows its icon; under the assertion again it goes, so it is suspected.
         _ = apps.record(observation(onScreen: [stats: 700, unverified: 501], hiding: .nothing, running: running))
-        let askedAgain = apps.checkNewcomers([statsProcess, newcomer])
+        let askedAgain = apps.checkNewcomers([statsProcess: stats, newcomer: unverified], now: start + .days(1))
         #expect(!askedAgain, "a checked process asks only once")
         _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed, running: running))
         #expect(apps.suspects == [unverified: newcomer])
@@ -1289,22 +1292,151 @@ struct MacOSHiddenAppsNewcomerTests {
 
     @Test func processesSeenSettledAtTheBaselineAndClearedOnesAskNothing() {
         var apps = MacOSHiddenApps()
-        let beforeBaseline = apps.checkNewcomers([newcomer])
+        let beforeBaseline = apps.checkNewcomers([newcomer: unverified], now: start)
         #expect(!beforeBaseline, "no baseline yet: the next one checks it anyway")
         _ = apps.record(observation(
             onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess, unverified: newcomer]
         ))
-        let seenAtBaseline = apps.checkNewcomers([statsProcess, newcomer])
+        let seenAtBaseline = apps.checkNewcomers([statsProcess: stats, newcomer: unverified], now: start)
         #expect(!seenAtBaseline)
 
         let later = MacOSHiddenApps.Process(pid: 502, launched: Date(timeIntervalSince1970: 950))
         apps.clear(later)
-        let forgotten = apps.checkNewcomers([later])
+        let forgotten = apps.checkNewcomers([later: "com.example.later"], now: start)
         #expect(!forgotten, "Forget rules a process out of checks too")
         #expect(apps.hasBaseline)
     }
+
+    /// Helpers that show no item, launched one after another: one check covers those waiting,
+    /// and the next waits out the global cooldown.
+    @Test func manyHelpersWithoutAnItemCauseAtMostOneCheckPerCooldown() {
+        var apps = MacOSHiddenApps()
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
+        var checks = 0
+        // 40 helpers, one every 15 s (the poll), for 10 minutes. A check's baseline read sees the
+        // helpers that were waiting, so they never ask again.
+        var running = [stats: statsProcess]
+        for index in 0..<40 {
+            let now = start + .seconds(15 * Double(index))
+            let helper = MacOSHiddenApps.Process(pid: 1000 + Int32(index))
+            running["com.example.helper\(index)"] = helper
+            let waiting = Dictionary(uniqueKeysWithValues: running.map { ($0.value, $0.key) })
+            if apps.checkNewcomers(waiting, now: now) {
+                checks += 1
+                _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: running))
+            }
+        }
+        #expect(checks == 2, "one at the start and one after the 5-minute cooldown, not 40")
+        #expect(MacOSHiddenApps.newcomerCooldown == .minutes(5))
+    }
+
+    /// An agent that relaunches every hour is a new process each time, but its bundle was
+    /// checked: no new check until the bundle's cooldown runs out.
+    @Test func aRelaunchedBundleIsNotRecheckedInsideItsCooldown() {
+        var apps = MacOSHiddenApps()
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
+        let first = MacOSHiddenApps.Process(pid: 900, launched: Date(timeIntervalSince1970: 100))
+        let asked = apps.checkNewcomers([first: unverified], now: start)
+        #expect(asked)
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess, unverified: first]))
+
+        for hour in 1..<24 {
+            let relaunched = MacOSHiddenApps.Process(pid: 900 + Int32(hour), launched: Date(timeIntervalSince1970: 100 + 3600 * Double(hour)))
+            let askedOnRelaunch = apps.checkNewcomers([relaunched: unverified], now: start + .hours(Double(hour)))
+            #expect(!askedOnRelaunch, "hour \(hour)")
+        }
+        let nextDay = MacOSHiddenApps.Process(pid: 950)
+        let askedNextDay = apps.checkNewcomers([nextDay: unverified], now: start + .hours(24))
+        #expect(askedNextDay, "the bundle's cooldown has run out")
+        #expect(MacOSHiddenApps.bundleCooldown == .hours(24))
+    }
 }
 
+private extension TimeInterval {
+    static func seconds(_ value: Double) -> TimeInterval { value }
+    static func minutes(_ value: Double) -> TimeInterval { value * 60 }
+    static func hours(_ value: Double) -> TimeInterval { value * 3600 }
+    static func days(_ value: Double) -> TimeInterval { value * 86400 }
+}
+
+/// The newcomer check in the controller: it releases the assertion for a read, but never while
+/// an item is revealed or the Ice Bar is open, where it would show the other hidden items too.
+@MainActor
+struct MenuBarControllerNewcomerTests {
+    private let helper = MenuBarAgentClient.BackgroundApp(
+        bundle: "com.example.helper",
+        process: MacOSHiddenApps.Process(pid: 99_001, launched: Date(timeIntervalSinceNow: -60))
+    )
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// Two hidden items, so revealing one still hides the other; hiding confirmed and settled.
+    private func hiding(_ suite: String) async throws -> (MenuBarController, FakeMenuBarAgent) {
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:0", name: "")))
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        let controller = MenuBarController(model: model, client: agent.client(appsWithoutDockIcon: [helper]))
+        await controller.refresh()
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
+        return (controller, agent)
+    }
+
+    @Test func aNewcomerReleasesTheAssertionForARead() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent) = try await hiding(suite)
+
+        await controller.refresh()
+
+        #expect(agent.isShowingEverything, "the check reads without the assertion")
+        controller.quit()
+    }
+
+    @Test func noCheckWhileAnItemIsRevealedThenItRunsAfter() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent) = try await hiding(suite)
+        // As reveal() does, without pressing a real item: allow it, and let that settle.
+        controller.revealing = "system:1"
+        controller.synchronize()
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+
+        await controller.refresh()
+        #expect(agent.isHiding, "the other hidden item stays hidden while one is revealed")
+
+        controller.revealing = nil
+        await controller.refresh()
+        #expect(agent.isShowingEverything, "the check waited, it wasn't dropped")
+        controller.quit()
+    }
+
+    @Test func noCheckWhileTheIceBarIsOpen() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent) = try await hiding(suite)
+        var isOpen = true
+        controller.isIceBarOpen = { isOpen }
+
+        await controller.refresh()
+        #expect(agent.isHiding)
+
+        isOpen = false
+        await controller.refresh()
+        #expect(agent.isShowingEverything)
+        controller.quit()
+    }
+}
+
+/// Round 4: Forget excludes every running copy of an app, and an exclusion stays while any
+/// copy that earned it still runs.
 struct MacOSHiddenAppsSecondCopyTests {
     @Test func anExclusionStaysWhileItsProcessRunsBesideAnotherCopy() {
         let bundle = "com.example.unverified"
