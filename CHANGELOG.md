@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Set a menu bar item to Invisible.** In Settings ▸ General ▸ Menu Bar Items, each item now has
+  Show, Hide and Invisible. An Invisible item is hidden from the menu bar and from the Ice Bar.
+  It still comes back while hiding is paused or can't run. Thanks to
+  [AdrianSimionov](https://github.com/AdrianSimionov)
+  ([#215](https://github.com/teddychan/ice-2-macos/pull/215)).
+
 ### Fixed
 
 - **Clicking the Ice icon again closes the Ice Bar.** With the Ice Bar open, a second click on the

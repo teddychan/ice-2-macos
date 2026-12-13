@@ -30,7 +30,7 @@
 "app.general.items.empty" = "No menu bar items found yet.";
 "app.general.items.hiddenByMacOS" = "macOS removes this app's icon whenever Ice 2 hides anything, because it can't verify the app (for example, it isn't notarized).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS hides Focus, Audio and Video Controls and some other Control Center icons while Ice 2 is hiding items.";
-"app.general.items.note" = "Hidden items wait in the Ice Bar. Click the Ice icon to open it. Drag to change the order. Invisible items stay hidden in both the menu bar and the Ice Bar. Tip: Command-drag hidden apps next to the Ice icon in the menu bar so their menus open close by.";
+"app.general.items.note" = "Hidden items wait in the Ice Bar. Click the Ice icon to open it. Drag to change the order. Invisible items are hidden from the menu bar and from the Ice Bar. Tip: Command-drag hidden apps next to the Ice icon in the menu bar so their menus open close by.";
 "app.system.battery" = "Battery";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "Displays";
@@ -39,11 +39,11 @@
 "app.system.wifi" = "Wi-Fi";
 "app.system.screenMirroring" = "Screen Mirroring";
 "app.iceBar.title" = "Ice Bar";
-"app.iceBar.empty" = "No hidden items. Choose items to hide in Settings.";
+"app.iceBar.empty" = "Nothing to show. Items set to Hide in Settings appear here.";
 "app.uninstall.item.settings" = "Settings, including which items are hidden and their order";
 "app.backup.contents.launchAtLogin" = "Launch at login";
 "app.backup.contents.hidden" = "Which menu bar items are shown and which are hidden";
-"app.backup.contents.invisible" = "Which menu bar items are invisible everywhere";
+"app.backup.contents.invisible" = "Which menu bar items are invisible";
 "app.backup.contents.order" = "The order of items in the Ice Bar";
 "app.whatsNew.changed1" = "Updated to DragonKit 4.5.1, the shared toolkit behind Settings.";
 "app.whatsNew.changed2" = "Ice 2 3.0 needs macOS 27 or later. Macs on macOS 26 or earlier stay on Ice 2 2.17.";
