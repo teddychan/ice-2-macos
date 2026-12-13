@@ -59,6 +59,9 @@ final class SettingsModel {
     @ObservationIgnored private var rowGenerations: [String: Int] = [:]
     @ObservationIgnored private var lastGeneration = 0
 
+    /// The running apps now; tests pass a fixed list.
+    @ObservationIgnored var currentRunningApps: () -> [RunningApp] = { SettingsModel.runningApps() }
+
     /// The Add App sheet's parent app names, by the parent's path.
     @ObservationIgnored private var parentNames: [String: String] = [:]
 
@@ -353,6 +356,9 @@ final class SettingsModel {
         bumpGeneration(app.bundle)
         settings.add(app, as: visibility, discovered: discovered)
         checkAddedAppsOnDisk()
+        // A helper may have launched while the app was resolving, after its running-apps
+        // snapshot and where the launch observer found no added app yet.
+        adoptHelpers(running: currentRunningApps())
     }
 
     /// Remove on an added row: the app leaves the list and hiding, and pending work for the row
@@ -397,6 +403,8 @@ final class SettingsModel {
         bumpGeneration(app.bundle)
         settings.relocate(claim.bundle, to: app, discovered: discovered)
         checkAddedAppsOnDisk()
+        // As for add(_:as:): a helper launched at the new place while Locate… resolved.
+        adoptHelpers(running: currentRunningApps())
     }
 
     /// The added apps and their generations, taken when an adoption begins.

@@ -906,6 +906,56 @@ struct AddedRowGenerationTests {
         #expect(target.id == launcher.id)
     }
 
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// Round 3: a helper that launched inside the app, outside the scanned helper folders, after
+    /// the resolve's running-apps snapshot and before Add commits, joins the app right after Add.
+    @Test func aHelperLaunchedWhileAddResolvedJoinsRightAfterAdd() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let folder = TestAppFolder()
+        let app = folder.app("Synology Drive.app", bundle: "com.synology.drive")
+        let model = try model(suite)
+        // What the resolve saw: nothing running inside the app yet.
+        let resolved = try #require(AppResolver.resolve(app, running: []))
+        // The helper launches now, before the commit.
+        let helper = RunningApp(bundle: "com.synology.cloud-drive-ui", path: app.path + "/Contents/Resources/ui.app", name: "ui")
+        model.currentRunningApps = { [helper] }
+
+        model.add(resolved, as: .hide)
+
+        await waitUntil { model.settings.isHidden("bundle:com.synology.cloud-drive-ui") }
+        #expect(model.settings.addedApps["com.synology.drive"]?.helpers == ["com.synology.cloud-drive-ui"])
+        #expect(model.settings.isHidden("bundle:com.synology.cloud-drive-ui"))
+    }
+
+    /// Round 3: the same for Locate…, at the app's new place.
+    @Test func aHelperLaunchedWhileLocateResolvedJoinsRightAfterLocate() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let folder = TestAppFolder()
+        let moved = folder.app("Moved/Synology Drive.app", bundle: "com.synology.drive")
+        let model = try model(suite)
+        model.currentRunningApps = { [] }
+        model.add(ResolvedApp(bundle: "com.synology.drive", name: "Synology Drive", path: "/nowhere/Synology Drive.app", helpers: []), as: .invisible)
+        let item = try #require(model.listedItems.first)
+        let claim = try #require(model.beginLocate(item))
+        let resolved = try #require(AppResolver.resolve(moved, running: []))
+        let helper = RunningApp(bundle: "com.synology.cloud-drive-ui", path: moved.path + "/Contents/Resources/ui.app", name: "ui")
+        model.currentRunningApps = { [helper] }
+
+        model.finishLocate(claim, with: resolved)
+
+        await waitUntil { model.settings.isHidden("bundle:com.synology.cloud-drive-ui") }
+        #expect(model.settings.addedApps["com.synology.drive"]?.helpers == ["com.synology.cloud-drive-ui"])
+        #expect(model.settings.visibility(of: "bundle:com.synology.cloud-drive-ui") == .invisible)
+    }
+
     @Test func adoptingAHelperOnScreenMakesItTheIconOwner() throws {
         let (_, suite) = ScratchDefaults.make(label: "AddedApps")
         defer { ScratchDefaults.destroy(suite) }
