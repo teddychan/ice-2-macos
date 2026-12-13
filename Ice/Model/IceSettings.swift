@@ -169,10 +169,11 @@ extension IceSettings {
         // A learned app joins the order (if it isn't there yet) so Settings can list and move it.
         // It may be learned before discovery ever ordered it, so it takes the new-item default
         // here; set to Hide, it is hidden rather than pausing hiding (see appsThatPauseHiding).
+        // Ice itself is never kept, also when an older build saved it or a caller passes it.
+        let learned = learned.filter { !MacOSHiddenApps.isIce($0.key) }
         for bundle in learned.keys.sorted() where !order.contains("bundle:\(bundle)") {
             addNew("bundle:\(bundle)")
         }
-        // Ice itself is never kept, also when an older build saved it.
         var updated = appsMacOSHides.merging(learned) { _, new in new }.filter { !MacOSHiddenApps.isIce($0.key) }
         for bundle in forgotten {
             updated[bundle] = nil
