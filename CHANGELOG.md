@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Choose whether new menu bar items start shown or hidden.** Settings ▸ General ▸ Menu Bar Items
+  has a new "Default for new items" choice, Show or Hide. Show stays the default. It applies only
+  to items Ice 2 finds for the first time; items already in the list keep their choice. Thanks to
+  [@maclaylq](https://github.com/maclaylq) for the contribution
+  ([#192](https://github.com/teddychan/ice-2-macos/pull/192)).
+
 ## 3.2.0 - 2026-12-13
 
 ### Fixed

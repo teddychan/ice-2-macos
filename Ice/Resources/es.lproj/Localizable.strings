@@ -64,6 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "La ocultación está en pausa mientras se ejecuta una app que macOS no puede mostrar.";
 "app.general.items.forget" = "Olvidar";
 "app.general.items.forgetHelp" = "Olvidar que macOS quita el icono de esta app, para que Ice 2 vuelva a ocultar mientras se ejecuta.";
-"app.general.items.defaultVisibility" = "Visibilidad predeterminada de nuevos elementos";
-"app.general.items.defaultVisibilityHint" = "Solo se aplica a los elementos detectados por primera vez. Los elementos existentes conservan sus ajustes.";
-"app.backup.contents.hideNewItems" = "Visibilidad predeterminada de nuevos elementos de la barra de menús";
+"app.general.items.defaultVisibility" = "Opción predeterminada para elementos nuevos";
+"app.general.items.defaultVisibilityHint" = "Solo se aplica a los elementos que Ice 2 encuentra por primera vez. Los elementos ya listados conservan su opción.";
+"app.backup.contents.hideNewItems" = "Opción predeterminada para elementos nuevos";

@@ -64,6 +64,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "macOS が表示できないアプリが実行中のため、非表示を一時停止しています。";
 "app.general.items.forget" = "忘れる";
 "app.general.items.forgetHelp" = "macOS がこのアプリのアイコンを消すことを忘れ、このアプリの実行中も Ice 2 が非表示を続けるようにします。";
-"app.general.items.defaultVisibility" = "新しい項目の初期表示";
-"app.general.items.defaultVisibilityHint" = "初めて検出された項目にのみ適用されます。既存の項目の設定は変わりません。";
-"app.backup.contents.hideNewItems" = "新しいメニューバー項目の初期表示";
+"app.general.items.defaultVisibility" = "新しい項目のデフォルト";
+"app.general.items.defaultVisibilityHint" = "Ice 2 が初めて見つけた項目にのみ適用されます。すでに一覧にある項目の設定は変わりません。";
+"app.backup.contents.hideNewItems" = "新しい項目のデフォルト";
