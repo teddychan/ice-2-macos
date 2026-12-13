@@ -1,0 +1,153 @@
+//
+//  AddAppSheet.swift
+//  Ice
+//
+
+import AppKit
+import DragonKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// "Add App…" in Menu Bar Items: pick a running app, or any app in Finder, to hide whenever it
+/// opens (see ``AddedApp``).
+struct AddAppSheet: View {
+    let model: SettingsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var candidates: [AddAppCandidate] = []
+    @State private var selection: String?
+    /// Hide first: Invisible is the second choice.
+    @State private var visibility = ItemVisibility.hide
+    @State private var message: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("app.addApp.title"))
+                .font(.headline)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("app.addApp.runningApps"))
+                    .foregroundStyle(.secondary)
+                List(selection: $selection) {
+                    ForEach(candidates) { candidate in
+                        CandidateRow(candidate: candidate)
+                            .tag(candidate.id)
+                            .selectionDisabled(candidate.isIce)
+                    }
+                }
+                .listStyle(.bordered)
+                .alternatingRowBackgrounds()
+                .frame(height: 240)
+            }
+            Text(L("app.addApp.hint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Picker(L("app.addApp.title"), selection: $visibility) {
+                    Text(L("app.general.items.hide")).tag(ItemVisibility.hide)
+                    Text(L("app.general.items.invisible")).tag(ItemVisibility.invisible)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Text(L("app.addApp.allIcons"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let message {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Button(L("app.addApp.choose")) { choose() }
+                Spacer()
+                Button(L("DragonKit.cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(L("app.addApp.add")) { addSelection() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(selectedCandidate == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
+        .onAppear { candidates = model.addAppCandidates() }
+        .dragonLocalized()
+    }
+
+    private var selectedCandidate: AddAppCandidate? {
+        candidates.first { $0.id == selection && !$0.isIce }
+    }
+
+    private func addSelection() {
+        guard let candidate = selectedCandidate else {
+            return
+        }
+        let app = candidate.app
+        let resolved = model.resolve(URL(fileURLWithPath: app.path))
+            ?? ResolvedApp(bundle: app.bundle, name: app.name, path: app.path, helpers: [])
+        add(resolved)
+    }
+
+    /// Finder, from /Applications, with hidden folders shown so an app in a Library folder can
+    /// be picked.
+    private func choose() {
+        guard let url = AddAppPanel.pick() else {
+            return
+        }
+        guard let resolved = model.resolve(url) else {
+            return
+        }
+        guard !Constants.isIceBundleID(resolved.bundle) else {
+            message = L("app.addApp.iceCantHideItself")
+            return
+        }
+        add(resolved)
+    }
+
+    private func add(_ app: ResolvedApp) {
+        model.add(app, as: visibility)
+        dismiss()
+    }
+}
+
+/// One running app: its icon and name, the app it is a helper of, and why Ice can't be picked.
+private struct CandidateRow: View {
+    let candidate: AddAppCandidate
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: candidate.app.path))
+                .resizable()
+                .frame(width: 20, height: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(candidate.app.name)
+                if candidate.isIce {
+                    Text(L("app.addApp.iceCantHideItself"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if let parent = candidate.parentName {
+                    Text(parent)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .opacity(candidate.isIce ? 0.6 : 1)
+    }
+}
+
+/// The Finder panel for picking an app, also for Locate….
+@MainActor
+enum AddAppPanel {
+    static func pick() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.showsHiddenFiles = true
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}

@@ -22,6 +22,7 @@ struct GeneralPane: SettingsPane {
 private struct GeneralPaneView: View {
     @Bindable var model: SettingsModel
     let menuBar: MenuBarController
+    @State private var isAddingApp = false
 
     var body: some View {
         DragonForm {
@@ -96,6 +97,15 @@ private struct GeneralPaneView: View {
                     ItemRow(item: item, model: model, menuBar: menuBar)
                 }
                 .onMove { model.moveListed(fromOffsets: $0, toOffset: $1) }
+                Button {
+                    isAddingApp = true
+                } label: {
+                    Label(L("app.general.items.addApp"), systemImage: "plus")
+                }
+                .buttonStyle(.borderless)
+                .sheet(isPresented: $isAddingApp) {
+                    AddAppSheet(model: model)
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("app.general.items.note"))
@@ -126,8 +136,19 @@ private struct ItemRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if let status = model.addedAppStatus(item) {
+                    Text(L(Self.statusKey(status)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
+            if model.isAdded(item) {
+                if model.addedAppStatus(item) == .notFound {
+                    Button(L("app.general.items.locate")) { locate() }
+                }
+                Button(L("app.general.items.remove")) { model.removeAddedApp(item) }
+            }
             // Learning can be wrong; forgetting one app resumes hiding without turning the
             // whole pause off.
             if model.isAppMacOSHides(item) || model.isPausingHiding(item) {
@@ -146,6 +167,34 @@ private struct ItemRow: View {
             .labelsHidden()
             .fixedSize()
         }
+        .contextMenu {
+            if model.isAdded(item) {
+                Button(L("app.general.items.remove")) { model.removeAddedApp(item) }
+            }
+        }
+        // The Delete key removes a selected added row.
+        .focusable(model.isAdded(item))
+        .onDeleteCommand {
+            if model.isAdded(item) {
+                model.removeAddedApp(item)
+            }
+        }
+    }
+
+    private static func statusKey(_ status: SettingsModel.AddedAppStatus) -> String {
+        switch status {
+        case .notFound: "app.general.items.notFound"
+        case .notRunning: "app.general.items.notRunning"
+        case .iconNotFound: "app.general.items.iconNotFound"
+        }
+    }
+
+    /// Locate…: points the row at the app where it is now.
+    private func locate() {
+        guard let url = AddAppPanel.pick(), let app = model.resolve(url), !Constants.isIceBundleID(app.bundle) else {
+            return
+        }
+        model.relocate(item, to: app)
     }
 }
 

@@ -166,7 +166,7 @@ struct IceBarView: View {
     var onDrop: () -> Void = {}
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(alignment: .top, spacing: 2) {
             if model.hiddenItems.isEmpty {
                 Text(L("app.iceBar.empty"))
                     .foregroundStyle(.secondary)
@@ -177,9 +177,22 @@ struct IceBarView: View {
                 Button {
                     onPress(item)
                 } label: {
-                    ItemIcon(item: item, size: 20)
-                        .frame(width: 32, height: 28)
-                        .contentShape(Rectangle())
+                    VStack(spacing: 2) {
+                        ItemIcon(item: item, size: 20)
+                            .frame(width: 32, height: 28)
+                        // macOS ignores a reveal for an app it keys by name, so the click that
+                        // does nothing is explained here.
+                        if model.isKeyedByName(item) {
+                            Text(L("app.iceBar.keyedByName"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 150)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.bottom, 4)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(ItemAppearance.name(for: item))

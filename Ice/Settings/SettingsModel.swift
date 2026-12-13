@@ -40,6 +40,12 @@ final class SettingsModel {
     /// The items on screen at the last discovery. Not saved.
     private(set) var discovered: [MenuBarItem] = []
 
+    /// Whether a read has come back yet, so an added app isn't called iconless before one has.
+    @ObservationIgnored private(set) var hasDiscovered = false
+
+    /// Watches app launches for helpers of added apps (see ``watchLaunches()``).
+    @ObservationIgnored private var launchObserver: NSObjectProtocol?
+
     /// Called when the hidden set or the apps that pause hiding change, so the menu bar follows.
     @ObservationIgnored var onHiddenChange: () -> Void = {}
 
@@ -58,7 +64,10 @@ final class SettingsModel {
             self.settings = migrated
             store.save(migrated)
         } else {
-            self.settings = store.load()
+            var loaded = store.load()
+            // An older build may have shown or hidden an added app without its helpers.
+            loaded.syncAddedApps()
+            self.settings = loaded
         }
     }
 
@@ -115,6 +124,7 @@ final class SettingsModel {
         controlCenterIconsHiddenByMacOS: Bool = false
     ) {
         discovered = items
+        hasDiscovered = true
         let mark = readMark ?? shownCount
         pendingShown = pendingShown.filter { $0.value > mark }
         self.hiddenByMacOS = hiddenByMacOS
@@ -226,6 +236,16 @@ final class SettingsModel {
         )
     }
 
+    /// The item the Ice Bar opens for `item` (an added app's icon may come from a helper).
+    func revealTarget(for item: MenuBarItem) -> MenuBarItem {
+        settings.revealTarget(for: item, runningBundles: Self.runningBundles())
+    }
+
+    /// Whether macOS keys `item`'s app by name, so the Ice Bar can't show it and says so.
+    func isKeyedByName(_ item: MenuBarItem) -> Bool {
+        settings.isKeyedByName(item)
+    }
+
     /// Applies a drop in the Ice Bar: `item` takes `target`'s place.
     func move(_ item: MenuBarItem, onto target: MenuBarItem) {
         settings.move(item.id, onto: target.id, within: hiddenItems.map(\.id))
@@ -260,5 +280,117 @@ final class SettingsModel {
             settings.launchAtLogin = newValue
             LoginItem.setEnabled(newValue)
         }
+    }
+
+    // MARK: Added apps
+
+    /// What an added app's row says under its name.
+    enum AddedAppStatus: Equatable {
+        /// Neither the app nor a copy Launch Services knows is on this Mac.
+        case notFound
+        /// Nothing of the app runs; it is hidden or shown when it opens.
+        case notRunning
+        /// It runs and is set to Show, yet no bundle of it has an icon on screen.
+        case iconNotFound
+    }
+
+    /// Whether `item` is an app added in Settings, so its row offers Remove.
+    func isAdded(_ item: MenuBarItem) -> Bool {
+        settings.addedApp(for: item.id) != nil
+    }
+
+    func addedAppStatus(_ item: MenuBarItem) -> AddedAppStatus? {
+        guard let bundle = item.bundleIdentifier, let app = settings.addedApps[bundle] else {
+            return nil
+        }
+        guard settings.isRunning(item, runningBundles: Self.runningBundles()) else {
+            let installed = FileManager.default.fileExists(atPath: app.path)
+                || NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil
+            return installed ? .notRunning : .notFound
+        }
+        let onScreen = Set(discovered.compactMap(\.bundleIdentifier))
+        guard
+            hasDiscovered, !settings.isHidden(item.id), pendingShown[item.id] == nil,
+            app.bundles(of: bundle).isDisjoint(with: onScreen)
+        else {
+            return nil
+        }
+        return .iconNotFound
+    }
+
+    /// Adds an app picked in the Add App sheet.
+    func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
+        settings.add(app, as: visibility)
+    }
+
+    /// Remove on an added row: the app leaves the list and hiding.
+    func removeAddedApp(_ item: MenuBarItem) {
+        guard let bundle = item.bundleIdentifier else {
+            return
+        }
+        pendingShown[item.id] = nil
+        settings.removeAddedApp(bundle)
+    }
+
+    /// Locate… on an "App not found" row.
+    func relocate(_ item: MenuBarItem, to app: ResolvedApp) {
+        guard let bundle = item.bundleIdentifier else {
+            return
+        }
+        settings.relocate(bundle, to: app)
+    }
+
+    /// The running apps the Add App sheet lists.
+    func addAppCandidates() -> [AddAppCandidate] {
+        let seen = Set((settings.order + discovered.map(\.id)).compactMap { MenuBarItem(id: $0, name: "")?.bundleIdentifier })
+        return AddAppCandidate.list(running: Self.runningApps(), seenWithIcon: seen, added: Set(settings.addedApps.keys))
+    }
+
+    /// Resolves an app picked in the sheet or in Finder, with the running apps inside it.
+    func resolve(_ url: URL) -> ResolvedApp? {
+        AppResolver.resolve(url, running: Self.runningApps())
+    }
+
+    /// Adopts helpers of added apps as they launch, before the menu bar controller's debounced
+    /// look at the running apps, so a helper launched later is hidden from its first frame.
+    func watchLaunches() {
+        guard launchObserver == nil else {
+            return
+        }
+        settings.adoptHelpers(running: Self.runningApps())
+        launchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let launched = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+                .flatMap(Self.runningApp)
+            MainActor.assumeIsolated {
+                guard let self, let launched, !self.settings.addedApps.isEmpty else {
+                    return
+                }
+                self.settings.adoptHelpers(running: [launched])
+            }
+        }
+    }
+
+    private static func runningBundles() -> Set<String> {
+        Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    }
+
+    private static func runningApps() -> [RunningApp] {
+        NSWorkspace.shared.runningApplications.compactMap(runningApp)
+    }
+
+    private nonisolated static func runningApp(_ app: NSRunningApplication) -> RunningApp? {
+        guard let bundle = app.bundleIdentifier, let url = app.bundleURL else {
+            return nil
+        }
+        return RunningApp(
+            bundle: bundle,
+            path: url.path,
+            name: app.localizedName ?? url.deletingPathExtension().lastPathComponent,
+            hasDockIcon: app.activationPolicy == .regular
+        )
     }
 }

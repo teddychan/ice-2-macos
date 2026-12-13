@@ -8,6 +8,7 @@ import Carbon
 import Combine
 import DragonKit
 import Observation
+import UniformTypeIdentifiers
 
 /// How an item is drawn: the app's own icon and name, or a symbol and localized name for a
 /// system item. macOS 27 offers no reliable per-icon image of the menu bar, so Ice shows the
@@ -28,6 +29,12 @@ enum ItemAppearance {
         let image: NSImage
         if let bundle = item.bundleIdentifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
             image = NSWorkspace.shared.icon(forFile: url.path)
+        } else if let path = item.appPath, FileManager.default.fileExists(atPath: path) {
+            // An added app Launch Services doesn't know, such as one in a Library folder.
+            image = NSWorkspace.shared.icon(forFile: path)
+        } else if item.appPath != nil {
+            // An added app that isn't on this Mac: not cached, so it shows once it's located.
+            return NSWorkspace.shared.icon(for: .application)
         } else {
             image = NSImage(systemSymbolName: item.systemSymbol, accessibilityDescription: nil) ?? NSImage()
             image.isTemplate = true

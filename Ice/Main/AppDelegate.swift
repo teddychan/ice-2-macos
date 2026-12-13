@@ -26,8 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updates = UpdatesManager()
     private let selection = SettingsSelection()
     private var statusItem: NSStatusItem?
-    private lazy var iceBar = IceBarPanel(model: model) { [menuBar] item in
-        menuBar.reveal(item)
+    private lazy var iceBar = IceBarPanel(model: model) { [menuBar, model] item in
+        menuBar.reveal(model.revealTarget(for: item))
     }
 
     private lazy var settingsController = DragonSettingsWindowController(
@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates.performSetup()
         installStatusItem()
         menuBar.isIceBarOpen = { [weak self] in self?.iceBar.isVisible ?? false }
+        model.watchLaunches()
         menuBar.start()
         if !AXIsProcessTrusted() {
             showSettings(pane: "permissions")
