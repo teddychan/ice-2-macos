@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Caches and support files";
 "app.settings.windowTitle" = "%@ Settings";
 "app.general.startup" = "Startup";
-"app.whatsNew.summary" = "You can now choose where menu bar items appear.";
+"app.whatsNew.summary" = "Hide a third-party app’s icon before you open the app, or choose Invisible to hide an item from both bars. Items you open from the Ice Bar stay visible while you use them.";
 "app.menuBar.unavailable" = "Hiding isn't available on this version of macOS. Everything is shown.";
 "app.menuBar.needsAccessibility" = "Ice 2 needs Accessibility permission to hide menu bar items. Everything is shown until you allow it.";
 "app.menuBar.timeout" = "macOS didn't confirm hiding, so everything is shown. Ice 2 will try again.";
@@ -52,7 +52,7 @@
 "app.whatsNew.added2" = "Use Add App… to hide a third-party app’s icons even if the app isn’t running.";
 "app.whatsNew.added3" = "Ice 2 pauses hiding while a camera is in use so the camera indicator stays visible.";
 "app.whatsNew.removed1" = "Always hidden items, hotkeys, layout profiles, spacers, search and menu bar styling are gone.";
-"app.whatsNew.fixed1" = "An item you open from the Ice Bar stays visible as long as its menu, popover or window is open. Clicks also work while hiding is paused. Click the Ice icon again to close the Ice Bar.";
+"app.whatsNew.fixed1" = "An item you open from the Ice Bar stays visible as long as its menu, popover or window is open. Click the Ice icon again to close the Ice Bar.";
 "app.whatsNew.fixed2" = "Ice 2 now checks for apps macOS can’t show even if they open after hiding starts.";
 "app.whatsNew.fixed3" = "The input menu now shows the name and icon of your current input method.";
 "app.system.inputMenu" = "Input Menu";

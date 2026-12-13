@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "缓存和支持文件";
 "app.settings.windowTitle" = "%@ 设置";
 "app.general.startup" = "启动";
-"app.whatsNew.summary" = "现在可以选择菜单栏项目的显示位置。";
+"app.whatsNew.summary" = "你可以在第三方 App 启动前隐藏它的图标，也可以选择“不可见”，同时在菜单栏和 Ice Bar 中隐藏项目。从 Ice Bar 打开的项目在使用期间会一直显示。";
 "app.menuBar.unavailable" = "此版本的 macOS 无法隐藏项目，已全部显示。";
 "app.menuBar.needsAccessibility" = "Ice 2 需要“辅助功能”权限才能隐藏菜单栏项目。在你允许之前，所有项目都会显示。";
 "app.menuBar.timeout" = "macOS 未确认隐藏，因此已全部显示。Ice 2 会再试一次。";
@@ -52,7 +52,7 @@
 "app.whatsNew.added2" = "使用“添加 App…”即可隐藏第三方 App 的图标，即使 App 尚未运行。";
 "app.whatsNew.added3" = "使用摄像头时，Ice 2 会暂停隐藏，让摄像头指示器保持可见。";
 "app.whatsNew.removed1" = "“始终隐藏”项目、快捷键、布局描述文件、间隔、搜索和菜单栏样式已移除。";
-"app.whatsNew.fixed1" = "从 Ice Bar 打开的项目会一直显示，直到其菜单、弹出式面板或窗口关闭。暂停隐藏时也能点按项目。再次点按 Ice 图标即可关闭 Ice Bar。";
+"app.whatsNew.fixed1" = "从 Ice Bar 打开的项目会一直显示，直到其菜单、弹出式面板或窗口关闭。再次点按 Ice 图标即可关闭 Ice Bar。";
 "app.whatsNew.fixed2" = "即使 App 在开始隐藏后才启动，Ice 2 也会检查 macOS 能否显示它的图标。";
 "app.whatsNew.fixed3" = "输入法菜单会显示当前输入法的名称和图标。";
 "app.system.inputMenu" = "输入法菜单";
