@@ -66,6 +66,6 @@
 "app.general.items.pausedForAppsMacOSHides" = "Скрытие приостановлено, пока работает приложение, которое macOS не может показать.";
 "app.general.items.forget" = "Забыть";
 "app.general.items.forgetHelp" = "Забыть, что macOS убирает значок этого приложения, чтобы Ice 2 снова скрывал объекты, пока оно работает.";
-"app.general.items.defaultVisibility" = "Видимость новых элементов по умолчанию";
-"app.general.items.defaultVisibilityHint" = "Применяется только к впервые обнаруженным элементам. Настройки существующих элементов сохраняются.";
-"app.backup.contents.hideNewItems" = "Видимость новых элементов строки меню по умолчанию";
+"app.general.items.defaultVisibility" = "По умолчанию для новых объектов";
+"app.general.items.defaultVisibilityHint" = "Применяется только к объектам, которые Ice 2 находит впервые. Объекты, которые уже есть в списке, сохраняют свой выбор.";
+"app.backup.contents.hideNewItems" = "По умолчанию для новых объектов";
