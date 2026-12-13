@@ -23,9 +23,9 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// Every other item is shown in the menu bar.
     var hidden: Set<String> = []
 
-    /// The ids of invisible items: a subset of ``hidden`` that the Ice Bar leaves out, so the
-    /// item is never on screen. A 3.x build before this setting treats every hidden item as
-    /// Hide, because an absent key takes its default (an empty set).
+    /// The ids of invisible items: hidden items the Ice Bar leaves out. An id here counts only
+    /// while it is also in ``hidden``. A 3.x build before this setting treats every hidden item
+    /// as Hide, because an absent key takes its default (an empty set).
     var invisible: Set<String> = []
 
     /// One order of item ids, shared by the Ice Bar and the Settings list.
@@ -115,10 +115,10 @@ extension IceSettings {
 
     /// What Settings shows for one item.
     func visibility(of id: String) -> ItemVisibility {
-        if invisible.contains(id) {
-            return .invisible
+        guard hidden.contains(id) else {
+            return .show
         }
-        return hidden.contains(id) ? .hide : .show
+        return invisible.contains(id) ? .invisible : .hide
     }
 
     mutating func setVisibility(_ visibility: ItemVisibility, for id: String) {

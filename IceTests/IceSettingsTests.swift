@@ -58,6 +58,48 @@ struct IceSettingsTests {
 
         #expect(store.load() == settings)
     }
+
+    /// A backup is the stored value, so what round-trips through the store is what a backup keeps.
+    @Test func invisibleItemsRoundTripThroughTheStore() {
+        let (_, suite) = ScratchDefaults.make(label: "IceSettings")
+        defer { ScratchDefaults.destroy(suite) }
+        let store = DragonSettingsStore(suiteName: suite, defaultValue: IceSettings())
+        var settings = IceSettings()
+        settings.setVisibility(.invisible, for: "bundle:com.getdropbox.dropbox")
+        settings.setVisibility(.hide, for: "system:1")
+
+        store.save(settings)
+        let loaded = store.load()
+
+        #expect(loaded == settings)
+        #expect(loaded.visibility(of: "bundle:com.getdropbox.dropbox") == .invisible)
+        #expect(loaded.visibility(of: "system:1") == .hide)
+        #expect(loaded.visibility(of: "system:6") == .show)
+    }
+
+    @Test func aBackupFromBeforeInvisibleLoadsHiddenItemsAsHide() {
+        let (defaults, suite) = ScratchDefaults.make(label: "IceSettings")
+        defer { ScratchDefaults.destroy(suite) }
+        // What 3.2.0 saved: no `invisible` key at all.
+        defaults.set(Data(#"{"hidden":["system:6"],"order":["system:6"]}"#.utf8), forKey: "settings.v1")
+
+        let loaded = DragonSettingsStore(suiteName: suite, defaultValue: IceSettings()).load()
+
+        #expect(loaded.visibility(of: "system:6") == .hide)
+        #expect(loaded.invisible.isEmpty)
+    }
+
+    @Test func anInvisibleIdThatIsNoLongerHiddenReadsAsShow() {
+        let (defaults, suite) = ScratchDefaults.make(label: "IceSettings")
+        defer { ScratchDefaults.destroy(suite) }
+        // An older build set the item to Show, which clears only `hidden`.
+        defaults.set(Data(#"{"hidden":[],"invisible":["system:6"],"order":["system:6"]}"#.utf8), forKey: "settings.v1")
+
+        let loaded = DragonSettingsStore(suiteName: suite, defaultValue: IceSettings()).load()
+
+        #expect(loaded.visibility(of: "system:6") == .show)
+        #expect(!loaded.isHidden("system:6"))
+    }
 }
 
 /// "Show in menu bar" is saved like every other setting, and the Ice icon follows each change.

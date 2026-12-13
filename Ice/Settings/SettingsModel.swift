@@ -24,8 +24,9 @@ final class SettingsModel {
                 return
             }
             store.save(settings)
+            // Not on an Invisible-only change: hiding follows `hidden` alone, and the Ice Bar
+            // observes the settings itself.
             if settings.hidden != oldValue.hidden
-                || settings.invisible != oldValue.invisible
                 || settings.pausesHidingForAppsMacOSHides != oldValue.pausesHidingForAppsMacOSHides
                 || settings.appsMacOSHides != oldValue.appsMacOSHides {
                 onHiddenChange()
@@ -188,22 +189,24 @@ final class SettingsModel {
         settings.isHidden(item.id)
     }
 
+    /// Sets Hide (`true`) or Show (`false`).
     func setHidden(_ isHidden: Bool, for item: MenuBarItem) {
-        // Before the change, which calls onHiddenChange: the row must never leave the list.
-        if isHidden {
-            pendingShown[item.id] = nil
-        } else if settings.isHidden(item.id) {
-            shownCount += 1
-            pendingShown[item.id] = shownCount
-        }
-        settings.setHidden(isHidden, for: item.id)
+        setVisibility(isHidden ? .hide : .show, for: item)
     }
 
     func visibility(of item: MenuBarItem) -> ItemVisibility {
         settings.visibility(of: item.id)
     }
 
+    /// Every Show, Hide and Invisible choice comes through here.
     func setVisibility(_ visibility: ItemVisibility, for item: MenuBarItem) {
+        // Before the change, which calls onHiddenChange: the row must never leave the list.
+        if visibility != .show {
+            pendingShown[item.id] = nil
+        } else if settings.isHidden(item.id) {
+            shownCount += 1
+            pendingShown[item.id] = shownCount
+        }
         settings.setVisibility(visibility, for: item.id)
     }
 
