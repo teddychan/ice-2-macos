@@ -194,15 +194,16 @@ private struct ItemRow: View {
 
     /// Locate…: points the row at the app where it is now.
     private func locate() {
-        guard let url = AddAppPanel.pick() else {
+        guard let url = AddAppPanel.pick(), let claim = model.beginLocate(item) else {
             return
         }
         Task {
-            // The model refuses an app that can't be added before it changes anything.
+            // Applied only if no later Locate… or Remove changed the row meanwhile; the model
+            // also refuses an app that can't be added before it changes anything.
             guard let app = await model.resolve(url) else {
                 return
             }
-            model.relocate(item, to: app)
+            model.finishLocate(claim, with: app)
         }
     }
 }

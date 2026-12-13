@@ -713,3 +713,208 @@ struct AddedAppStatusTests {
         #expect(try self.model(suite).settings.hidden.isEmpty)
     }
 }
+
+/// Round 2, finding 1: the Add App sheet keeps one request; a slow one never lands after Cancel
+/// or after a later pick, and it adds with the visibility chosen when Add was clicked.
+@MainActor
+struct AddAppRequestTests {
+    /// A resolve that finishes only when the test says so.
+    private final class Gate: @unchecked Sendable {
+        private var continuation: CheckedContinuation<Void, Never>?
+        private var opened = false
+        private let lock = NSLock()
+
+        func wait() async {
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                if opened {
+                    lock.unlock()
+                    continuation.resume()
+                } else {
+                    self.continuation = continuation
+                    lock.unlock()
+                }
+            }
+        }
+
+        func open() {
+            lock.lock()
+            opened = true
+            let continuation = continuation
+            self.continuation = nil
+            lock.unlock()
+            continuation?.resume()
+        }
+    }
+
+    private nonisolated static func app(_ bundle: String) -> ResolvedApp {
+        ResolvedApp(bundle: bundle, name: bundle, path: "/nowhere/\(bundle).app", helpers: [])
+    }
+
+    private func settle() async {
+        for _ in 0..<20 {
+            await Task.yield()
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+
+    @Test func aSlowAddAfterCancelNeverLands() async {
+        let request = AddAppRequest()
+        let gate = Gate()
+        var committed: [ResolvedApp] = []
+
+        request.start(resolve: { await gate.wait(); return Self.app("com.example.slow") }, commit: { committed.append($0) })
+        request.cancel()
+        gate.open()
+        await settle()
+
+        #expect(committed.isEmpty)
+    }
+
+    @Test func aSlowAddAfterASecondPickNeverLands() async {
+        let request = AddAppRequest()
+        let first = Gate()
+        let second = Gate()
+        var committed: [String] = []
+
+        request.start(resolve: { await first.wait(); return Self.app("com.example.older") }, commit: { committed.append($0.bundle) })
+        request.start(resolve: { await second.wait(); return Self.app("com.example.newer") }, commit: { committed.append($0.bundle) })
+        second.open()
+        await settle()
+        first.open()
+        await settle()
+
+        #expect(committed == ["com.example.newer"])
+    }
+
+    @Test func aCurrentRequestLands() async {
+        let request = AddAppRequest()
+        var committed: [String] = []
+
+        request.start(resolve: { Self.app("com.example.app") }, commit: { committed.append($0.bundle) })
+        await settle()
+
+        #expect(committed == ["com.example.app"])
+    }
+}
+
+/// Round 2, findings 2 and 3: pending Locate and adoption work apply only to the row they
+/// started on, and adding an app keeps the icon owner Ice already saw.
+@MainActor
+struct AddedRowGenerationTests {
+    private let launcher = MenuBarItem(id: "bundle:com.google.GeminiAppLauncher", name: "GeminiAppLauncher")!
+
+    private func model(_ suite: String) throws -> SettingsModel {
+        SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+    }
+
+    private func gemini(_ path: String = "/nowhere/Gemini.app") -> ResolvedApp {
+        ResolvedApp(bundle: "com.google.GeminiMacOS", name: "Gemini", path: path, helpers: ["com.google.GeminiAppLauncher"])
+    }
+
+    @Test func anOlderLocateNeverOverwritesANewerOne() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        model.add(gemini(), as: .hide)
+        let item = try #require(model.listedItems.first)
+
+        // The older one finishes last.
+        let older = try #require(model.beginLocate(item))
+        let newer = try #require(model.beginLocate(item))
+        model.finishLocate(newer, with: gemini("/new/Gemini.app"))
+        model.finishLocate(older, with: gemini("/old/Gemini.app"))
+        #expect(model.settings.addedApps["com.google.GeminiMacOS"]?.path == "/new/Gemini.app")
+
+        // The older one finishes first.
+        let first = try #require(model.beginLocate(item))
+        let second = try #require(model.beginLocate(item))
+        model.finishLocate(first, with: gemini("/first/Gemini.app"))
+        model.finishLocate(second, with: gemini("/second/Gemini.app"))
+        #expect(model.settings.addedApps["com.google.GeminiMacOS"]?.path == "/second/Gemini.app")
+    }
+
+    @Test func aLocateStartedBeforeRemoveNeverAddsTheAppBack() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        model.add(gemini(), as: .hide)
+        let item = try #require(model.listedItems.first)
+
+        let pending = try #require(model.beginLocate(item))
+        model.removeAddedApp(item)
+        model.finishLocate(pending, with: gemini("/moved/Gemini.app"))
+
+        #expect(model.settings.addedApps.isEmpty)
+        #expect(model.settings.hidden.isEmpty)
+    }
+
+    @Test func anAdoptionFromBeforeLocateIsDroppedAndOneFromAfterApplies() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        model.add(gemini("/old/Gemini.app"), as: .hide)
+        let item = try #require(model.listedItems.first)
+
+        // Adoption started, then Locate, then the adoption finishes.
+        let stale = model.adoptionSnapshot()
+        let locate = try #require(model.beginLocate(item))
+        model.finishLocate(locate, with: gemini("/new/Gemini.app"))
+        model.applyAdoptions(["com.google.GeminiMacOS": ["com.old.Helper"]], from: stale)
+        #expect(model.settings.addedApps["com.google.GeminiMacOS"]?.helpers == ["com.google.GeminiAppLauncher"])
+        #expect(!model.settings.isHidden("bundle:com.old.Helper"))
+
+        // Locate first, then an adoption started after it: that one applies.
+        let fresh = model.adoptionSnapshot()
+        model.applyAdoptions(["com.google.GeminiMacOS": ["com.new.Helper"]], from: fresh)
+        #expect(model.settings.isHidden("bundle:com.new.Helper"))
+    }
+
+    @Test func anAdoptionFromBeforeRemoveNeverAttachesToTheAppAddedAgain() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        model.add(gemini(), as: .hide)
+        let item = try #require(model.listedItems.first)
+
+        let stale = model.adoptionSnapshot()
+        model.removeAddedApp(item)
+        model.applyAdoptions(["com.google.GeminiMacOS": ["com.old.Helper"]], from: stale)
+        #expect(model.settings.addedApps.isEmpty, "Remove wins")
+
+        // Added again at the same path: still a newer row than the snapshot saw.
+        model.add(gemini(), as: .hide)
+        model.applyAdoptions(["com.google.GeminiMacOS": ["com.old.Helper"]], from: stale)
+        #expect(model.settings.addedApps["com.google.GeminiMacOS"]?.helpers == ["com.google.GeminiAppLauncher"])
+        #expect(!model.settings.isHidden("bundle:com.old.Helper"))
+    }
+
+    @Test func addingAnAppKeepsTheIconOwnerIceAlreadySaw() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        // The launcher was on screen before its app was added.
+        model.update(discovered: [launcher])
+
+        model.add(gemini(), as: .hide)
+        let item = try #require(model.listedItems.first)
+
+        #expect(model.settings.addedApps["com.google.GeminiMacOS"]?.iconBundle == "com.google.GeminiAppLauncher")
+        // Hidden now, so later reads no longer see it; reveal still opens the launcher.
+        model.update(discovered: [])
+        let target = model.settings.revealTarget(for: item, runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"])
+        #expect(target.id == launcher.id)
+    }
+
+    @Test func adoptingAHelperOnScreenMakesItTheIconOwner() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        model.add(ResolvedApp(bundle: "com.google.GeminiMacOS", name: "Gemini", path: "/nowhere/Gemini.app", helpers: []), as: .hide)
+        model.update(discovered: [launcher])
+
+        model.applyAdoptions(["com.google.GeminiMacOS": ["com.google.GeminiAppLauncher"]], from: model.adoptionSnapshot())
+
+        #expect(model.settings.addedApps["com.google.GeminiMacOS"]?.iconBundle == "com.google.GeminiAppLauncher")
+    }
+}

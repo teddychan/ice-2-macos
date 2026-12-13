@@ -18,6 +18,8 @@ struct AddAppSheet: View {
     /// Hide first: Invisible is the second choice.
     @State private var visibility = ItemVisibility.hide
     @State private var message: String?
+    /// The one pending Add: a later pick or Cancel drops it.
+    @State private var request = AddAppRequest()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -62,8 +64,11 @@ struct AddAppSheet: View {
             HStack {
                 Button(L("app.addApp.choose")) { choose() }
                 Spacer()
-                Button(L("DragonKit.cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button(L("DragonKit.cancel")) {
+                    request.cancel()
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
                 Button(L("app.addApp.add")) { addSelection() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(selectedCandidate == nil)
@@ -72,6 +77,7 @@ struct AddAppSheet: View {
         .padding(20)
         .frame(width: 480)
         .task { candidates = await model.addAppCandidates() }
+        .onDisappear { request.cancel() }
         .dragonLocalized()
     }
 
@@ -79,34 +85,34 @@ struct AddAppSheet: View {
         candidates.first { $0.id == selection && !$0.isIce }
     }
 
+    /// Add: the visibility is the one chosen now, whenever resolving finishes.
     private func addSelection() {
         guard let candidate = selectedCandidate else {
             return
         }
         let app = candidate.app
-        Task {
-            let resolved = await model.resolve(URL(fileURLWithPath: app.path))
-                ?? ResolvedApp(bundle: app.bundle, name: app.name, path: app.path, helpers: [])
-            add(resolved)
-        }
+        let chosen = visibility
+        request.start(
+            resolve: { [model] in
+                await model.resolve(URL(fileURLWithPath: app.path))
+                    ?? ResolvedApp(bundle: app.bundle, name: app.name, path: app.path, helpers: [])
+            },
+            commit: { add($0, as: chosen) }
+        )
     }
 
     /// Finder, from /Applications, with hidden folders shown so an app in a Library folder can
     /// be picked.
     private func choose() {
+        let chosen = visibility
         guard let url = AddAppPanel.pick() else {
             return
         }
-        Task {
-            guard let resolved = await model.resolve(url) else {
-                return
-            }
-            add(resolved)
-        }
+        request.start(resolve: { [model] in await model.resolve(url) }, commit: { add($0, as: chosen) })
     }
 
     /// Adds an eligible app and closes the sheet, or says why the app can't be added.
-    private func add(_ app: ResolvedApp) {
+    private func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
         switch AddedAppEligibility(bundle: app.bundle) {
         case .eligible:
             model.add(app, as: visibility)

@@ -299,7 +299,9 @@ extension IceSettings {
     /// the place of a helper Ice already ordered, or goes last. Only an eligible app (see
     /// ``AddedAppEligibility``) is added. An app that is part of an added app sets that app's
     /// choice; an added app that is one of the new app's helpers becomes part of it.
-    mutating func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
+    /// `discovered` (the items on screen now) names which of its bundles draws its icon, in the
+    /// same step: once the app hides, later reads can no longer see it.
+    mutating func add(_ app: ResolvedApp, as visibility: ItemVisibility, discovered: [MenuBarItem] = []) {
         guard AddedAppEligibility(bundle: app.bundle) == .eligible else {
             return
         }
@@ -332,13 +334,14 @@ extension IceSettings {
         }
         // A helper is part of the app now, never a row of its own.
         order.removeAll(where: helperIDs.contains)
+        recordIconBundles(discovered: discovered)
         setVisibility(visibility, for: id)
     }
 
     /// Points an added app at a new copy (Locate… on an "App not found" row). The same app gets
     /// its new place and helpers; another eligible app takes the old one's place and visibility.
     /// Nothing changes for an app that can't be added.
-    mutating func relocate(_ bundle: String, to app: ResolvedApp) {
+    mutating func relocate(_ bundle: String, to app: ResolvedApp, discovered: [MenuBarItem] = []) {
         guard addedApps[bundle] != nil, AddedAppEligibility(bundle: app.bundle) == .eligible else {
             return
         }
@@ -349,7 +352,7 @@ extension IceSettings {
             }
             removeAddedApp(bundle)
         }
-        add(app, as: visibility)
+        add(app, as: visibility, discovered: discovered)
     }
 
     /// Takes an added app out of the list and out of hiding (Remove). It keeps its place in the
@@ -367,9 +370,10 @@ extension IceSettings {
 
     /// Adds helpers found by ``AppResolver/adoptions(running:addedApps:)`` to their apps, so a
     /// helper launched later (one an update installed, say) hides with its app. Returns whether
-    /// any joined.
+    /// any joined. `discovered` names the icon owner in the same step, as for
+    /// ``add(_:as:discovered:)``.
     @discardableResult
-    mutating func adopt(_ adoptions: [String: [String]]) -> Bool {
+    mutating func adopt(_ adoptions: [String: [String]], discovered: [MenuBarItem] = []) -> Bool {
         var adopted = false
         for (owner, bundles) in adoptions.sorted(by: { $0.key < $1.key }) {
             guard var app = addedApps[owner] else {
@@ -389,6 +393,9 @@ extension IceSettings {
             order.removeAll(where: ids.contains)
             syncHelpers(of: owner)
             adopted = true
+        }
+        if adopted {
+            recordIconBundles(discovered: discovered)
         }
         return adopted
     }

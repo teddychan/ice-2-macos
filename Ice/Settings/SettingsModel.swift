@@ -54,6 +54,11 @@ final class SettingsModel {
     @ObservationIgnored private var isCheckingDisk = false
     @ObservationIgnored private var needsDiskCheck = false
 
+    /// Each added row's generation: Add, Locate… and Remove take a new one, and pending work
+    /// from an older one is dropped (see ``AddedRowClaim``). Not saved.
+    @ObservationIgnored private var rowGenerations: [String: Int] = [:]
+    @ObservationIgnored private var lastGeneration = 0
+
     /// The Add App sheet's parent app names, by the parent's path.
     @ObservationIgnored private var parentNames: [String: String] = [:]
 
@@ -344,26 +349,89 @@ final class SettingsModel {
 
     /// Adds an app picked in the Add App sheet.
     func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
-        settings.add(app, as: visibility)
+        // A new row: work that began on an earlier row for this app no longer applies.
+        bumpGeneration(app.bundle)
+        settings.add(app, as: visibility, discovered: discovered)
         checkAddedAppsOnDisk()
     }
 
-    /// Remove on an added row: the app leaves the list and hiding.
+    /// Remove on an added row: the app leaves the list and hiding, and pending work for the row
+    /// (Locate…, adopting a helper) is dropped.
     func removeAddedApp(_ item: MenuBarItem) {
         guard let bundle = item.bundleIdentifier else {
             return
         }
+        bumpGeneration(bundle)
         pendingShown[item.id] = nil
         settings.removeAddedApp(bundle)
     }
 
-    /// Locate… on an "App not found" row.
-    func relocate(_ item: MenuBarItem, to app: ResolvedApp) {
-        guard let bundle = item.bundleIdentifier else {
+    /// Pending work's hold on one added row: the row's generation and path when it began.
+    struct AddedRowClaim: Equatable, Sendable {
+        let bundle: String
+        let generation: Int
+        let path: String
+    }
+
+    /// What an adoption began with: each added app with its generation then.
+    struct AdoptionSnapshot: Sendable {
+        let apps: [String: AddedApp]
+        let generations: [String: Int]
+    }
+
+    /// Starts Locate… on an added row. It takes a new generation, so an earlier Locate still
+    /// resolving is dropped, and Remove or a later Locate drops this one.
+    func beginLocate(_ item: MenuBarItem) -> AddedRowClaim? {
+        guard let bundle = item.bundleIdentifier, let app = settings.addedApps[bundle] else {
+            return nil
+        }
+        return AddedRowClaim(bundle: bundle, generation: bumpGeneration(bundle), path: app.path)
+    }
+
+    /// Finishes Locate…: applies only while the row is still the one the claim began on.
+    func finishLocate(_ claim: AddedRowClaim, with app: ResolvedApp) {
+        guard isCurrent(claim) else {
             return
         }
-        settings.relocate(bundle, to: app)
+        bumpGeneration(claim.bundle)
+        bumpGeneration(app.bundle)
+        settings.relocate(claim.bundle, to: app, discovered: discovered)
         checkAddedAppsOnDisk()
+    }
+
+    /// The added apps and their generations, taken when an adoption begins.
+    func adoptionSnapshot() -> AdoptionSnapshot {
+        let apps = settings.addedApps
+        return AdoptionSnapshot(apps: apps, generations: apps.keys.reduce(into: [:]) { $0[$1] = generation(of: $1) })
+    }
+
+    /// Applies helpers found from `snapshot`, only to rows unchanged since: the same generation
+    /// (no Locate or Remove since) and the same path.
+    func applyAdoptions(_ adoptions: [String: [String]], from snapshot: AdoptionSnapshot) {
+        let current = adoptions.filter { owner, _ in
+            guard let then = snapshot.apps[owner], let now = settings.addedApps[owner] else {
+                return false
+            }
+            return snapshot.generations[owner] == generation(of: owner) && then.path == now.path
+        }
+        if !current.isEmpty {
+            settings.adopt(current, discovered: discovered)
+        }
+    }
+
+    private func isCurrent(_ claim: AddedRowClaim) -> Bool {
+        generation(of: claim.bundle) == claim.generation && settings.addedApps[claim.bundle]?.path == claim.path
+    }
+
+    private func generation(of bundle: String) -> Int {
+        rowGenerations[bundle] ?? 0
+    }
+
+    @discardableResult
+    private func bumpGeneration(_ bundle: String) -> Int {
+        lastGeneration += 1
+        rowGenerations[bundle] = lastGeneration
+        return lastGeneration
     }
 
     /// The running apps the Add App sheet lists. Reading their parents' names touches the disk,
@@ -472,17 +540,15 @@ final class SettingsModel {
 
     /// Finds, off the main actor, which of `running` belong inside added apps, and adds them.
     func adoptHelpers(running: [RunningApp]) {
-        let apps = settings.addedApps
-        guard !apps.isEmpty, !running.isEmpty else {
+        let snapshot = adoptionSnapshot()
+        guard !snapshot.apps.isEmpty, !running.isEmpty else {
             return
         }
         Task {
             let adoptions = await Task.detached(priority: .userInitiated) {
-                AppResolver.adoptions(running: running, addedApps: apps)
+                AppResolver.adoptions(running: running, addedApps: snapshot.apps)
             }.value
-            if !adoptions.isEmpty {
-                settings.adopt(adoptions)
-            }
+            applyAdoptions(adoptions, from: snapshot)
         }
     }
 
