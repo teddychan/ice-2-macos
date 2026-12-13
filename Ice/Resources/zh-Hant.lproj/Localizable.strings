@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "快取和支援檔案";
 "app.settings.windowTitle" = "%@ 設定";
 "app.general.startup" = "啟動";
-"app.whatsNew.summary" = "Ice 2 可以為 macOS 無法顯示的 App 暫停隱藏，並修正了一些問題。";
+"app.whatsNew.summary" = "修正了選單列項目列表和「登入時啟動」的問題。";
 "app.menuBar.unavailable" = "此版本的 macOS 無法隱藏項目，已全部顯示。";
 "app.menuBar.needsAccessibility" = "Ice 2 需要「輔助使用」權限才能隱藏選單列項目。在你允許之前，所有項目都會顯示。";
 "app.menuBar.timeout" = "macOS 未確認隱藏，因此已全部顯示。Ice 2 會再試一次。";
@@ -48,8 +48,8 @@
 "app.whatsNew.added1" = "當 macOS 移除它無法驗證的 App（例如未經公證的 App）的圖示時，Ice 2 現在可以在該 App 執行期間暫停隱藏，讓它的圖示顯示出來。在它結束前，你隱藏的項目也會顯示。Ice 2 需要在開始隱藏前看到該 App 的圖示，所以在已經隱藏時打開的 App 可能不會被發現。設為「隱藏」的 App 不會暫停隱藏。設定中會列出 Ice 2 發現的 App，並提供「忘記」和關閉此功能的開關。";
 "app.whatsNew.added2" = "在 Ice Bar 或設定中拖移項目即可更改順序。";
 "app.whatsNew.removed1" = "「永遠隱藏」項目、快速鍵、佈局描述檔、間隔、搜尋和選單列樣式已移除。";
-"app.whatsNew.fixed1" = "Ice 2 無法讀取整個選單列時，現在會顯示所有項目，直到可以再次讀取。";
-"app.whatsNew.fixed2" = "Mac 睡眠期間或結束 Ice 2 後，Ice 2 不會再重新隱藏項目。";
+"app.whatsNew.fixed1" = "在選單列項目中將隱藏的項目改回「顯示」後，該列不會再消失幾秒鐘或在列表中換位置。";
+"app.whatsNew.fixed2" = "如果「登入時啟動」已關閉，而讓 Ice 2 在登入時啟動的要求仍在系統設定中等待批准，Ice 2 現在會取消該要求，之後批准它也不會再讓 Ice 2 在登入時啟動。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";
 "app.general.language" = "語言";

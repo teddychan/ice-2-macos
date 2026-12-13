@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "캐시 및 지원 파일";
 "app.settings.windowTitle" = "%@ 설정";
 "app.general.startup" = "시작";
-"app.whatsNew.summary" = "macOS가 표시할 수 없는 앱을 위해 숨기기를 일시 정지할 수 있으며, 몇 가지 버그를 수정했습니다.";
+"app.whatsNew.summary" = "메뉴 막대 항목 목록과 로그인 시 실행 관련 문제를 수정했습니다.";
 "app.menuBar.unavailable" = "이 버전의 macOS에서는 숨길 수 없습니다. 모든 항목을 표시합니다.";
 "app.menuBar.needsAccessibility" = "메뉴 막대 항목을 숨기려면 Ice 2에 손쉬운 사용 권한이 필요합니다. 허용하기 전까지는 모든 항목이 표시됩니다.";
 "app.menuBar.timeout" = "macOS가 숨기기를 확인하지 않아 모든 항목을 표시합니다. Ice 2가 다시 시도합니다.";
@@ -48,8 +48,8 @@
 "app.whatsNew.added1" = "공증되지 않은 앱처럼 macOS가 확인할 수 없는 앱의 아이콘을 macOS가 없애는 경우, 이제 Ice 2는 그 앱이 실행되는 동안 숨기기를 일시 정지해 아이콘이 보이게 할 수 있습니다. 앱이 종료될 때까지 숨긴 항목도 함께 보입니다. Ice 2는 숨기기를 시작하기 전에 앱의 아이콘을 봐야 하므로, 이미 숨기는 중에 연 앱은 감지하지 못할 수 있습니다. 숨기기로 설정한 앱은 숨기기를 일시 정지하지 않습니다. 설정에 Ice 2가 감지한 앱이 표시되며, 잊기 버튼과 이 기능을 끄는 스위치가 있습니다.";
 "app.whatsNew.added2" = "Ice Bar나 설정에서 항목을 드래그해 순서를 바꿀 수 있습니다.";
 "app.whatsNew.removed1" = "항상 숨김 항목, 단축키, 레이아웃 프로파일, 간격, 검색, 메뉴 막대 스타일이 없어졌습니다.";
-"app.whatsNew.fixed1" = "Ice 2가 메뉴 막대 전체를 읽지 못하면 이제 다시 읽을 수 있을 때까지 모든 항목을 표시합니다.";
-"app.whatsNew.fixed2" = "Mac이 잠자기 상태일 때나 Ice 2를 종료한 후에 Ice 2가 항목을 다시 숨기지 않습니다.";
+"app.whatsNew.fixed1" = "메뉴 막대 항목에서 숨긴 항목을 보기로 바꿔도 해당 행이 몇 초 동안 사라지거나 목록에서 위치가 바뀌지 않습니다.";
+"app.whatsNew.fixed2" = "로그인 시 실행이 꺼져 있는데 로그인 시 Ice 2를 실행하는 요청이 시스템 설정에서 아직 승인을 기다리고 있으면, 이제 Ice 2가 그 요청을 취소합니다. 나중에 승인해도 로그인 시 Ice 2가 실행되지 않습니다.";
 "app.system.inputMenu" = "입력 메뉴";
 "app.system.screenSharing" = "화면 공유";
 "app.general.language" = "언어";

@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Caches et fichiers de prise en charge";
 "app.settings.windowTitle" = "Réglages de %@";
 "app.general.startup" = "Démarrage";
-"app.whatsNew.summary" = "Ice 2 peut suspendre le masquage pour les apps que macOS ne peut pas afficher, et quelques corrections.";
+"app.whatsNew.summary" = "Corrections pour la liste Éléments de la barre des menus et pour Lancer à l'ouverture de session.";
 "app.menuBar.unavailable" = "Le masquage n’est pas disponible sur cette version de macOS. Tout est affiché.";
 "app.menuBar.needsAccessibility" = "Ice 2 a besoin de l’autorisation Accessibilité pour masquer des éléments de la barre des menus. Tout reste affiché tant que vous ne l’accordez pas.";
 "app.menuBar.timeout" = "macOS n’a pas confirmé le masquage, tout est donc affiché. Ice 2 réessaiera.";
@@ -48,8 +48,8 @@
 "app.whatsNew.added1" = "Quand macOS retire l’icône d’une app qu’il ne peut pas vérifier, comme une app non notariée, Ice 2 peut désormais suspendre le masquage tant que cette app est ouverte, pour que son icône reste visible. Vos éléments masqués s’affichent aussi jusqu’à ce qu’elle quitte. Ice 2 doit voir l’icône de l’app avant de commencer à masquer : une app ouverte alors qu’il masque déjà peut lui échapper. Les apps réglées sur Masquer ne suspendent jamais le masquage. Les Réglages listent les apps détectées par Ice 2, avec Oublier et un interrupteur pour désactiver cette option.";
 "app.whatsNew.added2" = "Faites glisser les éléments dans la Ice Bar ou dans les Réglages pour changer leur ordre.";
 "app.whatsNew.removed1" = "Les éléments toujours masqués, les raccourcis, les profils de disposition, les espaceurs, la recherche et le style de la barre des menus ont disparu.";
-"app.whatsNew.fixed1" = "Quand Ice 2 ne parvient pas à lire toute la barre des menus, il affiche désormais tous les éléments jusqu’à ce qu’il puisse la relire.";
-"app.whatsNew.fixed2" = "Ice 2 ne masque plus d’éléments pendant que le Mac est en veille ni après que vous l’avez quitté.";
+"app.whatsNew.fixed1" = "Lorsque vous réglez un élément masqué sur Afficher dans Éléments de la barre des menus, sa ligne ne disparaît plus pendant plusieurs secondes et ne change plus de place dans la liste.";
+"app.whatsNew.fixed2" = "Si Lancer à l'ouverture de session est désactivé alors qu’une demande de lancement d’Ice 2 à l’ouverture de session attend encore une autorisation dans Réglages Système, Ice 2 annule désormais cette demande : l’autoriser plus tard ne lance plus Ice 2 à l’ouverture de session.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
 "app.general.language" = "Langue";
