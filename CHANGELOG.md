@@ -9,6 +9,13 @@
   It still comes back while hiding is paused or can't run. Thanks to
   [AdrianSimionov](https://github.com/AdrianSimionov)
   ([#215](https://github.com/teddychan/ice-2-macos/pull/215)).
+- **Ice 2 pauses hiding while a camera is in use, so the camera indicator always shows.** While
+  Ice 2 hides anything, macOS removes the camera indicator from the menu bar. Now, while any app
+  uses a camera, your hidden items show and so does the indicator, and Settings ▸ General says
+  why. Hiding starts again when the camera turns off. If Ice 2 can't tell whether a camera is on,
+  it doesn't hide. There's no setting for this: the indicator is how you know your camera is on.
+  Thanks to [besbes](https://github.com/besbes)
+  ([#191](https://github.com/teddychan/ice-2-macos/pull/191)).
 
 ### Fixed
 
