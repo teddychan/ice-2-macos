@@ -1412,6 +1412,30 @@ struct MacOSHiddenAppsNewcomerTests {
         #expect(askedNextDay, "the bundle's cooldown has run out")
         #expect(MacOSHiddenApps.bundleCooldown == .seconds(24 * 60 * 60))
     }
+
+    /// A checked helper relaunches, and a baseline taken for something else (another app, a
+    /// wake) sees the new process: it had no check of its own, so its bundle's cooldown still
+    /// holds; the 30-minute recheck is only for a process that was itself checked.
+    @Test func aRelaunchSeenByAnUnrelatedBaselineStillWaitsForItsBundle() {
+        var apps = MacOSHiddenApps()
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess]))
+        let first = MacOSHiddenApps.Process(pid: 900, launched: Date(timeIntervalSince1970: 100))
+        let asked = apps.checkNewcomers([first: unverified], now: start)
+        #expect(asked)
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess, unverified: first]))
+
+        let relaunched = MacOSHiddenApps.Process(pid: 901, launched: Date(timeIntervalSince1970: 700))
+        let unrelated = start + .seconds(10 * 60)
+        _ = apps.record(observation(
+            onScreen: [stats: 700], hiding: .nothing, running: [stats: statsProcess, unverified: relaunched], at: unrelated
+        ))
+
+        let afterRecheckDelay = apps.checkNewcomers([relaunched: unverified], now: unrelated + MacOSHiddenApps.recheckDelay)
+        #expect(!afterRecheckDelay, "an incidental baseline gives no 30-minute recheck")
+        let cooldown = start + MacOSHiddenApps.bundleCooldown
+        let atCooldown = apps.checkNewcomers([relaunched: unverified], now: cooldown)
+        #expect(atCooldown, "the bundle's cooldown has run out")
+    }
 }
 
 /// The newcomer check in the controller: it releases the assertion for a read, but never while

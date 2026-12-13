@@ -153,10 +153,15 @@ struct MacOSHiddenApps: Equatable {
             guard !cleared.contains(process), newcomerChecks[process, default: 0] < Self.maxChecksPerProcess else {
                 return false
             }
-            if let seen = seenSettledWithoutAssertion[process] {
+            let seen = seenSettledWithoutAssertion[process]
+            // Only a process that was itself checked retries after the recheck delay. One that a
+            // baseline merely happened to see (taken for another app, or after a wake) still goes
+            // by its bundle's cooldown, so a relaunch can't skip it.
+            if newcomerChecks[process, default: 0] > 0, let seen {
                 return now - seen >= Self.recheckDelay
             }
-            return newcomerBundlesChecked[bundle].map { now - $0 >= Self.bundleCooldown } ?? true
+            let bundleReady = newcomerBundlesChecked[bundle].map { now - $0 >= Self.bundleCooldown } ?? true
+            return bundleReady && (seen.map { now - $0 >= Self.recheckDelay } ?? true)
         }
         guard !waiting.isEmpty else {
             return false
