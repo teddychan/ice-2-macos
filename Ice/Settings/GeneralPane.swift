@@ -103,9 +103,6 @@ private struct GeneralPaneView: View {
                     Label(L("app.general.items.addApp"), systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
-                .sheet(isPresented: $isAddingApp) {
-                    AddAppSheet(model: model)
-                }
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("app.general.items.note"))
@@ -115,7 +112,26 @@ private struct GeneralPaneView: View {
                 }
             }
         }
+        // On the form, not the Add App button: the form builds rows only as they scroll in.
+        .sheet(isPresented: $isAddingApp) {
+            AddAppSheet(model: model)
+        }
+        #if DEBUG
+        // A debug route (DebugLaunchRoute) asks for the sheet, as a click on Add App does.
+        .onAppear(perform: takeDebugAddAppRequest)
+        .onChange(of: DebugAddAppRequests.shared.opensAddApp) { takeDebugAddAppRequest() }
+        #endif
     }
+
+    #if DEBUG
+    private func takeDebugAddAppRequest() {
+        let requests = DebugAddAppRequests.shared
+        if requests.opensAddApp {
+            requests.opensAddApp = false
+            isAddingApp = true
+        }
+    }
+    #endif
 }
 
 private struct ItemRow: View {
