@@ -71,7 +71,7 @@ struct AddAppSheet: View {
         }
         .padding(20)
         .frame(width: 480)
-        .onAppear { candidates = model.addAppCandidates() }
+        .task { candidates = await model.addAppCandidates() }
         .dragonLocalized()
     }
 
@@ -84,9 +84,11 @@ struct AddAppSheet: View {
             return
         }
         let app = candidate.app
-        let resolved = model.resolve(URL(fileURLWithPath: app.path))
-            ?? ResolvedApp(bundle: app.bundle, name: app.name, path: app.path, helpers: [])
-        add(resolved)
+        Task {
+            let resolved = await model.resolve(URL(fileURLWithPath: app.path))
+                ?? ResolvedApp(bundle: app.bundle, name: app.name, path: app.path, helpers: [])
+            add(resolved)
+        }
     }
 
     /// Finder, from /Applications, with hidden folders shown so an app in a Library folder can
@@ -95,19 +97,25 @@ struct AddAppSheet: View {
         guard let url = AddAppPanel.pick() else {
             return
         }
-        guard let resolved = model.resolve(url) else {
-            return
+        Task {
+            guard let resolved = await model.resolve(url) else {
+                return
+            }
+            add(resolved)
         }
-        guard !Constants.isIceBundleID(resolved.bundle) else {
-            message = L("app.addApp.iceCantHideItself")
-            return
-        }
-        add(resolved)
     }
 
+    /// Adds an eligible app and closes the sheet, or says why the app can't be added.
     private func add(_ app: ResolvedApp) {
-        model.add(app, as: visibility)
-        dismiss()
+        switch AddedAppEligibility(bundle: app.bundle) {
+        case .eligible:
+            model.add(app, as: visibility)
+            dismiss()
+        case .ice:
+            message = L("app.addApp.iceCantHideItself")
+        case .apple:
+            message = L("app.addApp.appleApp")
+        }
     }
 }
 

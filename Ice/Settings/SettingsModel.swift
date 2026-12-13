@@ -46,6 +46,17 @@ final class SettingsModel {
     /// Watches app launches for helpers of added apps (see ``watchLaunches()``).
     @ObservationIgnored private var launchObserver: NSObjectProtocol?
 
+    /// The added apps not found on this Mac at the last disk check (see
+    /// ``checkAddedAppsOnDisk()``). Not saved.
+    private(set) var missingAddedApps: Set<String> = []
+    /// The saved paths the last disk check found holding their added app. Not saved.
+    private(set) var presentAddedPaths: Set<String> = []
+    @ObservationIgnored private var isCheckingDisk = false
+    @ObservationIgnored private var needsDiskCheck = false
+
+    /// The Add App sheet's parent app names, by the parent's path.
+    @ObservationIgnored private var parentNames: [String: String] = [:]
+
     /// Called when the hidden set or the apps that pause hiding change, so the menu bar follows.
     @ObservationIgnored var onHiddenChange: () -> Void = {}
 
@@ -130,6 +141,7 @@ final class SettingsModel {
         self.hiddenByMacOS = hiddenByMacOS
         self.controlCenterIconsHiddenByMacOS = controlCenterIconsHiddenByMacOS
         settings.merge(discovered: items)
+        checkAddedAppsOnDisk()
     }
 
     /// Remembers which apps' icons macOS drops while Ice hides (see ``MacOSHiddenApps``).
@@ -158,13 +170,24 @@ final class SettingsModel {
     }
 
     /// Whether `item` is an app Ice learned that macOS drops, so Settings offers to forget it.
+    /// An added app's row stands for its helpers too, which may be the bundle Ice learned.
     func isAppMacOSHides(_ item: MenuBarItem) -> Bool {
-        item.bundleIdentifier.map { settings.rememberedAppsMacOSHides[$0] != nil } ?? false
+        !settings.bundles(of: item).isDisjoint(with: settings.rememberedAppsMacOSHides.keys)
     }
 
-    /// Whether `item` shows only because hiding is paused for it.
+    /// Whether `item` (or, for an added app, one of its helpers) shows only because hiding is
+    /// paused for it.
     func isPausingHiding(_ item: MenuBarItem) -> Bool {
-        item.bundleIdentifier.map(pausedFor.contains) ?? false
+        !settings.bundles(of: item).isDisjoint(with: pausedFor)
+    }
+
+    /// What Forget on `item`'s row forgets: each of its bundles Ice learned or pauses for, so an
+    /// added app's helper is forgotten from the app's row.
+    func forgetTargets(for item: MenuBarItem) -> [MenuBarItem] {
+        settings.bundles(of: item)
+            .filter { settings.rememberedAppsMacOSHides[$0] != nil || pausedFor.contains($0) }
+            .sorted()
+            .compactMap { MenuBarItem(id: "bundle:\($0)", name: item.name) }
     }
 
     var pausesHidingForAppsMacOSHides: Bool {
@@ -193,7 +216,8 @@ final class SettingsModel {
     /// Whether `item`'s row gives the cause: macOS hides its icon now, or would if hiding weren't
     /// paused for it, or Ice remembers that it does.
     func isHiddenByMacOS(_ item: MenuBarItem) -> Bool {
-        macOSHidesItemIDs.contains(item.id) && !isHidden(item)
+        let ids = settings.bundles(of: item).map { "bundle:\($0)" }
+        return (macOSHidesItemIDs.contains(item.id) || !macOSHidesItemIDs.isDisjoint(with: ids)) && !isHidden(item)
     }
 
     func isHidden(_ item: MenuBarItem) -> Bool {
@@ -243,7 +267,7 @@ final class SettingsModel {
 
     /// Whether macOS keys `item`'s app by name, so the Ice Bar can't show it and says so.
     func isKeyedByName(_ item: MenuBarItem) -> Bool {
-        settings.isKeyedByName(item)
+        settings.isKeyedByName(item, runningBundles: Self.runningBundles())
     }
 
     /// Applies a drop in the Ice Bar: `item` takes `target`'s place.
@@ -304,9 +328,9 @@ final class SettingsModel {
             return nil
         }
         guard settings.isRunning(item, runningBundles: Self.runningBundles()) else {
-            let installed = FileManager.default.fileExists(atPath: app.path)
-                || NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil
-            return installed ? .notRunning : .notFound
+            // From the last check off the main actor (see ``checkAddedAppsOnDisk()``); until
+            // it has run, an app counts as found.
+            return missingAddedApps.contains(bundle) ? .notFound : .notRunning
         }
         let onScreen = Set(discovered.compactMap(\.bundleIdentifier))
         guard
@@ -321,6 +345,7 @@ final class SettingsModel {
     /// Adds an app picked in the Add App sheet.
     func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
         settings.add(app, as: visibility)
+        checkAddedAppsOnDisk()
     }
 
     /// Remove on an added row: the app leaves the list and hiding.
@@ -338,26 +363,97 @@ final class SettingsModel {
             return
         }
         settings.relocate(bundle, to: app)
+        checkAddedAppsOnDisk()
     }
 
-    /// The running apps the Add App sheet lists.
-    func addAppCandidates() -> [AddAppCandidate] {
+    /// The running apps the Add App sheet lists. Reading their parents' names touches the disk,
+    /// so it runs off the main actor; the names are cached by path.
+    func addAppCandidates() async -> [AddAppCandidate] {
         let seen = Set((settings.order + discovered.map(\.id)).compactMap { MenuBarItem(id: $0, name: "")?.bundleIdentifier })
-        return AddAppCandidate.list(running: Self.runningApps(), seenWithIcon: seen, added: Set(settings.addedApps.keys))
+        let added = Set(settings.addedApps.keys).union(settings.helperOwners.keys)
+        let running = Self.runningApps()
+        let cached = parentNames
+        let (list, names) = await Task.detached(priority: .userInitiated) {
+            var names = cached
+            let list = AddAppCandidate.list(running: running, seenWithIcon: seen, added: added) { path in
+                guard let parent = AppResolver.parentApp(of: path) else {
+                    return nil
+                }
+                if let name = names[parent] {
+                    return name
+                }
+                let name = AppResolver.name(of: parent)
+                names[parent] = name
+                return name
+            }
+            return (list, names)
+        }.value
+        parentNames = names
+        return list
     }
 
-    /// Resolves an app picked in the sheet or in Finder, with the running apps inside it.
-    func resolve(_ url: URL) -> ResolvedApp? {
-        AppResolver.resolve(url, running: Self.runningApps())
+    /// Resolves an app picked in the sheet or in Finder, with the running apps inside it, off the
+    /// main actor.
+    func resolve(_ url: URL) async -> ResolvedApp? {
+        let running = Self.runningApps()
+        return await Task.detached(priority: .userInitiated) {
+            AppResolver.resolve(url, running: running)
+        }.value
     }
 
-    /// Adopts helpers of added apps as they launch, before the menu bar controller's debounced
-    /// look at the running apps, so a helper launched later is hidden from its first frame.
+    /// Checks off the main actor which added apps are on this Mac: the same app still at its
+    /// saved path, or a copy Launch Services knows. The result is kept in ``missingAddedApps``;
+    /// one check runs at a time, and a request during one runs again after it.
+    func checkAddedAppsOnDisk() {
+        guard !isCheckingDisk else {
+            needsDiskCheck = true
+            return
+        }
+        let apps = settings.addedApps
+        guard !apps.isEmpty else {
+            if !missingAddedApps.isEmpty {
+                missingAddedApps = []
+            }
+            return
+        }
+        isCheckingDisk = true
+        Task {
+            let (missing, present) = await Task.detached(priority: .utility) {
+                var missing = Set<String>()
+                var present = Set<String>()
+                for (bundle, app) in apps {
+                    if AppResolver.isSameApp(at: app.path, bundle: bundle) {
+                        present.insert(app.path)
+                    } else if NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) == nil {
+                        missing.insert(bundle)
+                    }
+                }
+                return (missing, present)
+            }.value
+            if present != presentAddedPaths {
+                presentAddedPaths = present
+            }
+            ItemAppearance.confirmedAddedPaths = present
+            if missing != missingAddedApps {
+                missingAddedApps = missing
+            }
+            isCheckingDisk = false
+            if needsDiskCheck {
+                needsDiskCheck = false
+                checkAddedAppsOnDisk()
+            }
+        }
+    }
+
+    /// Adopts helpers of added apps as they launch (see ``AppResolver/adoptions(running:addedApps:)``),
+    /// so a helper launched later hides with its app. The disk is read off the main actor, which
+    /// usually finishes before the menu bar controller's debounced look at the running apps.
     func watchLaunches() {
         guard launchObserver == nil else {
             return
         }
-        settings.adoptHelpers(running: Self.runningApps())
+        adoptHelpers(running: Self.runningApps())
+        checkAddedAppsOnDisk()
         launchObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didLaunchApplicationNotification,
             object: nil,
@@ -366,10 +462,26 @@ final class SettingsModel {
             let launched = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
                 .flatMap(Self.runningApp)
             MainActor.assumeIsolated {
-                guard let self, let launched, !self.settings.addedApps.isEmpty else {
+                guard let self, let launched else {
                     return
                 }
-                self.settings.adoptHelpers(running: [launched])
+                self.adoptHelpers(running: [launched])
+            }
+        }
+    }
+
+    /// Finds, off the main actor, which of `running` belong inside added apps, and adds them.
+    func adoptHelpers(running: [RunningApp]) {
+        let apps = settings.addedApps
+        guard !apps.isEmpty, !running.isEmpty else {
+            return
+        }
+        Task {
+            let adoptions = await Task.detached(priority: .userInitiated) {
+                AppResolver.adoptions(running: running, addedApps: apps)
+            }.value
+            if !adoptions.isEmpty {
+                settings.adopt(adoptions)
             }
         }
     }

@@ -18,6 +18,9 @@ enum ItemAppearance {
     private static var icons = [String: NSImage]()
     /// Replaced by tests with a fixture source.
     static var inputSource = InputSourceAppearance()
+    /// The added apps' paths the last disk check found holding the app (see
+    /// `SettingsModel.checkAddedAppsOnDisk()`), so drawing an icon never probes the disk.
+    static var confirmedAddedPaths = Set<String>()
 
     static func icon(for item: MenuBarItem) -> NSImage {
         if item.bundleIdentifier == "com.apple.TextInputMenuAgent" {
@@ -29,8 +32,9 @@ enum ItemAppearance {
         let image: NSImage
         if let bundle = item.bundleIdentifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
             image = NSWorkspace.shared.icon(forFile: url.path)
-        } else if let path = item.appPath, FileManager.default.fileExists(atPath: path) {
-            // An added app Launch Services doesn't know, such as one in a Library folder.
+        } else if let path = item.appPath, confirmedAddedPaths.contains(path) {
+            // An added app Launch Services doesn't know, such as one in a Library folder, once a
+            // check off the main actor found it there.
             image = NSWorkspace.shared.icon(forFile: path)
         } else if item.appPath != nil {
             // An added app that isn't on this Mac: not cached, so it shows once it's located.

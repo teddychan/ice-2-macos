@@ -78,6 +78,7 @@
 "app.addApp.allIcons" = "Применяется ко всем значкам этого приложения в строке меню.";
 "app.addApp.add" = "Добавить";
 "app.addApp.iceCantHideItself" = "Ice 2 не может скрыть сам себя.";
+"app.addApp.appleApp" = "Ice 2 не скрывает приложения Apple.";
 "app.general.items.remove" = "Удалить";
 "app.general.items.locate" = "Найти…";
 "app.general.items.notRunning" = "Не запущено. Применится при открытии.";

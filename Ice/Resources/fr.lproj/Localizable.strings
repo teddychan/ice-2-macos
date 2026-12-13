@@ -78,6 +78,7 @@
 "app.addApp.allIcons" = "S’applique à toutes les icônes de la barre des menus de cette app.";
 "app.addApp.add" = "Ajouter";
 "app.addApp.iceCantHideItself" = "Ice 2 ne peut pas se masquer lui-même.";
+"app.addApp.appleApp" = "Ice 2 ne masque pas les apps d’Apple.";
 "app.general.items.remove" = "Supprimer";
 "app.general.items.locate" = "Localiser…";
 "app.general.items.notRunning" = "Pas ouverte. S’applique à son ouverture.";

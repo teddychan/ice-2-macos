@@ -78,6 +78,7 @@
 "app.addApp.allIcons" = "이 앱의 모든 메뉴 막대 아이콘에 적용됩니다.";
 "app.addApp.add" = "추가";
 "app.addApp.iceCantHideItself" = "Ice 2는 자신을 숨길 수 없습니다.";
+"app.addApp.appleApp" = "Ice 2는 Apple 앱을 숨기지 않습니다.";
 "app.general.items.remove" = "제거";
 "app.general.items.locate" = "찾기…";
 "app.general.items.notRunning" = "실행 중이 아닙니다. 열리면 적용됩니다.";

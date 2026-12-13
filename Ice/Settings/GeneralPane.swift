@@ -152,8 +152,11 @@ private struct ItemRow: View {
             // Learning can be wrong; forgetting one app resumes hiding without turning the
             // whole pause off.
             if model.isAppMacOSHides(item) || model.isPausingHiding(item) {
-                Button(L("app.general.items.forget")) { menuBar.forget(item) }
-                    .help(L("app.general.items.forgetHelp"))
+                Button(L("app.general.items.forget")) {
+                    // An added app's row forgets the helper Ice learned, not just the app.
+                    model.forgetTargets(for: item).forEach(menuBar.forget)
+                }
+                .help(L("app.general.items.forgetHelp"))
             }
             Picker(ItemAppearance.name(for: item), selection: Binding(
                 get: { model.visibility(of: item) },
@@ -191,10 +194,16 @@ private struct ItemRow: View {
 
     /// Locate…: points the row at the app where it is now.
     private func locate() {
-        guard let url = AddAppPanel.pick(), let app = model.resolve(url), !Constants.isIceBundleID(app.bundle) else {
+        guard let url = AddAppPanel.pick() else {
             return
         }
-        model.relocate(item, to: app)
+        Task {
+            // The model refuses an app that can't be added before it changes anything.
+            guard let app = await model.resolve(url) else {
+                return
+            }
+            model.relocate(item, to: app)
+        }
     }
 }
 

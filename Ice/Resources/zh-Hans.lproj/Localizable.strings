@@ -78,6 +78,7 @@
 "app.addApp.allIcons" = "应用于此 App 的所有菜单栏图标。";
 "app.addApp.add" = "添加";
 "app.addApp.iceCantHideItself" = "Ice 2 无法隐藏自己。";
+"app.addApp.appleApp" = "Ice 2 不会隐藏 Apple 的 App。";
 "app.general.items.remove" = "移除";
 "app.general.items.locate" = "查找…";
 "app.general.items.notRunning" = "未在运行，打开时应用。";

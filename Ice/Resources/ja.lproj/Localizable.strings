@@ -78,6 +78,7 @@
 "app.addApp.allIcons" = "このアプリのすべてのメニューバーアイコンに適用されます。";
 "app.addApp.add" = "追加";
 "app.addApp.iceCantHideItself" = "Ice 2 は自分自身を非表示にできません。";
+"app.addApp.appleApp" = "Ice 2 は Apple のアプリを非表示にしません。";
 "app.general.items.remove" = "削除";
 "app.general.items.locate" = "場所を指定…";
 "app.general.items.notRunning" = "実行されていません。開いたときに適用されます。";

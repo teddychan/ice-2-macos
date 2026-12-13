@@ -169,31 +169,72 @@ struct AddedAppsTests {
     // MARK: Helpers launched later
 
     @Test func aHelperLaunchedFromInsideTheAppJoinsIt() {
+        let folder = TestAppFolder()
+        let app = folder.app("Gemini.app", bundle: gemini.bundle)
         var settings = IceSettings()
-        settings.add(gemini, as: .hide)
+        settings.add(ResolvedApp(bundle: gemini.bundle, name: "Gemini", path: app.path, helpers: gemini.helpers), as: .hide)
+        let updater = RunningApp(bundle: "com.google.GeminiUpdater", path: app.path + "/Contents/Library/Updater.app", name: "Updater")
+        let running = [updater, RunningApp(bundle: "com.other.App", path: app.path + " Other.app", name: "Other")]
 
-        let adopted = settings.adoptHelpers(running: [
-            RunningApp(bundle: "com.google.GeminiUpdater", path: "/Applications/Gemini.app/Contents/Library/Updater.app", name: "Updater"),
-            RunningApp(bundle: "com.other.App", path: "/Applications/Gemini Other.app", name: "Other"),
-        ])
+        let adopted = settings.adopt(AppResolver.adoptions(running: running, addedApps: settings.addedApps))
 
         #expect(adopted)
         #expect(settings.addedApps[gemini.bundle]?.helpers == ["com.google.GeminiAppLauncher", "com.google.GeminiUpdater"])
         #expect(settings.isHidden("bundle:com.google.GeminiUpdater"))
         #expect(!settings.isHidden("bundle:com.other.App"))
-        let again = settings.adoptHelpers(running: [
-            RunningApp(bundle: "com.google.GeminiUpdater", path: "/Applications/Gemini.app/Contents/Library/Updater.app", name: "Updater"),
-        ])
+        let again = settings.adopt(AppResolver.adoptions(running: [updater], addedApps: settings.addedApps))
         #expect(!again, "an adopted helper joins once")
     }
 
-    @Test func iceIsNeverAdoptedAsAHelper() {
+    @Test func iceAndAppleAppsAreNeverAdoptedAsHelpers() {
+        let folder = TestAppFolder()
+        let app = folder.app("Gemini.app", bundle: gemini.bundle)
         var settings = IceSettings()
-        settings.add(gemini, as: .hide)
+        settings.add(ResolvedApp(bundle: gemini.bundle, name: "Gemini", path: app.path, helpers: []), as: .hide)
 
-        settings.adoptHelpers(running: [RunningApp(bundle: "com.dragonapp.ice", path: "/Applications/Gemini.app/Contents/Ice 2.app", name: "Ice 2")])
+        let adoptions = AppResolver.adoptions(running: [
+            RunningApp(bundle: "com.dragonapp.ice", path: app.path + "/Contents/Ice 2.app", name: "Ice 2"),
+            RunningApp(bundle: "com.apple.Safari", path: app.path + "/Contents/Safari.app", name: "Safari"),
+        ], addedApps: settings.addedApps)
+        settings.adopt(["com.google.GeminiMacOS": ["com.apple.Safari", "com.dragonapp.ice.debug"]])
 
-        #expect(settings.addedApps[gemini.bundle]?.helpers == ["com.google.GeminiAppLauncher"])
+        #expect(adoptions.isEmpty)
+        #expect(settings.addedApps[gemini.bundle]?.helpers == [])
+    }
+
+    /// Finding 2: a different app now at the saved path is not the added app, so running apps
+    /// inside it are not adopted.
+    @Test func noHelperIsAdoptedFromAnAppThatReplacedTheAddedOne() {
+        let folder = TestAppFolder()
+        let app = folder.app("Gemini.app", bundle: "com.other.Replacement")
+        var settings = IceSettings()
+        settings.add(ResolvedApp(bundle: gemini.bundle, name: "Gemini", path: app.path, helpers: []), as: .hide)
+
+        let adoptions = AppResolver.adoptions(
+            running: [RunningApp(bundle: "com.other.Helper", path: app.path + "/Contents/Helpers/H.app", name: "H")],
+            addedApps: settings.addedApps
+        )
+
+        #expect(adoptions.isEmpty)
+    }
+
+    /// Finding 2: a running path whose text lies inside the app but which resolves outside it
+    /// (through a link in the app) is not adopted.
+    @Test func aRunningPathThroughALinkOutOfTheAppIsNotAdopted() throws {
+        let folder = TestAppFolder()
+        let app = folder.app("Gemini.app", bundle: gemini.bundle)
+        let outside = folder.url.appendingPathComponent("Outside")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: app.appendingPathComponent("Contents/Out"), withDestinationURL: outside)
+        var settings = IceSettings()
+        settings.add(ResolvedApp(bundle: gemini.bundle, name: "Gemini", path: app.path, helpers: []), as: .hide)
+
+        let adoptions = AppResolver.adoptions(
+            running: [RunningApp(bundle: "com.other.Helper", path: app.path + "/Contents/Out/H.app", name: "H")],
+            addedApps: settings.addedApps
+        )
+
+        #expect(adoptions.isEmpty)
     }
 
     @Test func anOlderBuildsShowIsCarriedToTheHelpers() {
@@ -243,22 +284,123 @@ struct AddedAppsTests {
         settings.add(gemini, as: .hide)
         let item = settings.listedItems(discovered: [])[0]
 
-        #expect(settings.revealTarget(for: item, runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"]).id == "bundle:com.google.GeminiAppLauncher")
-        #expect(settings.revealTarget(for: item, runningBundles: ["com.google.GeminiMacOS"]).id == item.id)
+        let both: Set<String> = ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"]
 
-        settings.addedApps[gemini.bundle]?.iconBundle = "com.google.GeminiMacOS"
-        #expect(settings.revealTarget(for: item, runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"]).id == item.id)
+        // No evidence: the app itself when it runs, else its one running helper.
+        #expect(settings.revealTarget(for: item, runningBundles: both).id == item.id)
+        #expect(settings.revealTarget(for: item, runningBundles: ["com.google.GeminiAppLauncher"]).id == "bundle:com.google.GeminiAppLauncher")
+
+        // The bundle seen drawing the icon wins while it runs.
+        settings.addedApps[gemini.bundle]?.iconBundle = "com.google.GeminiAppLauncher"
+        #expect(settings.revealTarget(for: item, runningBundles: both).id == "bundle:com.google.GeminiAppLauncher")
+        #expect(settings.revealTarget(for: item, runningBundles: ["com.google.GeminiMacOS"]).id == item.id)
         #expect(settings.revealTarget(for: dropbox, runningBundles: ["com.getdropbox.dropbox"]) == dropbox)
+    }
+
+    /// Finding 6: with two running helpers and no evidence, none is guessed.
+    @Test func twoRunningHelpersWithNoEvidenceNameNoOwner() {
+        var settings = IceSettings()
+        settings.add(ResolvedApp(bundle: gemini.bundle, name: "Gemini", path: gemini.path, helpers: ["com.a.One", "com.a.Two"]), as: .hide)
+        let item = settings.listedItems(discovered: [])[0]
+        settings.recordAppsMacOSHides(learned: ["com.a.Two": "1"])
+
+        #expect(settings.iconOwner(of: item, runningBundles: ["com.a.One"]) == "com.a.One")
+        settings.recordAppsMacOSHides(learned: [:], forgotten: ["com.a.Two"])
+        #expect(settings.iconOwner(of: item, runningBundles: ["com.a.One", "com.a.Two"]) == nil)
+        #expect(settings.revealTarget(for: item, runningBundles: ["com.a.One", "com.a.Two"]) == item)
     }
 
     @Test func anAppMacOSKeysByNameIsMarkedInTheIceBar() {
         var settings = IceSettings()
         settings.add(gemini, as: .hide)
         settings.recordAppsMacOSHides(learned: ["com.google.GeminiAppLauncher": "1"])
+        let item = MenuBarItem(id: "bundle:com.google.GeminiMacOS", name: "")!
 
-        #expect(settings.isKeyedByName(MenuBarItem(id: "bundle:com.google.GeminiMacOS", name: "")!))
-        #expect(!settings.isKeyedByName(dropbox))
-        #expect(!settings.isKeyedByName(MenuBarItem(id: "system:6", name: "")!))
+        #expect(settings.isKeyedByName(item, runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"]))
+        #expect(!settings.isKeyedByName(dropbox, runningBundles: ["com.getdropbox.dropbox"]))
+        #expect(!settings.isKeyedByName(MenuBarItem(id: "system:6", name: "")!, runningBundles: []))
+    }
+
+    /// Finding 6: the caption follows the bundle that draws the icon, not any sibling Ice
+    /// learned. Here the app itself draws it, and a helper that isn't running was learned.
+    @Test func aLearnedSiblingDoesNotCaptionTheAppThatDrawsTheIcon() {
+        var settings = IceSettings()
+        settings.add(gemini, as: .hide)
+        settings.recordAppsMacOSHides(learned: ["com.google.GeminiAppLauncher": "1"])
+        settings.addedApps[gemini.bundle]?.iconBundle = "com.google.GeminiMacOS"
+        let item = MenuBarItem(id: "bundle:com.google.GeminiMacOS", name: "")!
+
+        #expect(!settings.isKeyedByName(item, runningBundles: ["com.google.GeminiMacOS"]))
+        #expect(!settings.isKeyedByName(item, runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"]))
+    }
+
+    // MARK: Eligibility
+
+    /// Finding 1: Apple's apps can't be added, by any way in.
+    @Test func appleAppsAreNeverAdded() {
+        var settings = IceSettings()
+        settings.add(ResolvedApp(bundle: "com.apple.Safari", name: "Safari", path: "/Applications/Safari.app", helpers: []), as: .hide)
+
+        #expect(settings.addedApps.isEmpty)
+        #expect(settings.hidden.isEmpty)
+        #expect(settings.order.isEmpty)
+        #expect(AddedAppEligibility(bundle: "com.apple.Safari") == .apple)
+        #expect(AddedAppEligibility(bundle: "com.apple.MenuBarAgent") == .apple)
+        #expect(AddedAppEligibility(bundle: "com.dragonapp.ice.debug") == .ice)
+        #expect(AddedAppEligibility(bundle: "com.google.GeminiMacOS") == .eligible)
+    }
+
+    /// Finding 1: Locate… to an Apple app changes nothing, and the old row stays.
+    @Test func locatingAnAppleAppLeavesTheRowAsItWas() {
+        var settings = IceSettings()
+        settings.add(gemini, as: .invisible)
+        let before = settings
+
+        settings.relocate(gemini.bundle, to: ResolvedApp(bundle: "com.apple.Safari", name: "Safari", path: "/Applications/Safari.app", helpers: []))
+        settings.relocate(gemini.bundle, to: ResolvedApp(bundle: "com.dragonapp.ice", name: "Ice 2", path: "/Applications/Ice 2.app", helpers: []))
+
+        #expect(settings == before)
+    }
+
+    /// Finding 1: an Apple helper in the picked app is never taken.
+    @Test func appleHelpersAreNotTaken() {
+        var settings = IceSettings()
+        settings.add(ResolvedApp(bundle: gemini.bundle, name: "Gemini", path: gemini.path, helpers: ["com.apple.Helper", "com.google.GeminiAppLauncher"]), as: .hide)
+
+        #expect(settings.addedApps[gemini.bundle]?.helpers == ["com.google.GeminiAppLauncher"])
+        #expect(!settings.isHidden("bundle:com.apple.Helper"))
+    }
+
+    // MARK: Helper added before its app
+
+    /// Finding 4: a helper added on its own, then its app: the helper becomes part of the app,
+    /// with no rule of its own left behind.
+    @Test func aHelperAddedBeforeItsAppJoinsIt() {
+        var settings = IceSettings()
+        settings.add(ResolvedApp(bundle: "com.google.GeminiAppLauncher", name: "Launcher", path: "/Applications/Gemini.app/Contents/Helpers/GeminiAppLauncher.app", helpers: ["com.google.GeminiDeep"]), as: .invisible)
+
+        settings.add(gemini, as: .hide)
+
+        #expect(settings.addedApps.keys.sorted() == [gemini.bundle])
+        #expect(settings.addedApps[gemini.bundle]?.helpers == ["com.google.GeminiAppLauncher", "com.google.GeminiDeep"])
+        #expect(settings.order == ["bundle:com.google.GeminiMacOS"])
+        #expect(settings.visibility(of: "bundle:com.google.GeminiAppLauncher") == .hide)
+        #expect(settings.listedItems(discovered: []).map(\.id) == ["bundle:com.google.GeminiMacOS"])
+
+        settings.setVisibility(.show, for: "bundle:com.google.GeminiMacOS")
+        #expect(settings.hidden.isEmpty, "every rule is reachable from the app's row")
+    }
+
+    /// Finding 4: picking a helper of an app already added sets that app's choice.
+    @Test func addingAHelperOfAnAddedAppSetsTheAppsChoice() {
+        var settings = IceSettings()
+        settings.add(gemini, as: .hide)
+
+        settings.add(ResolvedApp(bundle: "com.google.GeminiAppLauncher", name: "Launcher", path: "/x", helpers: []), as: .invisible)
+
+        #expect(settings.addedApps.keys.sorted() == [gemini.bundle])
+        #expect(settings.visibility(of: "bundle:com.google.GeminiMacOS") == .invisible)
+        #expect(settings.visibility(of: "bundle:com.google.GeminiAppLauncher") == .invisible)
     }
 
     // MARK: Storage
@@ -288,33 +430,35 @@ struct AddedAppsTests {
     }
 }
 
+/// A throwaway folder that holds fake app bundles.
+final class TestAppFolder {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("IceTests-AppResolver-\(UUID().uuidString)")
+
+    init() {
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    @discardableResult
+    func app(_ path: String, bundle: String?, name: String? = nil) -> URL {
+        let app = url.appendingPathComponent(path)
+        let contents = app.appendingPathComponent("Contents")
+        try? FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        var info: [String: Any] = [:]
+        info["CFBundleIdentifier"] = bundle
+        info["CFBundleName"] = name
+        let data = try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try? data?.write(to: contents.appendingPathComponent("Info.plist"))
+        return app
+    }
+}
+
 /// Reading an app picked in Finder: its identifier, name and helper apps.
 struct AppResolverTests {
-    /// A throwaway folder that holds fake app bundles.
-    private final class Folder {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("IceTests-AppResolver-\(UUID().uuidString)")
-
-        init() {
-            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        }
-
-        deinit {
-            try? FileManager.default.removeItem(at: url)
-        }
-
-        @discardableResult
-        func app(_ path: String, bundle: String?, name: String? = nil) -> URL {
-            let app = url.appendingPathComponent(path)
-            let contents = app.appendingPathComponent("Contents")
-            try? FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-            var info: [String: Any] = [:]
-            info["CFBundleIdentifier"] = bundle
-            info["CFBundleName"] = name
-            let data = try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-            try? data?.write(to: contents.appendingPathComponent("Info.plist"))
-            return app
-        }
-    }
+    private typealias Folder = TestAppFolder
 
     @Test func findsHelpersInEveryHelperFolderTwoLevelsDeep() {
         let folder = Folder()
@@ -349,6 +493,62 @@ struct AppResolverTests {
         try FileManager.default.createSymbolicLink(at: helpers.appendingPathComponent("Other.app"), withDestinationURL: outside)
 
         #expect(AppResolver.resolve(app)?.helpers == [])
+    }
+
+    /// Finding 2: a helper folder that is a link to a folder outside the app is not listed.
+    @Test func aLinkedHelperFolderOutsideTheAppIsNotListed() throws {
+        let folder = Folder()
+        let app = folder.app("Gemini.app", bundle: "com.google.GeminiMacOS")
+        folder.app("Elsewhere/Outside.app", bundle: "com.other.Outside")
+        try FileManager.default.createSymbolicLink(
+            at: app.appendingPathComponent("Contents/Helpers"),
+            withDestinationURL: folder.url.appendingPathComponent("Elsewhere")
+        )
+
+        #expect(AppResolver.resolve(app)?.helpers == [])
+    }
+
+    /// Finding 2: an Info.plist that links out of the app is not read, for the app or a helper.
+    @Test func aLinkedInfoPlistOutsideTheAppIsNotRead() throws {
+        let folder = Folder()
+        let outside = folder.app("Outside.app", bundle: "com.other.Outside")
+        let outsidePlist = outside.appendingPathComponent("Contents/Info.plist")
+        let app = folder.url.appendingPathComponent("Linked.app")
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: app.appendingPathComponent("Contents/Info.plist"), withDestinationURL: outsidePlist)
+        let host = folder.app("Host.app", bundle: "com.example.host")
+        let helper = host.appendingPathComponent("Contents/Helpers/H.app/Contents")
+        try FileManager.default.createDirectory(at: helper, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: helper.appendingPathComponent("Info.plist"), withDestinationURL: outsidePlist)
+
+        #expect(AppResolver.resolve(app) == nil)
+        #expect(AppResolver.resolve(host)?.helpers == [])
+    }
+
+    /// Finding 3: an Info.plist that isn't a regular file of a sane size is not read.
+    @Test func anOversizedOrIrregularInfoPlistIsNotRead() throws {
+        let folder = Folder()
+        let big = folder.url.appendingPathComponent("Big.app/Contents")
+        try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
+        try Data(count: AppResolver.maxInfoSize + 1).write(to: big.appendingPathComponent("Info.plist"))
+        let odd = folder.url.appendingPathComponent("Odd.app/Contents/Info.plist")
+        try FileManager.default.createDirectory(at: odd, withIntermediateDirectories: true)
+
+        #expect(AppResolver.resolve(folder.url.appendingPathComponent("Big.app")) == nil)
+        #expect(AppResolver.resolve(folder.url.appendingPathComponent("Odd.app")) == nil)
+    }
+
+    /// Finding 3: the walk reads a bounded number of entries per folder and of helpers.
+    @Test func theWalkIsBounded() throws {
+        let folder = Folder()
+        let app = folder.app("Big.app", bundle: "com.example.big")
+        for index in 0..<(AppResolver.maxHelpers + 10) {
+            folder.app("Big.app/Contents/Helpers/H\(index).app", bundle: "com.example.h\(index)")
+        }
+
+        let helpers = try #require(AppResolver.resolve(app)?.helpers)
+
+        #expect(helpers.count == AppResolver.maxHelpers)
     }
 
     @Test func runningAppsInsideTheAppFolderAreHelpers() {
@@ -426,28 +626,75 @@ struct AddedAppStatusTests {
         SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
     }
 
-    @Test func anAppThatIsNowhereIsNotFound() throws {
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// Finding 3: the row reads no disk; the check off the main actor says the app is gone.
+    @Test func anAppThatIsNowhereIsNotFoundOnceTheDiskCheckRan() async throws {
         let (_, suite) = ScratchDefaults.make(label: "AddedApps")
         defer { ScratchDefaults.destroy(suite) }
         let model = try model(suite)
-        model.add(ResolvedApp(bundle: "com.example.gone.\(UUID().uuidString)", name: "Gone", path: "/nowhere/Gone.app", helpers: []), as: .hide)
+        let bundle = "com.example.gone.\(UUID().uuidString)"
+        model.add(ResolvedApp(bundle: bundle, name: "Gone", path: "/nowhere/Gone.app", helpers: []), as: .hide)
         let item = try #require(model.listedItems.first)
 
         #expect(model.isAdded(item))
+        await waitUntil { model.missingAddedApps.contains(bundle) }
         #expect(model.addedAppStatus(item) == .notFound)
     }
 
-    @Test func anAppOnDiskThatIsNotRunningAppliesWhenItOpens() throws {
+    @Test func anAppOnDiskThatIsNotRunningAppliesWhenItOpens() async throws {
         let (_, suite) = ScratchDefaults.make(label: "AddedApps")
         defer { ScratchDefaults.destroy(suite) }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("IceTests-Status-\(UUID().uuidString).app")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = TestAppFolder()
+        let bundle = "com.example.quit.\(UUID().uuidString)"
+        let app = folder.app("Quit.app", bundle: bundle)
         let model = try model(suite)
-        model.add(ResolvedApp(bundle: "com.example.quit.\(UUID().uuidString)", name: "Quit", path: folder.path, helpers: []), as: .hide)
+        model.add(ResolvedApp(bundle: bundle, name: "Quit", path: app.path, helpers: []), as: .hide)
         let item = try #require(model.listedItems.first)
 
+        await waitUntil { model.presentAddedPaths.contains(app.path) }
+        #expect(model.presentAddedPaths.contains(app.path))
         #expect(model.addedAppStatus(item) == .notRunning)
+    }
+
+    /// Finding 2: a different app now at the saved path doesn't count as the added app.
+    @Test func anotherAppAtTheSavedPathIsNotFound() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let folder = TestAppFolder()
+        let app = folder.app("Replaced.app", bundle: "com.example.someoneElse")
+        let bundle = "com.example.replaced.\(UUID().uuidString)"
+        let model = try model(suite)
+        model.add(ResolvedApp(bundle: bundle, name: "Replaced", path: app.path, helpers: []), as: .hide)
+        let item = try #require(model.listedItems.first)
+
+        await waitUntil { model.missingAddedApps.contains(bundle) }
+        #expect(model.addedAppStatus(item) == .notFound)
+    }
+
+    /// Finding 5: a learned helper of an added app is shown, paused for and forgotten from the
+    /// app's row, since the helper has no row of its own.
+    @Test func aLearnedHelperIsForgottenFromItsAppsRow() throws {
+        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        let helper = "com.example.learnedHelper"
+        model.add(ResolvedApp(bundle: "com.example.parent", name: "Parent", path: "/nowhere/Parent.app", helpers: [helper]), as: .show)
+        model.recordAppsMacOSHides(learned: [helper: "1"], forgotten: [])
+        model.setPausedFor([helper])
+        let rows = model.listedItems
+        let item = try #require(rows.first)
+
+        #expect(rows.map(\.id) == ["bundle:com.example.parent"], "the helper has no row of its own")
+        #expect(model.isAppMacOSHides(item))
+        #expect(model.isPausingHiding(item))
+        #expect(model.isHiddenByMacOS(item))
+        #expect(model.forgetTargets(for: item).map(\.id) == ["bundle:\(helper)"])
     }
 
     @Test func removeIsSavedAndOnlyAddedRowsHaveIt() throws {

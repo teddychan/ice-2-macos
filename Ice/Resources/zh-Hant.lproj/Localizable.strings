@@ -78,6 +78,7 @@
 "app.addApp.allIcons" = "套用至此 App 的所有選單列圖示。";
 "app.addApp.add" = "加入";
 "app.addApp.iceCantHideItself" = "Ice 2 無法隱藏自己。";
+"app.addApp.appleApp" = "Ice 2 不會隱藏 Apple 的 App。";
 "app.general.items.remove" = "移除";
 "app.general.items.locate" = "尋找…";
 "app.general.items.notRunning" = "未在執行，打開時套用。";
