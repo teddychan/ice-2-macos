@@ -216,9 +216,9 @@ extension AppDelegate {
         case let .addApp(path, visibility):
             showSettings(pane: GeneralPane.paneID)
             let pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: path), visibility: visibility)
-            let finished = await DebugAddAppRequests.shared.submit(pick)
-            if !finished {
-                Self.debugLogger.notice("Debug add: \(path, privacy: .public) was not added or refused in time")
+            let taken = await DebugAddAppRequests.shared.submit(pick)
+            if !taken {
+                Self.debugLogger.notice("Debug add: \(path, privacy: .public) was not taken by the Add App sheet in time, so it was dropped")
             }
             // Lets a sheet that closed on Add finish closing before the next route opens one.
             try? await Task.sleep(for: .milliseconds(500))

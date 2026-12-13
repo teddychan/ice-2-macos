@@ -15,7 +15,9 @@ final class AddAppRequest {
     private var current = 0
 
     /// Starts resolving, cancelling any request before. `commit` runs on the main actor only if
-    /// this request is still current when `resolve` finishes, and `resolve` gave an app.
+    /// this request is still current when `resolve` finishes, and `resolve` gave an app. The
+    /// returned task ends after the commit, or when the request ends without one.
+    @discardableResult
     func start(
         resolve: @escaping @Sendable () async -> ResolvedApp?,
         commit: @escaping @MainActor (ResolvedApp) -> Void
@@ -23,7 +25,7 @@ final class AddAppRequest {
         task?.cancel()
         current += 1
         let id = current
-        task = Task { [weak self] in
+        let task = Task { [weak self] in
             let app = await resolve()
             guard let self, !Task.isCancelled, self.current == id, let app else {
                 return
@@ -31,6 +33,8 @@ final class AddAppRequest {
             self.task = nil
             commit(app)
         }
+        self.task = task
+        return task
     }
 
     /// Drops the pending request (Cancel, or the sheet closing).

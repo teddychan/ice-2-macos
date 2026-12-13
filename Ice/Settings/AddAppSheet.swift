@@ -80,12 +80,18 @@ struct AddAppSheet: View {
         #if DEBUG
         // A debug route (DebugLaunchRoute) picks an app, as Choose from Applications does.
         .task(id: DebugAddAppRequests.shared.pick) {
-            guard let pick = DebugAddAppRequests.shared.pick else {
+            let requests = DebugAddAppRequests.shared
+            guard let pick = requests.pick else {
                 return
             }
-            DebugAddAppRequests.shared.pick = nil
+            requests.pick = nil
             visibility = pick.visibility
-            choose(pick.url, as: pick.visibility)
+            let added = choose(pick.url, as: pick.visibility)
+            // Unstructured: taking the pick changes this task's id, which cancels it.
+            Task {
+                await added.value
+                requests.end(pick)
+            }
         }
         #endif
         .onDisappear { request.cancel() }
@@ -122,17 +128,14 @@ struct AddAppSheet: View {
         choose(url, as: chosen)
     }
 
-    /// Adds the app picked in Finder.
-    private func choose(_ url: URL, as chosen: ItemVisibility) {
+    /// Adds the app picked in Finder. The task ends once the Add has (or was cancelled).
+    @discardableResult
+    private func choose(_ url: URL, as chosen: ItemVisibility) -> Task<Void, Never> {
         request.start(resolve: { [model] in await model.resolve(url) }, commit: { add($0, as: chosen) })
     }
 
     /// Adds an eligible app and closes the sheet, or says why the app can't be added.
     private func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
-        #if DEBUG
-        // A debug route waits for this before it hands over its next pick.
-        defer { DebugAddAppRequests.shared.finished += 1 }
-        #endif
         switch AddedAppEligibility(bundle: app.bundle) {
         case .eligible:
             model.add(app, as: visibility)

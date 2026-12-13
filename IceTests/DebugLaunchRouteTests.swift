@@ -86,7 +86,7 @@ struct DebugLaunchRouteTests {
                     recorder.log.append("take \(pick.url.lastPathComponent)")
                     try? await Task.sleep(for: .milliseconds(30))
                     recorder.taken += 1
-                    requests.finished += 1
+                    requests.end(pick)
                 }
                 try? await Task.sleep(for: .milliseconds(5))
             }
@@ -132,6 +132,36 @@ struct DebugLaunchRouteTests {
         #expect(!finished)
         #expect(requests.pick == nil)
         #expect(requests.opensAddApp)
+    }
+
+    /// A taken pick whose app takes longer to resolve than the take deadline holds the queue
+    /// until its Add request ends, so it can't commit after the next route started.
+    @MainActor
+    @Test func aTakenPickHoldsTheQueueUntilItsAddEnds() async {
+        let requests = DebugAddAppRequests()
+        let recorder = Recorder()
+        let pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: "/Applications/Slow.app"), visibility: .hide)
+        let sheet = Task { @MainActor in
+            // Takes the pick at once; resolving it then outlasts the 100 ms take deadline.
+            let taken = await DebugLaunchRoute.wait(timeout: .seconds(5)) { requests.pick != nil }
+            #expect(taken)
+            requests.pick = nil
+            try? await Task.sleep(for: .milliseconds(400))
+            recorder.log.append("add ended")
+            requests.end(pick)
+        }
+        defer { sheet.cancel() }
+        let wasTaken = await requests.submit(pick, timeout: .milliseconds(100))
+        recorder.log.append("submit returned")
+        #expect(wasTaken)
+        #expect(recorder.log == ["add ended", "submit returned"])
+    }
+
+    /// Two picks of the same app are different picks, so ending one doesn't end the other.
+    @MainActor
+    @Test func picksOfTheSameAppAreDistinct() {
+        let url = URL(fileURLWithPath: "/Applications/A.app")
+        #expect(DebugAddAppRequests.Pick(url: url, visibility: .hide) != DebugAddAppRequests.Pick(url: url, visibility: .hide))
     }
 
     @MainActor

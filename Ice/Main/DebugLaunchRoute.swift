@@ -164,20 +164,28 @@ final class DebugAddAppRequests {
     struct Pick: Equatable {
         let url: URL
         let visibility: ItemVisibility
+        /// Tells two picks of the same app apart.
+        let id = UUID()
     }
 
     static let shared = DebugAddAppRequests()
 
     var opensAddApp = false
     var pick: Pick?
-    /// Counts the Adds the sheet finished, added or refused with a message.
-    var finished = 0
+    /// The picks whose Add request ended: added, refused with a message, no app found, or
+    /// cancelled (Cancel, or the sheet closing).
+    @ObservationIgnored private var ended = Set<UUID>()
 
-    /// Hands `pick` to the sheet and waits until the sheet took it and finished it, so the next
-    /// pick never replaces one the sheet hasn't taken. False, with the pick dropped, when the
-    /// sheet didn't take it in time; false when it took it but didn't finish (no app found).
+    /// The sheet's Add request for `pick` ended.
+    func end(_ pick: Pick) {
+        ended.insert(pick.id)
+    }
+
+    /// Hands `pick` to the sheet and waits until the sheet took it and its Add request ended,
+    /// however long resolving the app takes, so the next route never starts while this pick can
+    /// still commit and the next pick never cancels it. False, with the pick dropped so it can't
+    /// fire later, when the sheet didn't take it within `timeout`.
     func submit(_ pick: Pick, timeout: Duration = .seconds(10)) async -> Bool {
-        let finishedBefore = finished
         self.pick = pick
         opensAddApp = true
         guard await DebugLaunchRoute.wait(timeout: timeout, until: { self.pick != pick }) else {
@@ -186,7 +194,10 @@ final class DebugAddAppRequests {
             }
             return false
         }
-        return await DebugLaunchRoute.wait(timeout: timeout) { self.finished != finishedBefore }
+        // No deadline once taken: the request always ends, since resolving is bounded.
+        _ = await DebugLaunchRoute.wait(timeout: nil) { self.ended.contains(pick.id) }
+        ended.remove(pick.id)
+        return true
     }
 }
 
@@ -221,12 +232,13 @@ final class DebugRouteQueue {
 }
 
 extension DebugLaunchRoute {
-    /// Waits until `condition` holds, up to `timeout`, checking every 50 ms. True when it held.
+    /// Waits until `condition` holds, up to `timeout` (nil: no limit), checking every 50 ms.
+    /// True when it held.
     @MainActor
-    static func wait(timeout: Duration, until condition: () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
+    static func wait(timeout: Duration?, until condition: () -> Bool) async -> Bool {
+        let deadline = timeout.map { ContinuousClock.now + $0 }
         while !condition() {
-            guard ContinuousClock.now < deadline else {
+            if let deadline, ContinuousClock.now >= deadline {
                 return false
             }
             try? await Task.sleep(for: .milliseconds(50))
