@@ -34,10 +34,10 @@ struct BackupContentsTests {
         layout.add(app, as: .invisible)
         store.save(layout)
         let file = try DragonBackup.writeBackup(
-            suiteName: suite, appName: "IceTests", to: folder, appVersion: "3.0.0", date: Date()
+            suiteName: suite, appName: "IceTests", to: folder, appVersion: "3.0.0", date: Date(timeIntervalSince1970: 60)
         )
         let repeatBackup = try DragonBackup.writeBackupIfChanged(
-            suiteName: suite, appName: "IceTests", to: folder, appVersion: "3.0.1", date: Date()
+            suiteName: suite, appName: "IceTests", to: folder, appVersion: "3.0.1", date: Date(timeIntervalSince1970: 120)
         )
         guard case .unchanged(let previous) = repeatBackup else {
             Issue.record("Unchanged settings created a duplicate backup")
