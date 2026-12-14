@@ -1,5 +1,7 @@
 # macOS 27 native sections
 
+> This records the v2 implementation. Use the [v3 verification checklist](gui-smoke.md) for releases.
+
 The macOS 27 backend uses Accessibility to discover app bundles and native system
 items, and runtime-loaded `MenuBarClientCore` assertions to hide them. It never
 invents window IDs. macOS 26 and earlier continue to use the legacy backend.

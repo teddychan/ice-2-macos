@@ -1,5 +1,7 @@
 # Layout Pane — Manual Test Plan
 
+> Historical v2 checklist. For v3 use the [release smoke list](gui-smoke.md).
+
 The Layout pane's on-screen behavior (moving items, showing/hiding sections,
 applying profiles) is driven by real `NSStatusItem`s and the scromble EventTap
 barrier, which need **granted TCC permissions** and therefore cannot be

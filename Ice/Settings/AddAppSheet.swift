@@ -16,7 +16,8 @@ struct AddAppSheet: View {
     @State private var candidates: [AddAppCandidate] = []
     @State private var selection: String?
     /// Hide first: Invisible is the second choice.
-    @State private var visibility = ItemVisibility.hide
+    static let defaultVisibility = ItemVisibility.hide
+    @State private var visibility = Self.defaultVisibility
     @State private var message: String?
     /// The one pending Add: a later pick or Cancel drops it.
     @State private var request = AddAppRequest()
@@ -130,14 +131,19 @@ struct AddAppSheet: View {
 
     /// Adds an eligible app and closes the sheet, or says why the app can't be added.
     private func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
-        switch AddedAppEligibility(bundle: app.bundle) {
-        case .eligible:
-            model.add(app, as: visibility)
-            dismiss()
-        case .ice:
-            message = L("app.addApp.iceCantHideItself")
-        case .apple:
-            message = L("app.addApp.appleApp")
+        if let refusal = Self.refusal(for: app.bundle) {
+            message = refusal
+            return
+        }
+        model.add(app, as: visibility)
+        dismiss()
+    }
+
+    static func refusal(for bundle: String) -> String? {
+        switch AddedAppEligibility(bundle: bundle) {
+        case .eligible: nil
+        case .ice: L("app.addApp.iceCantHideItself")
+        case .apple: L("app.addApp.appleApp")
         }
     }
 }
