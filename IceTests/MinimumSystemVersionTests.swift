@@ -84,8 +84,27 @@ struct ReleaseMetadataTests {
         }
     }
 
+    // The appcast lands in a separate PR after the release.
+    private func allowedFeedVersions(in log: String) -> [String] {
+        let heading = #/## ([0-9]+\.[0-9]+\.[0-9]+) - [0-9]{4}-[0-9]{2}-[0-9]{2}/#
+        let versions = log.split(separator: "\n").lazy.compactMap { line in
+            line.wholeMatch(of: heading).map { String($0.1) }
+        }
+        return Array(versions.prefix(2))
+    }
+
+    @Test func theFeedCanLagByOnlyOneDatedRelease() {
+        let log = """
+        ## Unreleased
+        ## 3.1.2 - 2026-12-05
+        ### Fixed
+        ## 3.1.1 - 2026-12-05
+        ## 3.1.0 - 2026-11-08
+        """
+        #expect(allowedFeedVersions(in: log) == ["3.1.2", "3.1.1"])
+    }
+
     @Test func thePublishedSparkleItemNamesAReleasedVersionAndSignedArchive() throws {
-        // The appcast can lag a release PR until publishing finishes.
         let data = try Data(contentsOf: root.appending(path: "docs/ice-2/appcast.xml"))
         let xml = try XMLDocument(data: data, options: .nodeLoadExternalEntitiesNever)
         let item = try #require(try xml.nodes(forXPath: "/rss/channel/item").first as? XMLElement)
@@ -95,7 +114,8 @@ struct ReleaseMetadataTests {
         }
         let version = try field("shortVersionString")
         #expect(version.wholeMatch(of: #/[0-9]+\.[0-9]+\.[0-9]+/#) != nil)
-        #expect(try changelog().contains("\n## \(version) - "))
+        let allowed = try allowedFeedVersions(in: changelog())
+        #expect(allowed.contains(version))
         #expect(try field("minimumSystemVersion") == "27.0")
         let build = try field("version")
         #expect((Int(build) ?? 0) > 0)
