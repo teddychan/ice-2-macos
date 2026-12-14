@@ -35,7 +35,7 @@
 # CFBundleShortVersionString is asserted to be numeric X.Y.Z and is never modified. It used to
 # be suffixed " (Debug)" here; MAC-APP-RELEASE-LIFECYCLE.md forbids that outright, because that
 # field is the sole source of truth for the version the public `vX.Y.Z` tag is checked against,
-# and a debug build is the *same* numeric candidate as the next release — "Debug" is a channel
+# and a debug build is the same numeric candidate as the next release — "Debug" is a channel
 # label, never part of a version number. DragonKit 3.3.0's DragonAbout.buildChannel(_:) reads
 # DragonBuildChannel and renders the label beside the version instead.
 #
@@ -73,8 +73,11 @@ fi
 
 # The codesign line below signs with a literal fingerprint (a computed value can't be read by the
 # bot guard that vets codesign calls). Fail here if that literal and SIGN_CERT_SHA1 ever differ.
-sign_literal=$(sed -n 's/^codesign --force --deep --sign \([0-9A-Fa-f]\{40\}\) .*/\1/p' scripts/run-debug.sh)
-if [[ -z "$sign_literal" ]] \
+sign_literal=$(awk '
+  /^codesign --force --deep --sign / { count++; if (NF == 6) fingerprint = $5 }
+  END { if (count == 1) print fingerprint }
+' scripts/run-debug.sh)
+if [[ ! "$sign_literal" =~ ^[0-9A-Fa-f]{40}$ ]] \
   || [[ "$(echo "$sign_literal" | tr '[:lower:]' '[:upper:]')" != "$(echo "$SIGN_CERT_SHA1" | tr '[:lower:]' '[:upper:]')" ]]; then
   echo "error: the codesign line in scripts/run-debug.sh must sign with the literal SIGN_CERT_SHA1" >&2
   echo "       ($SIGN_CERT_SHA1), found: ${sign_literal:-none}. Update both together." >&2
