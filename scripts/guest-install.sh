@@ -1,4 +1,4 @@
-# Bash runner. run-debug.sh prepends the two volume paths and signed build pins.
+# Bash runner. build-vm-stage.sh prepends the two volume paths and signed build pins.
 set -euo pipefail
 export LC_ALL=C PATH=/usr/bin:/bin:/usr/sbin:/sbin
 unset CDPATH ZIPINFO ZIPINFOOPT UNZIP UNZIPOPT
@@ -19,29 +19,32 @@ label=$2
 [[ $label =~ ^[A-Za-z0-9]+$ && ${#label} -le 255 ]] || refuse
 work="$HOME/QA/$label"
 phase=${3-stage}
-entry=$0
-if [[ $0 == scripts/guest-install.sh && ${ICE_VM_TEST-} == 1 ]]; then
-  source scripts/vm-test-stubs.sh
-  entry="$input/run.sh"
-  if [[ $phase == run ]]; then entry="$work/run.sh"; fi
-fi
 [[ $1 == "$output/result" ]] || refuse
 [[ $HOME == /* && $HOME != / && $(realpath "$HOME") == "$HOME" && ! -L "$HOME/QA" ]] || refuse
 [[ $(realpath "$output") == "$output" && ! -L "$1" && ! -L "$0" ]] || refuse
 
 # Only local disk media. Check mount points, not just directory existence.
 mount | awk -v input="$input" -v output="$output" -v phase="$phase" '
-  $3 == output && $1 ~ /^\/dev\/disk/ && !/read-only/ { writable++ }
-  $3 == input && $1 ~ /^\/dev\/disk/ && /read-only/ { readonly++ }
-  $3 ~ /^\/Volumes\// && $3 != input && $3 != output { extra++ }
-  /\((smbfs|nfs|virtiofs|webdav|9p),/ { extra++ }
+  {
+    start = index($0, " on ")
+    if (!start || !match($0, / \([^()]+\)$/)) { extra++; next }
+    point = substr($0, start + 4, RSTART - start - 4)
+    options = substr($0, RSTART + 2)
+    if (options ~ /^(smbfs|nfs|virtiofs|webdav|9p)[,)]/) extra++
+    if (point == input || point == output) {
+      if ($1 !~ /^\/dev\/disk/) extra++
+      else if (point == output && options !~ /read-only/) writable++
+      else if (point == input && options ~ /read-only/) readonly++
+      else extra++
+    } else if (point ~ /^\/Volumes\//) extra++
+  }
   END { exit !(writable == 1 && readonly == (phase == "stage") && !extra) }
 ' || refuse
 if [[ $phase == stage ]]; then
-  [[ $entry == "$input/run.sh" && $(realpath "$input") == "$input" ]] || refuse
+  [[ $0 == "$input/run.sh" && $(realpath "$input") == "$input" ]] || refuse
   mkdir "$output/result" || refuse
 else
-  [[ $entry == "$work/run.sh" && ! -e $input && ! -L $input &&
+  [[ $0 == "$work/run.sh" && ! -e $input && ! -L $input &&
      $(realpath "$work") == "$work" && -d $1 ]] || refuse
   [[ $(ls -1A "$work") == $'SHA256SUMS\npayload.zip\nrun.sh' ]] || refuse
   mkdir "$work/started" || refuse
@@ -69,12 +72,12 @@ if [[ $phase == run ]]; then
   [[ -f result.json && ! -L result.json && -s stage.log && ! -L stage.log &&
      $(plutil -extract label raw result.json) == "$label" &&
      $(plutil -extract status raw result.json) == staged ]] || refuse
-  [[ ! -e stage.json && ! -L stage.json ]] || refuse
+  [[ ! -e stage.json && ! -L stage.json && ! -e run.log && ! -L run.log ]] || refuse
   mv result.json stage.json
 fi
 trap finish EXIT
 # Never include tool diagnostics or user paths in exported evidence.
-if [[ $0 != scripts/guest-install.sh ]]; then exec 2>/dev/null; fi
+exec 2>/dev/null
 if [[ $phase == stage ]]; then
   mkdir -p "$HOME/QA"
   mkdir "$work" || refuse
@@ -113,8 +116,28 @@ check_link() {
 step=archive
 (
   cd "$work"
-  unzip -Z1 payload.zip > names
-  zipinfo -l payload.zip | awk 'NR>2 && $1 ~ /^[-dl]/ { print substr($1,1,1) }' > types
+  # Check the comment length via the verbose header before reading any rows.
+  zipinfo -v payload.zip | awk '
+    NR == 2 { clean = ($0 == "There is no zipfile comment.") }
+    END { exit !clean }
+  ' || refuse
+  unzip -Z1 payload.zip > names || refuse
+  # Account for every mode, including unsupported ones, before pairing names.
+  zipinfo -l payload.zip | awk '
+    NR == 1 { next }
+    NR == 2 {
+      if ($NF !~ /^[0-9]+$/) exit 2
+      count = $NF
+      next
+    }
+    NR <= count + 2 {
+      if ($0 !~ /^[-dl]/) exit 2
+      print substr($0,1,1)
+      next
+    }
+    END { if (!count || NR != count + 3) exit 2 }
+  ' > types || refuse
+  [[ $(wc -l < types) -eq $(wc -l < names) ]] || refuse
   paste types names > entries
   : > targets
   while IFS=$'\t' read -r type name; do
@@ -155,9 +178,9 @@ step=archive
     }
   }' targets entries || refuse
   ditto -x -k payload.zip .
-  find "$app" -type l -print0 > links
+  find . -type l -print0 > links
   while IFS= read -r -d '' link; do
-    check_link "$link" "$(readlink "$link")"
+    check_link "${link#./}" "$(readlink "$link")"
     [[ -e $link && $(realpath "$link") == "$work/$framework"* ]] || refuse
   done < links
 )
@@ -179,12 +202,13 @@ evidence+=$(printf ',"app":"~/QA/%s/%s","bundle":"%s","version":"%s","build":"%s
 step=launch
 open -n "$path"
 for attempt in {1..20}; do
-  candidate=$(pgrep -x 'Ice 2 Debug' || true)
-  if [[ $candidate =~ ^[1-9][0-9]*$ && $(ps -ww -p "$candidate" -o comm=) == "$binary" ]]; then
-    pid=$candidate
-    status=launched
-    exit 0
-  fi
+  while IFS= read -r candidate; do
+    if [[ $candidate =~ ^[1-9][0-9]*$ && $(ps -ww -p "$candidate" -o comm=) == "$binary" ]]; then
+      pid=$candidate
+      status=launched
+      exit 0
+    fi
+  done < <(pgrep -x 'Ice 2 Debug' || true)
   sleep 0.25
 done
 exit 1
