@@ -71,9 +71,12 @@ struct ReleaseMetadataTests {
         #expect(notes.displayVersion == "v\(version)")
         #expect(!notes.summary.isEmpty && !notes.summary.hasPrefix("app.whatsNew."))
         #expect(!notes.sections.isEmpty)
+        let lines = latest.components(separatedBy: "\n")
         for section in notes.sections {
             let heading = "### " + section.kind.rawValue.capitalized
-            #expect(latest.components(separatedBy: "\n").contains(heading))
+            // DragonKit-only releases use Internal in the changelog and Changed in the app.
+            let internalChange = section.kind == .changed && lines.contains("### Internal")
+            #expect(lines.contains(heading) || internalChange)
             #expect(!section.entries.isEmpty)
             for entry in section.entries {
                 #expect(!entry.isEmpty && !entry.hasPrefix("app.whatsNew."))

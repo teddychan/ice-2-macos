@@ -34,30 +34,30 @@ backup folder. Record skipped prerequisites as unverified. Keep evidence private
 Use [Debug routes](debug-launch-routes.md) as shortcuts. For a running process use the
 matching defaults key. Record the build, pass or fail and observations per step.
 
-1. **Settings and readiness · 1 min.** Use `-IceDebugOpenMenuBarItems`. Check the live
+1. **Settings and readiness · 1 min**. Use `-IceDebugOpenMenuBarItems`. Check the live
    Debug identity, log stream and Permissions pane. Reopen Settings, select General
    and click Add App. One sheet should attach to the form with Hide selected.
    `-IceDebugOpenAddApp` helps repeat the check after the real click.
-2. **Picker and focus · 2 min.** Choose a stopped test app through Choose from
+2. **Picker and focus · 2 min**. Choose a stopped test app through Choose from
    Applications. Expect “Not running. Applies when it opens.” Launch it and watch for
    a hidden icon from frame one. Quit and move the fixture. Expect “App not found.”
    with Locate and Remove. Locate it, focus the added row and press Delete. Only that
    row should disappear. Use `-IceDebugAddApp <path> hide` to repeat the add.
-3. **Live changes · 1 min.** With another item hidden and new items set to Show,
+3. **Live changes · 1 min**. With another item hidden and new items set to Show,
    launch a fresh status app. In `-IceDebugOpenMenuBarItems` drag its row, then set
    Invisible. Expect a sortable icon followed by absence from both bars, with at most
    one brief flash of hidden icons. Switch input sources and check the badge updates.
-4. **Ice Bar · 1 min.** Use `-IceDebugOpenIceBar`, click the desktop and reopen via
+4. **Ice Bar · 1 min**. Use `-IceDebugOpenIceBar`, click the desktop and reopen via
    the icon or route. Expect one panel below the menu bar, an Ice Bar accessibility
    title and named buttons. A known unsupported hidden app should have an explanatory
    caption and hint and fail to reveal. Escape dismisses the reopened panel.
-5. **Reveal and pause · 2 min.** Use `-IceDebugReveal <name>` on a hidden test app.
+5. **Reveal and pause · 2 min**. Use `-IceDebugReveal <name>` on a hidden test app.
    Keep its menu, popover or helper window open. Expect the icon until about one
    second after the last closes, or about two seconds if nothing opens. Start camera
    use in the client. Expect the indicator, visible items and pause notice without
    an Ice camera prompt. Click an Ice Bar item once and expect one action. Stop the
    camera and check hiding resumes.
-6. **Backup and relaunch · 3 min.** From `-IceDebugOpenMenuBarItems` select Backup &
+6. **Backup and relaunch · 3 min**. From `-IceDebugOpenMenuBarItems` select Backup &
    Restore. Choose the empty folder, back up twice and expect one file and “Nothing
    to Back Up”. Change language, confirm Restore and verify a new Debug process
    before continuing. Expect the saved language and order with no recurring flashes
