@@ -193,11 +193,7 @@ private struct ItemRow: View {
         }
         // The Delete key removes a selected added row.
         .focusable(model.isAdded(item))
-        .onDeleteCommand {
-            if model.isAdded(item) {
-                model.removeAddedApp(item)
-            }
-        }
+        .onDeleteCommand { model.removeAddedApp(item) }
     }
 
     private static func statusKey(_ status: SettingsModel.AddedAppStatus) -> String {

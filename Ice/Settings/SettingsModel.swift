@@ -364,7 +364,7 @@ final class SettingsModel {
     /// Remove on an added row: the app leaves the list and hiding, and pending work for the row
     /// (Locate…, adopting a helper) is dropped.
     func removeAddedApp(_ item: MenuBarItem) {
-        guard let bundle = item.bundleIdentifier else {
+        guard isAdded(item), let bundle = item.bundleIdentifier else {
             return
         }
         bumpGeneration(bundle)

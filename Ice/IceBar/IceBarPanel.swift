@@ -19,6 +19,13 @@ final class IceBarPanel: NSPanel {
     private var anchor: (x: CGFloat, screen: NSScreen)?
     private var closingClick = IceBarClickClose()
 
+    /// Return true when the local monitor should consume this key.
+    static func handleKeyDown(_ keyCode: UInt16, close: () -> Void) -> Bool {
+        guard keyCode == 53 else { return false } // Escape
+        close()
+        return true
+    }
+
     init(model: SettingsModel, onPress: @escaping (MenuBarItem) -> Void) {
         self.model = model
         var close: () -> Void = {}
@@ -109,11 +116,7 @@ final class IceBarPanel: NSPanel {
                 return event
             }
             if event.type == .keyDown {
-                guard event.keyCode == 53 else { // Escape
-                    return event
-                }
-                hide()
-                return nil
+                return Self.handleKeyDown(event.keyCode, close: self.hide) ? nil : event
             }
             // A click in another of Ice's windows, such as Settings. Not the Ice icon's own
             // window: its click toggles the Ice Bar, which would reopen it right away.

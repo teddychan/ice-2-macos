@@ -5,6 +5,7 @@
 
 import Foundation
 import Testing
+@testable import Ice_2
 
 /// 3.x must only ever be offered to macOS 27: the shipped app's `LSMinimumSystemVersion` comes
 /// from `ICE_MINIMUM_SYSTEM_VERSION`, and Sparkle copies it into the appcast. Debug says 26.0 only
@@ -22,11 +23,83 @@ struct MinimumSystemVersionTests {
             .filter { $0.contains("PRODUCT_BUNDLE_IDENTIFIER = com.dragonapp.ice;") }
         #expect(release.count == 1, "exactly one Release configuration builds the shipped app")
         #expect(release.first?.contains("ICE_MINIMUM_SYSTEM_VERSION = 27.0;") == true)
+        #expect(release.first?.contains("PRODUCT_NAME = \"Ice 2\";") == true)
     }
 
     @Test func theInfoPlistTakesTheMinimumFromTheBuildSetting() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let plist = try String(contentsOf: root.appending(path: "App/Info.plist"), encoding: .utf8)
         #expect(plist.contains("<string>$(ICE_MINIMUM_SYSTEM_VERSION)</string>"))
+    }
+}
+
+struct ReleaseMetadataTests {
+    private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    private let feed = "https://raw.githubusercontent.com/teddychan/ice-2-macos/main/docs/ice-2/appcast.xml"
+
+    private func changelog() throws -> String {
+        try String(contentsOf: root.appending(path: "CHANGELOG.md"), encoding: .utf8)
+    }
+
+    @Test func theUnitTestHostHasTheDebugNameAndNumericVersions() throws {
+        let info = try #require(Bundle.main.infoDictionary)
+        #expect(info["CFBundleExecutable"] as? String == "Ice 2 Debug")
+        let version = try #require(info["CFBundleShortVersionString"] as? String)
+        #expect(version.wholeMatch(of: #/[0-9]+\.[0-9]+\.[0-9]+/#) != nil)
+        let build = try #require(info["CFBundleVersion"] as? String)
+        #expect((Int(build) ?? 0) > 0)
+        #expect(info["LSUIElement"] as? Bool == true)
+        #expect(info["NSCameraUsageDescription"] == nil)
+    }
+
+    @Test func theShippingPlistUsesTheProjectFeedAndAnEd25519Key() throws {
+        let data = try Data(contentsOf: root.appending(path: "App/Info.plist"))
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
+        let info = try #require(plist as? [String: Any])
+        #expect(info["SUFeedURL"] as? String == feed)
+        #expect(info["SUEnableAutomaticChecks"] as? Bool == false)
+        let key = try #require(info["SUPublicEDKey"] as? String)
+        #expect(Data(base64Encoded: key)?.count == 32)
+    }
+
+    @Test @MainActor func whatsNewMatchesTheLatestDatedChangelogEntry() throws {
+        let releases = try changelog().components(separatedBy: "\n## ").dropFirst()
+        let latest = try #require(releases.first { !$0.hasPrefix("Unreleased") })
+        let notes = WhatsNewConfig.content
+        let version = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        #expect(latest.hasPrefix("\(version) - \(notes.date)\n"))
+        #expect(notes.displayVersion == "v\(version)")
+        #expect(!notes.summary.isEmpty && !notes.summary.hasPrefix("app.whatsNew."))
+        #expect(!notes.sections.isEmpty)
+        for section in notes.sections {
+            let heading = "### " + section.kind.rawValue.capitalized
+            #expect(latest.components(separatedBy: "\n").contains(heading))
+            #expect(!section.entries.isEmpty)
+            for entry in section.entries {
+                #expect(!entry.isEmpty && !entry.hasPrefix("app.whatsNew."))
+            }
+        }
+    }
+
+    @Test func thePublishedSparkleItemNamesAReleasedVersionAndSignedArchive() throws {
+        // The appcast can lag a release PR until publishing finishes.
+        let data = try Data(contentsOf: root.appending(path: "docs/ice-2/appcast.xml"))
+        let xml = try XMLDocument(data: data, options: .nodeLoadExternalEntitiesNever)
+        let item = try #require(try xml.nodes(forXPath: "/rss/channel/item").first as? XMLElement)
+        func field(_ name: String) throws -> String {
+            let namespace = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+            return try #require(item.elements(forLocalName: name, uri: namespace).first?.stringValue)
+        }
+        let version = try field("shortVersionString")
+        #expect(version.wholeMatch(of: #/[0-9]+\.[0-9]+\.[0-9]+/#) != nil)
+        #expect(try changelog().contains("\n## \(version) - "))
+        #expect(try field("minimumSystemVersion") == "27.0")
+        let build = try field("version")
+        #expect((Int(build) ?? 0) > 0)
+        let enclosure = try #require(item.elements(forName: "enclosure").first)
+        let base = "https://github.com/teddychan/ice-2-macos/releases/download"
+        #expect(enclosure.attribute(forName: "url")?.stringValue == "\(base)/v\(version)/Ice-2-v\(version).zip")
+        let signature = try #require(enclosure.attribute(forName: "sparkle:edSignature")?.stringValue)
+        #expect(Data(base64Encoded: signature)?.count == 64)
     }
 }

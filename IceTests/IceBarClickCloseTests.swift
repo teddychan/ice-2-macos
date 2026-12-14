@@ -8,6 +8,16 @@ import Testing
 @testable import Ice_2
 
 struct IceBarClickCloseTests {
+    @Test @MainActor func onlyEscapeClosesTheBarAndConsumesTheKey() {
+        var closes = 0
+        let delete = IceBarPanel.handleKeyDown(51) { closes += 1 }
+        #expect(!delete)
+        #expect(closes == 0)
+        let escape = IceBarPanel.handleKeyDown(53) { closes += 1 }
+        #expect(escape)
+        #expect(closes == 1)
+    }
+
     /// The Ice icon is clicked while the bar is closed: does the bar open?
     private func release(_ click: inout IceBarClickClose, onLeft: Bool) -> Bool {
         click.iconClickOpens(onLeftRelease: onLeft)
