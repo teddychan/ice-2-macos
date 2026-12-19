@@ -271,6 +271,20 @@ struct AddedAppsTests {
 
     // MARK: Ice Bar
 
+    @Test func anInvisibleHelperStaysOutOfTheBarAcrossCameraPauseAndNewLaunch() throws {
+        var settings = IceSettings()
+        settings.add(gemini, as: .invisible)
+        let helper = "com.google.GeminiAppLauncher"
+        let running: Set<String> = [helper, "com.example.new"]
+        #expect(HidingPolicy.configuration(hidden: settings.hidden, runningBundles: running, cameraInUse: true) == nil)
+        let resumed = try #require(HidingPolicy.configuration(hidden: settings.hidden, runningBundles: running))
+        #expect(!resumed.bundles.contains(helper))
+        #expect(resumed.bundles.contains("com.example.new"))
+        #expect(settings.iceBarItems(discovered: [], runningBundles: running).isEmpty)
+        settings.setVisibility(.hide, for: "bundle:\(gemini.bundle)")
+        #expect(settings.iceBarItems(discovered: [], runningBundles: running).map(\.bundleIdentifier) == [gemini.bundle])
+    }
+
     @Test func theIceBarListsAnAddedAppWhileOnlyItsHelperRuns() {
         var settings = IceSettings()
         settings.add(gemini, as: .hide)
@@ -585,6 +599,17 @@ struct AppResolverTests {
 
 /// The running apps the Add App sheet lists, and their order.
 struct AddAppCandidateTests {
+    @Test @MainActor func theSheetStartsOnHideAndExplainsRefusedPicks() {
+        #expect(AddAppSheet.defaultVisibility == .hide)
+        withEnglish {
+            #expect(AddAppSheet.refusal(for: "com.apple.Safari") == "Ice 2 doesn't hide Apple's apps.")
+            for id in ["com.dragonapp.ice", "com.dragonapp.ice.debug"] {
+                #expect(AddAppSheet.refusal(for: id) == "Ice 2 can't hide itself.")
+            }
+            #expect(AddAppSheet.refusal(for: "com.dragonapp.iceberg") == nil)
+        }
+    }
+
     @Test func seenAppsComeFirstThenAppsWithNoDockIconThenTheRest() {
         let running = [
             RunningApp(bundle: "com.example.zebra", path: "/Applications/Zebra.app", name: "Zebra", hasDockIcon: true),
@@ -695,6 +720,26 @@ struct AddedAppStatusTests {
         #expect(model.isPausingHiding(item))
         #expect(model.isHiddenByMacOS(item))
         #expect(model.forgetTargets(for: item).map(\.id) == ["bundle:\(helper)"])
+    }
+
+    @Test func deleteOnlyRemovesTheSelectedAddedRow() throws {
+        let (_, suite) = ScratchDefaults.make(label: "Delete")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = try model(suite)
+        for name in ["First", "Second"] {
+            let app = ResolvedApp(bundle: "com.example.\(name)", name: name, path: "/nowhere/\(name).app", helpers: [])
+            model.add(app, as: .invisible)
+        }
+        let first = try #require(model.listedItems.first { $0.bundleIdentifier == "com.example.First" })
+        let system = try #require(MenuBarItem(id: "system:6", name: ""))
+        model.removeAddedApp(system)
+        #expect(model.settings.addedApps.count == 2)
+        model.removeAddedApp(first)
+        model.removeAddedApp(first)
+        let saved = try self.model(suite).settings
+        #expect(Array(saved.addedApps.keys) == ["com.example.Second"])
+        #expect(saved.isHidden("bundle:com.example.Second"))
+        #expect(!saved.isHidden(first.id))
     }
 
     @Test func removeIsSavedAndOnlyAddedRowsHaveIt() throws {

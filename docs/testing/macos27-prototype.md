@@ -1,5 +1,7 @@
 # macOS 27 compatibility prototype
 
+> Historical experiment. Use the [v3 verification checklist](gui-smoke.md) for releases.
+
 This is an isolated experiment, not a replacement backend for Ice 2. It does not
 install or launch a new Ice build, migrate profiles, move icons, or write menu bar
 preferences. The prototype app has its own bundle identifier.

@@ -1,5 +1,7 @@
 # Debug launch routes (Ice 2 Debug only)
 
+For release verification, run the [headless checks and ten-minute GUI smoke](gui-smoke.md).
+
 Screen tools can't click the Ice icon or drive an Open panel, so Ice 2 Debug takes routes that
 run the same code as those clicks. They are compiled only in Debug (`#if DEBUG`, in
 `Ice/Main/DebugLaunchRoute.swift` and the end of `Ice/Main/AppDelegate.swift`); a Release build
@@ -44,10 +46,5 @@ says so and lists what the Ice Bar has:
 log show --last 5m --predicate 'subsystem == "com.dragonapp.ice.debug" AND category == "DebugLaunchRoute"'
 ```
 
-To confirm a Release build has none of this, build the Release configuration and look for the
-argument strings in its executable; they are only in the Debug one:
-
-```sh
-strings "<Release build>/Ice 2.app/Contents/MacOS/Ice 2" | grep -c IceDebug        # 0
-strings "<Debug build>/Ice 2 Debug.app/Contents/MacOS/Ice 2 Debug" | grep IceDebug  # the keys
-```
+The [product check](gui-smoke.md#headless-checks) inspects both executables and handles
+Xcode's separate Debug dylib.
