@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Hiding and Settings keep working with several displays or full-screen Spaces.** MenuBarAgent
+  shows a copy of the menu bar for each display and full-screen Space. Ice 2 used one size limit
+  for the whole walk, so many copies made every read incomplete (`walk too large`): hidden items
+  came back and Settings listed nothing. Each menu bar window now has its own size limit, with a
+  separate cap on how many windows one walk may enter
+  ([#262](https://github.com/teddychan/ice-2-macos/issues/262)).
+
 ## 3.3.0 - 2026-12-14
 
 ### Added

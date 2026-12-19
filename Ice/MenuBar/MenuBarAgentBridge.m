@@ -222,21 +222,37 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
     }
 }
 
+/// Node budget for one menu bar window (or one press search through one window). MenuBarAgent
+/// exposes a copy of the bar per display and full-screen Space; the cap is per window so that
+/// count cannot mark a full read incomplete (#262). Exhausting it inside one window still does.
+static const NSUInteger ICEMenuBarWalkNodeBudget = 256;
+/// How many menu bar windows (snapshot) or press roots a single walk may enter. Without this,
+/// each window's fresh node budget would let a pathological tree delay refresh and reveal without
+/// bound. Real multi-display + Spaces setups are far smaller (about a dozen in #262).
+static const NSUInteger ICEMenuBarWalkWindowBudget = 64;
+
 /// Walks MenuBarAgent's tree from `root` (its application element) with the current reader.
 static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRef root, pid_t agentPID,
                                                                        BOOL *complete, NSString **reason) {
     ICEReadIncomplete = NO;
     ICEReadIncompleteReason = NULL;
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
-    NSUInteger budget = 256;
     BOOL sawWindow = NO;
+    NSUInteger windowsLeft = ICEMenuBarWalkWindowBudget;
     // The root's window list and each window's role are required: a display's menu bar window
     // that can't be read must not hide behind another display's good one.
     for (id window in ICERequiredAttribute(root, kAXChildrenAttribute, NSArray.class)) {
         CFTypeRef element = (__bridge CFTypeRef)window;
         NSString *role = ICERequiredAttribute(element, kAXRoleAttribute, NSString.class);
         if (![role isEqualToString:@"AXWindow"]) continue;
+        if (windowsLeft == 0) {
+            ICEMarkIncomplete("too many menu bar windows");
+            break;
+        }
+        windowsLeft--;
         sawWindow = YES;
+        // Fresh budget per window: copies across displays/Spaces must not share one cap.
+        NSUInteger budget = ICEMenuBarWalkNodeBudget;
         // A menu bar window always lists its items.
         for (id group in ICERequiredAttribute(element, kAXChildrenAttribute, NSArray.class)) {
             ICECollect((__bridge CFTypeRef)group, agentPID, 0, items, &budget);
@@ -360,8 +376,11 @@ pid_t ICEMenuBarAgentPress(NSString *bundle, NSArray<NSString *> *identifiers) {
     AXUIElementRef root = AXUIElementCreateApplication(agent.processIdentifier);
     AXUIElementSetMessagingTimeout(root, 0.1);
     AXUIElementRef item = NULL;
-    NSUInteger budget = 256;
+    NSUInteger windowsLeft = ICEMenuBarWalkWindowBudget;
     for (id window in ICEChildren(root)) {
+        if (windowsLeft == 0) break;
+        windowsLeft--;
+        NSUInteger budget = ICEMenuBarWalkNodeBudget;
         item = ICEFindItem((__bridge AXUIElementRef)window, agent.processIdentifier, bundle, identifiers, 0, &budget);
         if (item) break;
     }
