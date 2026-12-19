@@ -15,9 +15,10 @@ void ICEMenuBarAgentInvalidate(id _Nullable assertion);
 /// The items on screen, one row per app (`bundle`, `name`, `pid`) or system item
 /// (`identifier`, `name`). `complete`, when given, says whether the walk read the whole tree:
 /// a failed, empty or partial read (any failed read of the tree's shape, a process that quit
-/// mid-walk, the walk's depth cap, or a single menu bar window's size cap) sets it to NO, and
-/// its rows are then no evidence of anything. The size cap is per window so repeated bars across
-/// displays and Spaces do not share one budget. `reason`, when given, says why a read was
+/// mid-walk, the walk's depth cap, a single menu bar window's size cap, or more menu bar windows
+/// than the walk may enter) sets it to NO, and its rows are then no evidence of anything. The
+/// size cap is per window so repeated bars across displays and Spaces do not share one budget; a
+/// separate window count still bounds total work. `reason`, when given, says why a read was
 /// incomplete, for the log.
 NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL * _Nullable complete,
                                                                          NSString * _Nullable * _Nullable reason);
