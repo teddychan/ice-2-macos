@@ -76,10 +76,15 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
 > [!NOTE]
 > Ice 2 is an independent, open-source fork of [Ice](https://github.com/jordanbaird/Ice) — the menu bar manager originally created by [Jordan Baird](https://github.com/jordanbaird) — now actively maintained by [Teddy Chan](https://github.com/teddychan) and carried forward to support modern macOS. Download the latest release [here](https://github.com/teddychan/ice-2-macos/releases/latest) and see the roadmap below for upcoming features.
 
-- Show or Hide each menu bar item. On macOS 27 this applies to a whole app: all of an app's
-  icons are shown or hidden together.
+- Show, Hide or Invisible for each menu bar item. On macOS 27 this applies to a whole app: all of
+  an app's icons are shown or hidden together.
 - The Ice Bar: click the Ice icon to see the hidden items, and click one to open its menu.
-- One order for the Ice Bar and Settings; drag in either to change it.
+- One current order for the Ice Bar and Settings; drag in either to change it, and save it in a
+  profile.
+- Profiles save a layout—Show, Hide or Invisible for each item, plus their order—and apply it by
+  hand. Triggers apply a profile automatically when a location, schedule, battery level, power
+  source, Wi-Fi network, or app running/focused condition matches. An optional **Allow
+  reordering** switch (off by default) also moves the menu bar icons into the profile's order.
 - Launch at login, Settings in eight languages, and a switch to hide the Ice icon from the
   menu bar.
 - Updates through [Sparkle](https://sparkle-project.org).
@@ -92,10 +97,13 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
 - **Click an item in the Ice Bar** to open its menu. Ice 2 shows the item in the menu bar for as
   long as its menu is open, so the menu opens at the item's own place in the menu bar.
 - **Right-click** the Ice icon for About, Check for Updates, Settings and Quit.
-- Choose Show or Hide for each item in **Settings ▸ General**. New apps start as Show.
-- Ice 2 can't change the order of the menu bar itself. **Command-drag** hidden apps next to the
-  Ice icon so their menus open close by.
-- The clock and Control Center can't be hidden on macOS 27, so they aren't listed.
+- Choose Show, Hide or Invisible for each item in **Settings ▸ General**. New apps start as Show.
+- **Settings ▸ Profiles** saves a layout and its item order; **Settings ▸ Triggers** applies a
+  profile automatically. With **Allow reordering** on, applying a profile moves the menu bar icons
+  into its order with a synthetic Command-drag (the pointer is briefly hidden); with it off,
+  profiles don't apply their order. You can still Command-drag icons by hand.
+- The clock and Control Center can't be hidden on macOS 27, so they aren't listed. They also stay
+  where macOS puts them when a profile reorders the menu bar.
 - Quitting Ice 2 shows every item again.
 
 ## Troubleshooting
@@ -127,8 +135,8 @@ updating keeps working.
 
 Yes. Open **Settings ▸ Backup & Restore** and choose a backup folder. **Back Up Now** saves
 every setting: launch at login, the language, whether the Ice icon shows in the menu bar, which
-items are shown or hidden, and their order. Restore any backup with one click; Ice 2 relaunches
-to apply it.
+items are shown or hidden, their order, and your profiles and triggers. Restore any backup with
+one click; Ice 2 relaunches to apply it.
 
 To **sync across Macs** or move to a new Mac, point the backup folder at a synced location such
 as Dropbox, iCloud Drive, or Google Drive, then restore the backup on the other Mac.
@@ -193,9 +201,10 @@ touches Swift files.
 
 The unit tests live in `IceTests/` and are written with Swift Testing. They cover the parts
 of Ice 2 that need no permissions: which entries count as items, how discovered items and saved
-settings combine into the list, the shared order, the hiding configuration, the Ice Bar's
-placement, the upgrade from 2.x, settings persistence, localization coverage, the uninstaller's
-configuration and the bundled notices. Hiding, the Ice Bar and opening an item's menu need a
+settings combine into the list, the shared order, profile and trigger matching and application,
+the menu bar move plan, the hiding configuration, the Ice Bar's placement, the upgrade from 2.x,
+settings persistence, localization coverage, the uninstaller's configuration and the bundled
+notices. Hiding, the Ice Bar and opening an item's menu need a
 live macOS 27 menu bar and granted Accessibility, so they are checked by hand (see the manual
 list in [the 3.0.0 spec](docs/superpowers/specs/2026-11-07-ice-2-v3-design.md#testing)). CI runs
 the suite on every pull request. GitHub Actions sets `CI=true`, which makes the Debug
@@ -211,8 +220,8 @@ xcodebuild test -project Ice.xcodeproj -scheme Ice \
 
 | Metric | Value |
 |---|---|
-| Test cases | 66 passing |
-| Measured on | 3.0.0, Xcode 27.2 on macOS 27.2 |
+| Test cases | 398 passing |
+| Measured on | Unreleased, Xcode 27.2 on macOS 27.2 |
 
 ## Contributing
 

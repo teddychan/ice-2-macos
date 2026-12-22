@@ -147,6 +147,11 @@ final class MenuBarController {
     @ObservationIgnored private var builds: [pid_t: String] = [:]
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
     @ObservationIgnored private var shownRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var arrangeTask: Task<Void, Never>?
+    @ObservationIgnored private var arrangeGeneration = 0
+    @ObservationIgnored private var isArranging = false
+    @ObservationIgnored private var hiddenOverride: Set<String>?
+    private static let iceItemID = "ice"
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
     /// After ``quit()``: for good.
@@ -212,6 +217,11 @@ final class MenuBarController {
         isSuspendedForSleep = true
         camera.stop()
         cancelRecheck()
+        arrangeGeneration += 1
+        arrangeTask?.cancel()
+        arrangeTask = nil
+        isArranging = false
+        hiddenOverride = nil
         endReveal()
         restore()
     }
@@ -237,8 +247,251 @@ final class MenuBarController {
         cancellables.removeAll()
         camera.stop()
         cancelRecheck()
+        arrangeGeneration += 1
+        arrangeTask?.cancel()
+        arrangeTask = nil
+        isArranging = false
+        hiddenOverride = nil
         endReveal()
         restore()
+    }
+
+    func arrange(_ change: ProfileOrderChange) {
+        guard model.settings.allowsMenuBarReordering else {
+            return
+        }
+        guard !isHalted, client.isAvailable(), client.isTrusted() else {
+            return
+        }
+        arrangeGeneration += 1
+        let generation = arrangeGeneration
+        arrangeTask?.cancel()
+        isArranging = true
+        arrangeTask = Task { [weak self] in
+            await self?.arrangeItems(change, generation: generation)
+        }
+    }
+
+    private func arrangeItems(_ change: ProfileOrderChange, generation: Int) async {
+        let wasActive = NSApp.isActive
+        isArranging = true
+        hiddenOverride = change.oldHidden.intersection(change.newHidden)
+        defer {
+            if generation == arrangeGeneration {
+                hiddenOverride = nil
+                isArranging = false
+                synchronize()
+                if wasActive, !isHalted {
+                    NSApp.activate()
+                }
+            }
+        }
+        synchronize(force: true)
+        if change.oldHidden != change.newHidden {
+            for _ in 0..<50 {
+                if isHidingSettled {
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        var (frames, anchors) = await stableFrames()
+        guard !frames.isEmpty else {
+            return
+        }
+        let current = frames.sorted { $0.value.minX < $1.value.minX }.map(\.key)
+        var desired = change.order.filter { frames[$0] != nil }
+        var seen = Set(desired)
+        desired += current.filter { seen.insert($0).inserted }
+        let moves = MenuBarOrderPlan.moves(current: current, desired: desired, anchors: anchors)
+        guard !moves.isEmpty else {
+            return
+        }
+        logger.debug("Arrange current=\(current.joined(separator: "|"), privacy: .public) desired=\(desired.joined(separator: "|"), privacy: .public) anchors=\(anchors.sorted().joined(separator: "|"), privacy: .public)")
+        guard model.settings.allowsMenuBarReordering else {
+            return
+        }
+        for move in moves {
+            logger.debug("Arrange move \(move.item, privacy: .public) after \(move.after ?? "-", privacy: .public) before \(move.before ?? "-", privacy: .public)")
+        }
+        logger.notice("Arranging menu bar with \(moves.count) move(s)")
+        let screenMaxX = CGDisplayBounds(CGMainDisplayID()).maxX
+        var misses = 0
+        for move in moves.prefix(24) {
+            guard model.settings.allowsMenuBarReordering, !Task.isCancelled else {
+                return
+            }
+            if frames[move.item] == nil {
+                (frames, _) = await currentFrames()
+            }
+            guard let frame = frames[move.item] else {
+                continue
+            }
+            let after = move.after.flatMap { frames[$0] }
+            let before = move.before.flatMap { frames[$0] }
+            if inSlot(frame, after: after, before: before) {
+                continue
+            }
+            guard let target = targetX(for: frame, after: after, before: before, screenMaxX: screenMaxX) else {
+                continue
+            }
+            let y = max(4, min(24, frame.midY))
+            logger.debug("Arrange drag \(move.item, privacy: .public) x=\(frame.midX) -> \(target) after=\(after?.midX ?? -1) before=\(before?.midX ?? -1)")
+            guard await MenuBarItemMover.commandDrag(
+                from: CGPoint(x: frame.midX, y: y),
+                to: CGPoint(x: target, y: y)
+            ) else {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+            (frames, _) = await currentFrames()
+            if let moved = frames[move.item],
+               inSlot(moved, after: move.after.flatMap { frames[$0] }, before: move.before.flatMap { frames[$0] }) {
+                logger.debug("Arrange landed \(move.item, privacy: .public) at \(moved.midX)")
+                misses = 0
+                continue
+            }
+            if let moved = frames[move.item],
+               let retry = targetX(
+                   for: moved,
+                   after: move.after.flatMap { frames[$0] },
+                   before: move.before.flatMap { frames[$0] },
+                   screenMaxX: screenMaxX
+               ),
+               abs(retry - moved.midX) > 4 {
+                guard await MenuBarItemMover.commandDrag(
+                    from: CGPoint(x: moved.midX, y: y),
+                    to: CGPoint(x: retry, y: y),
+                    jump: true
+                ) else {
+                    return
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+            (frames, _) = await currentFrames()
+            if let moved = frames[move.item],
+               inSlot(moved, after: move.after.flatMap { frames[$0] }, before: move.before.flatMap { frames[$0] }) {
+                misses = 0
+            } else {
+                misses += 1
+                if misses >= 3 {
+                    break
+                }
+            }
+        }
+    }
+
+    private func currentFrames() async -> (frames: [String: CGRect], anchors: Set<String>) {
+        let deadline = ContinuousClock.now + client.readWindow
+        let snapshot = await Task.detached(priority: .utility) { [client] in client.snapshot(deadline) }.value
+        guard snapshot.isComplete else {
+            return ([:], [])
+        }
+        let main = CGDisplayBounds(CGMainDisplayID())
+        var frames: [String: CGRect] = [:]
+        var anchors = Set<String>()
+        for row in snapshot.rows {
+            guard let frame = Self.frame(from: row["frame"]) else {
+                continue
+            }
+            guard frame.midX > main.minX, frame.midX < main.maxX, frame.minY < 40 else {
+                continue
+            }
+            if let bundle = row["bundle"], Constants.isIceBundleID(bundle) {
+                frames[Self.iceItemID] = frame
+                continue
+            }
+            guard let item = MenuBarItem(
+                bundle: row["bundle"],
+                identifier: row["identifier"],
+                name: row["name"] ?? ""
+            ) else {
+                continue
+            }
+            if let existing = frames[item.id], existing.minX <= frame.minX {
+                continue
+            }
+            frames[item.id] = frame
+            if let count = Int(row["count"] ?? "1"), count > 1 {
+                anchors.insert(item.id)
+            }
+        }
+        return (frames, anchors)
+    }
+
+    private func stableFrames() async -> (frames: [String: CGRect], anchors: Set<String>) {
+        var previous = await currentFrames()
+        var stableReads = 0
+        for _ in 0..<12 {
+            try? await Task.sleep(for: .milliseconds(200))
+            let next = await currentFrames()
+            if framesAreStable(previous.frames, next.frames) {
+                stableReads += 1
+                if stableReads >= 2 {
+                    return next
+                }
+            } else {
+                stableReads = 0
+            }
+            previous = next
+        }
+        return previous
+    }
+
+    private func framesAreStable(_ before: [String: CGRect], _ after: [String: CGRect]) -> Bool {
+        guard before.keys == after.keys else {
+            return false
+        }
+        for (id, frame) in before {
+            guard
+                let next = after[id],
+                abs(frame.minX - next.minX) < 1,
+                abs(frame.minY - next.minY) < 1
+            else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func frame(from string: String?) -> CGRect? {
+        guard let string else {
+            return nil
+        }
+        let parts = string.split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 4 else {
+            return nil
+        }
+        return CGRect(
+            x: CGFloat(parts[0]),
+            y: CGFloat(parts[1]),
+            width: CGFloat(parts[2]),
+            height: CGFloat(parts[3])
+        )
+    }
+
+    private func inSlot(_ frame: CGRect, after: CGRect?, before: CGRect?) -> Bool {
+        if let after, frame.midX < after.midX {
+            return false
+        }
+        if let before, frame.midX > before.midX {
+            return false
+        }
+        return true
+    }
+
+    private func targetX(for frame: CGRect, after: CGRect?, before: CGRect?, screenMaxX: CGFloat) -> CGFloat? {
+        switch (after, before) {
+        case let (left?, right?):
+            return min(max((left.midX + right.midX) / 2, 200), screenMaxX - 60)
+        case let (left?, nil):
+            return min(left.maxX + frame.width / 2 + 2, screenMaxX - 60)
+        case let (nil, right?):
+            return max(right.minX - frame.width / 2 - 2, 200)
+        case (nil, nil):
+            return nil
+        }
     }
 
     /// Quit, or asleep: nothing may read, hide or schedule.
@@ -249,7 +502,7 @@ final class MenuBarController {
     /// Re-reads the items on screen. Hidden items are absent from the tree, which is why
     /// the settings keep hidden ids even when discovery doesn't return them.
     func refresh() async {
-        guard !isRefreshing, !isHalted else {
+        guard !isRefreshing, !isHalted, !isArranging else {
             return
         }
         guard client.isAvailable() else {
@@ -443,11 +696,11 @@ final class MenuBarController {
     }
 
     /// Brings the assertion in line with the hidden items.
-    func synchronize() {
+    func synchronize(force: Bool = false) {
         // Notification Center is open; the bridge re-synchronizes when it closes. Asleep: wake
         // re-synchronizes through refresh().
         // Every early exit clears the pause notes: no pause is why items show then.
-        guard !isSuspendedForNotificationCenter, !isHalted else {
+        guard !isSuspendedForNotificationCenter, !isHalted, force || !isArranging else {
             setPauses(.none)
             return
         }
@@ -489,11 +742,12 @@ final class MenuBarController {
             return
         }
         let pausingFor = model.settings.appsThatPauseHiding(runningBuilds: builds, suspects: suspects)
+        let hidden = hiddenOverride ?? model.settings.hidden
         // Paused, or nothing would hide without the reveal (Show All): the item shows anyway, so
         // its hold ends and its wait stops polling. A press still pending goes ahead: the click
         // still opens the item.
         if revealing != nil, HidingPolicy.configuration(
-            hidden: model.settings.hidden,
+            hidden: hidden,
             runningBundles: running,
             pausingFor: pausingFor,
             cameraInUse: camera.isCameraInUse
@@ -501,7 +755,7 @@ final class MenuBarController {
             revealing = nil
         }
         let decision = HidingPolicy.decision(
-            hidden: model.settings.hidden,
+            hidden: hidden,
             runningBundles: running,
             revealing: revealing,
             pausingFor: pausingFor,

@@ -509,6 +509,14 @@ struct MenuBarAgentWalkTests {
         #expect(result.rows.contains { $0["identifier"] == "com.apple.menuextra.clock" })
     }
 
+    @Test func aWholeReadCarriesTheGroupsFrame() {
+        let frame = NSValue(rect: CGRect(x: 10, y: 0, width: 30, height: 30))
+        let group: [String: Any] = ["AXFrame": frame, "AXChildren": [app, clock]]
+        let rows = walk([window([group])]).rows
+        #expect(rows.contains { $0["bundle"] == "com.example.app" && $0["frame"] == "10.00,0.00,30.00,30.00" })
+        #expect(rows.contains { $0["identifier"] == "com.apple.menuextra.clock" && $0["frame"] == "10.00,0.00,30.00,30.00" })
+    }
+
     @Test func aFailedRoleReadIsIncomplete() {
         let unreadable: [String: Any] = ["errors": ["AXRole": failure(.cannotComplete)], "AXChildren": [app]]
         #expect(!walk([unreadable, window([["AXChildren": [clock]]])]).complete)

@@ -13,7 +13,10 @@ id _Nullable ICEMenuBarAgentActivate(NSArray<NSNumber *> *systemItems,
                                     void (^completion)(NSError * _Nullable));
 void ICEMenuBarAgentInvalidate(id _Nullable assertion);
 /// The items on screen, one row per app (`bundle`, `name`, `pid`) or system item
-/// (`identifier`, `name`). `complete`, when given, says whether the walk read the whole tree:
+/// (`identifier`, `name`). App and system rows also carry `frame` (`"x,y,w,h"` on the main
+/// display), `main` (`"1"` when that frame is on the main display) and `count` (how many main-
+/// display copies the walk found; more than one means the app has several icons). `complete`,
+/// when given, says whether the walk read the whole tree:
 /// a failed, empty or partial read (any failed read of the tree's shape, a process that quit
 /// mid-walk, `timeLimit` seconds gone by, the walk's depth cap, a single menu bar window's size cap, or more menu bar windows
 /// than the walk may enter) sets it to NO, and its rows are then no evidence of anything. The

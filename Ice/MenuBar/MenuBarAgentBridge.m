@@ -198,6 +198,49 @@ static NSArray *ICEChildren(CFTypeRef element) {
     return [children isKindOfClass:NSArray.class] ? children : @[];
 }
 
+static BOOL ICEFrame(CFTypeRef element, CGRect *frame) {
+    CFTypeRef value = NULL;
+    if (ICEReader->copyAttribute(element, CFSTR("AXFrame"), &value) != kAXErrorSuccess || !value) {
+        return NO;
+    }
+    if (CFGetTypeID(value) == AXValueGetTypeID()) {
+        BOOL read = AXValueGetValue((AXValueRef)value, kAXValueTypeCGRect, frame);
+        CFRelease(value);
+        return read;
+    }
+    id object = CFBridgingRelease(value);
+    if ([object isKindOfClass:NSValue.class]) {
+        *frame = [object rectValue];
+        return YES;
+    }
+    return NO;
+}
+
+static NSString *ICEStringFromFrame(CGRect frame) {
+    return [NSString stringWithFormat:@"%.2f,%.2f,%.2f,%.2f",
+            frame.origin.x, frame.origin.y, frame.size.width, frame.size.height];
+}
+
+static BOOL ICEFrameIsOnMainDisplay(CGRect frame) {
+    CGRect main = CGDisplayBounds(CGMainDisplayID());
+    return CGRectContainsPoint(main, CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame)));
+}
+
+static void ICESetFrame(NSMutableDictionary *row, CGRect frame, BOOL hasFrame) {
+    if (!hasFrame) {
+        return;
+    }
+    BOOL onMain = ICEFrameIsOnMainDisplay(frame);
+    BOOL existingMain = [row[@"main"] isEqualToString:@"1"];
+    if (!row[@"frame"] || (onMain && !existingMain)) {
+        row[@"frame"] = ICEStringFromFrame(frame);
+        row[@"main"] = onMain ? @"1" : @"0";
+        row[@"count"] = onMain ? @"1" : @"0";
+    } else if (onMain && existingMain) {
+        row[@"count"] = [NSString stringWithFormat:@"%d", [row[@"count"] intValue] + 1];
+    }
+}
+
 /// Adds the names of the SystemUIServer extras at or below `element` to `extras`.
 /// MenuBarAgent hosts an extra either directly (the extra's own element) or, on some
 /// displays, as SystemUIServer's application → menu bar → extra, so an element without
@@ -222,7 +265,7 @@ static void ICECollectSystemUIExtras(CFTypeRef element, NSUInteger depth,
     }
 }
 
-static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
+static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth, CGRect frame, BOOL hasFrame,
                        NSMutableDictionary<NSString *, NSDictionary *> *items, NSUInteger *budget) {
     // Before the owner's read, which doesn't go through ICECopyAttribute.
     if (ICEMustStop()) {
@@ -263,13 +306,22 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
                     name = [extras componentsJoinedByString:@", "];
                     if (unnamed) name = [name stringByAppendingString:@", …"];
                 }
-                items[bundle] = @{@"bundle": bundle, @"name": name, @"extras": extras, @"unnamed": @(unnamed)};
+                NSMutableDictionary *row = [items[bundle] mutableCopy] ?: [NSMutableDictionary dictionary];
+                ICESetFrame(row, frame, hasFrame);
+                row[@"bundle"] = bundle;
+                row[@"name"] = name;
+                row[@"extras"] = extras;
+                row[@"unnamed"] = @(unnamed);
+                items[bundle] = row;
                 return;
             }
             // The first process found keeps the row, so its pid belongs to the item it names.
-            if (!items[bundle]) {
-                items[bundle] = @{@"bundle": bundle, @"name": name, @"pid": [NSString stringWithFormat:@"%d", pid]};
-            }
+            NSMutableDictionary *row = [items[bundle] mutableCopy] ?: [NSMutableDictionary dictionary];
+            ICESetFrame(row, frame, hasFrame);
+            row[@"bundle"] = bundle;
+            row[@"name"] = name;
+            row[@"pid"] = [NSString stringWithFormat:@"%d", pid];
+            items[bundle] = row;
             return;
         }
     }
@@ -279,12 +331,15 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
         if (![title isKindOfClass:NSString.class] || ![title length]) {
             title = ICEAttribute(element, kAXDescriptionAttribute);
         }
-        items[identifier] = @{@"identifier": identifier,
-                             @"name": [title isKindOfClass:NSString.class] ? title : identifier};
+        NSMutableDictionary *row = [items[identifier] mutableCopy] ?: [NSMutableDictionary dictionary];
+        ICESetFrame(row, frame, hasFrame);
+        row[@"identifier"] = identifier;
+        row[@"name"] = [title isKindOfClass:NSString.class] ? title : identifier;
+        items[identifier] = row;
         return;
     }
     for (id child in ICEChildren(element)) {
-        ICECollect((__bridge CFTypeRef)child, agentPID, depth + 1, items, budget);
+        ICECollect((__bridge CFTypeRef)child, agentPID, depth + 1, frame, hasFrame, items, budget);
     }
 }
 
@@ -325,7 +380,13 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRe
         NSUInteger budget = ICEMenuBarWalkNodeBudget;
         // A menu bar window always lists its items.
         for (id group in ICERequiredAttribute(element, kAXChildrenAttribute, NSArray.class, "window items")) {
-            ICECollect((__bridge CFTypeRef)group, agentPID, 0, items, &budget);
+            if (ICEMustStop()) {
+                ICEMark(YES, "walk out of time");
+                break;
+            }
+            CGRect frame = CGRectZero;
+            BOOL hasFrame = ICEFrame((__bridge CFTypeRef)group, &frame);
+            ICECollect((__bridge CFTypeRef)group, agentPID, 0, frame, hasFrame, items, &budget);
         }
     }
     ICEDeadline = 0;

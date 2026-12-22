@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let model = SettingsModel()
     private lazy var menuBar = MenuBarController(model: model)
+    private lazy var profiles = ProfileController(model: model)
     private let updates = UpdatesManager()
     private let selection = SettingsSelection()
     private var statusItem: NSStatusItem?
@@ -40,8 +41,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsController = DragonSettingsWindowController(
         title: String(format: L("app.settings.windowTitle"), Constants.displayName),
         rootView: SettingsRoot(
-            panes: { [model, menuBar, updates, selection] in
-                SettingsPanes.panes(model: model, menuBar: menuBar, updater: updates.updater, selection: selection)
+            panes: { [model, menuBar, profiles, updates, selection] in
+                SettingsPanes.panes(
+                    model: model,
+                    menuBar: menuBar,
+                    profiles: profiles,
+                    updater: updates.updater,
+                    selection: selection
+                )
             },
             selection: selection
         )
@@ -68,6 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar.isIceBarOpen = { [weak self] in self?.iceBar.isVisible ?? false }
         model.watchLaunches()
         menuBar.start()
+        model.onProfileOrderChange = { [weak self] change in
+            self?.menuBar.arrange(change)
+        }
+        profiles.start()
         if !AXIsProcessTrusted() {
             showSettings(pane: "permissions")
         } else if !model.showInMenuBar {
@@ -81,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         // Quitting must never leave items hidden with no Ice to show them again.
+        profiles.stop()
         menuBar.quit()
     }
 

@@ -9,6 +9,14 @@ import SwiftUI
 
 /// The observable owner of ``IceSettings``: every change is saved to the settings suite and its
 /// side effect applied.
+struct ProfileOrderChange {
+    let order: [String]
+    let oldHidden: Set<String>
+    let oldInvisible: Set<String>
+    let newHidden: Set<String>
+    let newInvisible: Set<String>
+}
+
 @MainActor
 @Observable
 final class SettingsModel {
@@ -33,6 +41,13 @@ final class SettingsModel {
             }
             if settings.showInMenuBar != oldValue.showInMenuBar {
                 onShowInMenuBarChange()
+            }
+            if settings.profiles != oldValue.profiles
+                || settings.triggers != oldValue.triggers
+                || settings.defaultProfileID != oldValue.defaultProfileID
+                || settings.triggerCheckInterval != oldValue.triggerCheckInterval
+                || settings.fallbackBehavior != oldValue.fallbackBehavior {
+                onAutomationChange()
             }
         }
     }
@@ -65,8 +80,17 @@ final class SettingsModel {
     /// The Add App sheet's parent app names, by the parent's path.
     @ObservationIgnored private var parentNames: [String: String] = [:]
 
+    private(set) var activeProfileID: UUID?
+
+    private(set) var manualProfileID: UUID?
+
     /// Called when the hidden set or the apps that pause hiding change, so the menu bar follows.
     @ObservationIgnored var onHiddenChange: () -> Void = {}
+
+    /// Called when an applied profile changes the item order, so the menu bar follows.
+    @ObservationIgnored var onProfileOrderChange: (ProfileOrderChange) -> Void = { _ in }
+
+    @ObservationIgnored var onAutomationChange: () -> Void = {}
 
     /// Called when "Show in menu bar" changes, so the Ice icon follows.
     @ObservationIgnored var onShowInMenuBarChange: () -> Void = {}
@@ -281,6 +305,203 @@ final class SettingsModel {
     /// Applies a drop in the Ice Bar: `item` takes `target`'s place.
     func move(_ item: MenuBarItem, onto target: MenuBarItem) {
         settings.move(item.id, onto: target.id, within: hiddenItems.map(\.id))
+    }
+
+    var profiles: [IceProfile] {
+        settings.profiles
+    }
+
+    var triggers: [ProfileTrigger] {
+        settings.triggers
+    }
+
+    func triggers(for profileID: UUID) -> [ProfileTrigger] {
+        settings.triggers.filter { $0.profileID == profileID }
+    }
+
+    var defaultProfileID: UUID? {
+        settings.defaultProfileID
+    }
+
+    var triggerCheckInterval: TriggerCheckInterval {
+        get { settings.triggerCheckInterval }
+        set { settings.triggerCheckInterval = newValue }
+    }
+
+    var fallbackBehavior: NoMatchBehavior {
+        get { settings.fallbackBehavior }
+        set { settings.fallbackBehavior = newValue }
+    }
+
+    var activeProfile: IceProfile? {
+        profiles.first { $0.id == activeProfileID }
+    }
+
+    var manualProfile: IceProfile? {
+        profiles.first { $0.id == manualProfileID }
+    }
+
+    var profileItemIDs: [String] {
+        var seen = Set<String>()
+        var ids: [String] = []
+        for id in settings.order where seen.insert(id).inserted {
+            ids.append(id)
+        }
+        for item in listedItems where seen.insert(item.id).inserted {
+            ids.append(item.id)
+        }
+        return ids
+    }
+
+    func apply(_ profile: IceProfile, manual: Bool = false) {
+        let oldHidden = settings.hidden
+        let oldInvisible = settings.invisible
+        let shown = settings.hidden.subtracting(profile.hidden)
+        var next = settings
+        if settings.hidden != profile.hidden || settings.invisible != profile.invisible {
+            for id in profile.hidden {
+                pendingShown[id] = nil
+            }
+            for id in shown {
+                shownCount += 1
+                pendingShown[id] = shownCount
+            }
+            next.hidden = profile.hidden
+            next.invisible = profile.invisible.intersection(profile.hidden)
+        }
+        if settings.allowsMenuBarReordering, !profile.order.isEmpty {
+            let ordered = Set(profile.order)
+            next.order = profile.order + next.order.filter { !ordered.contains($0) }
+        }
+        let orderChanged = next.order != settings.order
+        if orderChanged {
+            onProfileOrderChange(ProfileOrderChange(
+                order: next.order,
+                oldHidden: oldHidden,
+                oldInvisible: oldInvisible,
+                newHidden: next.hidden,
+                newInvisible: next.invisible
+            ))
+        }
+        if next != settings {
+            settings = next
+        }
+        activeProfileID = profile.id
+        if manual {
+            manualProfileID = profile.id
+        }
+    }
+
+    func applyManually(_ profile: IceProfile) {
+        apply(profile, manual: true)
+    }
+
+    func clearManualProfile() {
+        manualProfileID = nil
+    }
+
+    func clearActiveProfile() {
+        activeProfileID = nil
+    }
+
+    func addProfile(_ profile: IceProfile) {
+        settings.profiles.append(profile)
+    }
+
+    func updateProfile(_ profile: IceProfile) {
+        if let index = settings.profiles.firstIndex(where: { $0.id == profile.id }) {
+            settings.profiles[index] = profile
+        } else {
+            settings.profiles.append(profile)
+        }
+    }
+
+    func deleteProfile(_ profile: IceProfile) {
+        settings.profiles.removeAll { $0.id == profile.id }
+        settings.triggers.removeAll { $0.profileID == profile.id }
+        if settings.defaultProfileID == profile.id {
+            settings.defaultProfileID = nil
+        }
+        if manualProfileID == profile.id {
+            manualProfileID = nil
+        }
+        if activeProfileID == profile.id {
+            activeProfileID = nil
+        }
+    }
+
+    func setAllowsMenuBarReordering(_ allows: Bool) {
+        settings.allowsMenuBarReordering = allows
+    }
+
+    func setDefaultProfile(_ id: UUID?) {
+        settings.defaultProfileID = id
+    }
+
+    func moveProfile(_ profile: IceProfile, onto target: IceProfile) {
+        guard
+            profile.id != target.id,
+            let from = settings.profiles.firstIndex(where: { $0.id == profile.id }),
+            let to = settings.profiles.firstIndex(where: { $0.id == target.id })
+        else {
+            return
+        }
+        var profiles = settings.profiles
+        profiles.remove(at: from)
+        profiles.insert(profile, at: to)
+        settings.profiles = profiles
+    }
+
+    func addTrigger(_ trigger: ProfileTrigger) {
+        settings.triggers.append(trigger)
+    }
+
+    func updateTrigger(_ trigger: ProfileTrigger) {
+        if let index = settings.triggers.firstIndex(where: { $0.id == trigger.id }) {
+            settings.triggers[index] = trigger
+        } else {
+            settings.triggers.append(trigger)
+        }
+    }
+
+    func deleteTrigger(_ trigger: ProfileTrigger) {
+        settings.triggers.removeAll { $0.id == trigger.id }
+    }
+
+    func moveTrigger(_ trigger: ProfileTrigger, onto target: ProfileTrigger) {
+        guard
+            trigger.id != target.id,
+            let from = settings.triggers.firstIndex(where: { $0.id == trigger.id }),
+            let to = settings.triggers.firstIndex(where: { $0.id == target.id })
+        else {
+            return
+        }
+        var triggers = settings.triggers
+        triggers.remove(at: from)
+        triggers.insert(trigger, at: to)
+        settings.triggers = triggers
+    }
+
+    func newTrigger() -> ProfileTrigger? {
+        let target = settings.defaultProfileID.flatMap { id in
+            settings.profiles.first { $0.id == id }
+        } ?? settings.profiles.first
+        guard let target else {
+            return nil
+        }
+        return ProfileTrigger(
+            name: String(format: L("app.triggers.defaultName"), settings.triggers.count + 1),
+            profileID: target.id
+        )
+    }
+
+    func newProfile() -> IceProfile {
+        IceProfile(
+            name: String(format: L("app.profiles.defaultName"), settings.profiles.count + 1),
+            hidden: settings.hidden,
+            invisible: settings.invisible,
+            order: profileItemIDs
+        )
     }
 
     /// Brings DragonKit's language in line with the stored one. Called at launch, before any

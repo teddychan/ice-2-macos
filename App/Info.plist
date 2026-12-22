@@ -19,6 +19,10 @@
 	<string>$(ICE_MINIMUM_SYSTEM_VERSION)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>Ice 2 uses your location to apply the profile you chose for a place.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Ice 2 uses your location to apply the profile you chose for a place.</string>
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/teddychan/ice-2-macos/main/docs/ice-2/appcast.xml</string>
 	<key>SUPublicEDKey</key>

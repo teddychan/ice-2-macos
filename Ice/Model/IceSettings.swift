@@ -53,6 +53,18 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// signature, see `MenuBarController.build(of:)`). Remembered across launches, because once
     /// Ice hides it can no longer see a newly launched one; forgotten when the build changes.
     var appsMacOSHides: [String: String] = [:]
+
+    var allowsMenuBarReordering = false
+
+    var profiles: [IceProfile] = []
+
+    var triggers: [ProfileTrigger] = []
+
+    var defaultProfileID: UUID?
+
+    var triggerCheckInterval: TriggerCheckInterval = .thirtySeconds
+
+    var fallbackBehavior: NoMatchBehavior = .defaultProfile
 }
 
 // MARK: Language
@@ -275,5 +287,11 @@ extension IceSettings {
         ("order", "app.backup.contents.order"),
         ("addedApps", "app.backup.contents.addedApps"),
         ("pausesHidingForAppsMacOSHides", "app.backup.contents.pausesHidingForAppsMacOSHides"),
+        ("allowsMenuBarReordering", "app.backup.contents.reordering"),
+        ("profiles", "app.backup.contents.profiles"),
+        ("triggers", "app.backup.contents.triggers"),
+        ("defaultProfileID", "app.backup.contents.defaultProfile"),
+        ("triggerCheckInterval", "app.backup.contents.triggerCheckInterval"),
+        ("fallbackBehavior", "app.backup.contents.fallbackBehavior"),
     ]
 }

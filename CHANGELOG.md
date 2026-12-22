@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Profiles and triggers.** Settings ▸ Profiles saves a layout—Show, Hide or Invisible for each
+  item, plus their order—and applies it by hand. A trigger applies a profile automatically when a
+  location, schedule, battery level, power source, Wi-Fi network, or app running/focused condition
+  matches; a manual choice lasts until a condition matches. Choose the default profile, the check
+  interval, and what happens when no condition matches. Profiles and triggers are included in
+  backups.
+- **Profiles can reorder the menu bar.** An **Allow reordering** switch in Settings ▸ Profiles
+  (off by default) moves menu bar icons into the applied profile's order with a synthetic
+  Command-drag, briefly hiding the pointer. With it off, profiles never apply their order. Ice 2
+  still can't move the clock or Control Center, which macOS fixes in place.
+
 ## 3.3.1 - 2026-12-24
 
 ### Fixed

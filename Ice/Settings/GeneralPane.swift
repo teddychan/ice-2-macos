@@ -15,14 +15,18 @@ struct GeneralPane: SettingsPane {
     let systemImage = "gearshape"
     let model: SettingsModel
     let menuBar: MenuBarController
+    let profiles: ProfileController
 
-    var paneBody: some View { GeneralPaneView(model: model, menuBar: menuBar) }
+    var paneBody: some View {
+        GeneralPaneView(model: model, menuBar: menuBar, profiles: profiles)
+    }
 }
 
 private struct GeneralPaneView: View {
     @Bindable var model: SettingsModel
     let menuBar: MenuBarController
     @State private var isAddingApp = false
+    let profiles: ProfileController
 
     var body: some View {
         DragonForm {
@@ -48,6 +52,32 @@ private struct GeneralPaneView: View {
                 Toggle(L("app.general.showInMenuBar"), isOn: $model.showInMenuBar)
             } footer: {
                 Text(L("app.general.showInMenuBarHint"))
+            }
+            DragonSection {
+                Text(L("app.general.profiles"))
+            } content: {
+                Picker(L("app.general.profiles"), selection: Binding(
+                    get: { model.manualProfileID },
+                    set: { id in
+                        if let id, let profile = model.profiles.first(where: { $0.id == id }) {
+                            model.applyManually(profile)
+                        } else {
+                            model.clearManualProfile()
+                            profiles.resolveNow()
+                        }
+                    }
+                )) {
+                    Text(L("app.general.profiles.automatic")).tag(UUID?.none)
+                    ForEach(model.profiles) { profile in
+                        Text(profile.name).tag(Optional(profile.id))
+                    }
+                }
+            } footer: {
+                if let active = model.activeProfile {
+                    Text(String(format: L("app.general.profiles.activeHint"), active.name))
+                } else {
+                    Text(L("app.general.profiles.hint"))
+                }
             }
             // The note is the section's footer: wrapping the section in a modifier hides it from
             // the Form, which then draws the header inside the box.
@@ -174,17 +204,10 @@ private struct ItemRow: View {
                 }
                 .help(L("app.general.items.forgetHelp"))
             }
-            Picker(ItemAppearance.name(for: item), selection: Binding(
+            VisibilityPicker(visibility: Binding(
                 get: { model.visibility(of: item) },
                 set: { model.setVisibility($0, for: item) }
-            )) {
-                Text(L("app.general.items.show")).tag(ItemVisibility.show)
-                Text(L("app.general.items.hide")).tag(ItemVisibility.hide)
-                Text(L("app.general.items.invisible")).tag(ItemVisibility.invisible)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            ))
         }
         .contextMenu {
             if model.isAdded(item) {

@@ -21,12 +21,22 @@ enum SettingsPanes {
     static func panes(
         model: SettingsModel,
         menuBar: MenuBarController,
+        profiles: ProfileController,
         updater: DragonUpdater,
         selection: SettingsSelection
     ) -> [AnySettingsPane] {
         [
-            AnySettingsPane(GeneralPane(model: model, menuBar: menuBar)),
-            AnySettingsPane(PermissionsSettingsPane(permissions: [.accessibility()])),
+            AnySettingsPane(GeneralPane(
+                model: model,
+                menuBar: menuBar,
+                profiles: profiles
+            )),
+            AnySettingsPane(ProfilesPane(model: model, profiles: profiles)),
+            AnySettingsPane(TriggersPane(model: model, profiles: profiles)),
+            AnySettingsPane(PermissionsSettingsPane(permissions: [
+                .accessibility(),
+                locationPermission(profiles),
+            ])),
             AnySettingsPane(BackupSettingsPane(config: BackupConfig(
                 appName: Constants.displayName,
                 suiteName: SettingsModel.suiteName,
@@ -42,6 +52,21 @@ enum SettingsPanes {
                 onCancel: { selection.paneID = GeneralPane.paneID }
             )),
         ]
+    }
+
+    private static func locationPermission(_ profiles: ProfileController) -> DragonPermission {
+        DragonPermission(
+            id: "location",
+            title: "app.profiles.locations",
+            details: ["app.profiles.locations.permissionHint"],
+            isRequired: false,
+            settingsURLs: [
+                URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices"),
+                URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices"),
+            ].compactMap { $0 },
+            check: { profiles.isLocationAuthorized },
+            request: { profiles.requestLocationAuthorization() }
+        )
     }
 
     /// Relaunches after a restore so every setting is read fresh.
