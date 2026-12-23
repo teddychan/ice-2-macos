@@ -16,6 +16,9 @@ struct MenuBarAgentClient {
         /// Whether the read covered the whole tree (see `ICEMenuBarAgentSnapshot`).
         var isComplete: Bool
         var reason: String?
+        /// Whether an incomplete read failed only for reasons that can pass by themselves (a
+        /// failed or timed-out attribute read, an app that quit mid-walk).
+        var mayBeTransient = false
     }
 
     var isAvailable: () -> Bool
@@ -30,6 +33,11 @@ struct MenuBarAgentClient {
     var recheckDelay: Duration = .milliseconds(1500)
     /// How long hiding waits after a second failed read in a row while it hid (doubling after).
     var failureBackoff: Duration = .seconds(15)
+    /// The pause before each retry of a read that failed while Ice hid. A quit app's item stays
+    /// in MenuBarAgent's tree for about 0.4 s (seen on 27.3.1), so the retries must span that.
+    var readRetryDelay: Duration = .milliseconds(250)
+    /// How long the retries may take in all before hiding fails open, a hung read included.
+    var readRetryWindow: Duration = .seconds(1)
     /// Whether to install the Notification Center bridge's event tap.
     var installsEventTap = true
     /// The cameras (see ``CameraMonitor``).
@@ -58,9 +66,15 @@ struct MenuBarAgentClient {
         isTrusted: { AXIsProcessTrusted() },
         snapshot: {
             var isComplete: ObjCBool = false
+            var mayBeTransient: ObjCBool = false
             var reason: NSString?
-            let rows = ICEMenuBarAgentSnapshot(&isComplete, &reason)
-            return Snapshot(rows: rows, isComplete: isComplete.boolValue, reason: reason as String?)
+            let rows = ICEMenuBarAgentSnapshot(&isComplete, &mayBeTransient, &reason)
+            return Snapshot(
+                rows: rows,
+                isComplete: isComplete.boolValue,
+                reason: reason as String?,
+                mayBeTransient: mayBeTransient.boolValue
+            )
         },
         activate: { systemItems, bundles, completion in
             ICEMenuBarAgentActivate(systemItems.map { NSNumber(value: $0) }, bundles, completion) as AnyObject?
@@ -92,6 +106,8 @@ final class MenuBarController {
     @ObservationIgnored private let client: MenuBarAgentClient
     /// How many reads one recheck makes before it gives up.
     static let maxRechecks = 4
+    /// How many times a read that failed while Ice hid is tried again before hiding fails open.
+    static let maxReadRetries = 3
     @ObservationIgnored private var assertion: AnyObject?
     @ObservationIgnored private var pendingAssertion: AnyObject?
     @ObservationIgnored private var configuration: HidingPolicy.Configuration?
@@ -238,25 +254,46 @@ final class MenuBarController {
         camera.update()
         isRefreshing = true
         defer { isRefreshing = false }
-        let hidingBefore = currentHiding
-        let showMark = model.showMark
-        let stateBefore = (generation, pendingAssertion == nil, hidingChangedAt)
-        let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
-        let snapshot = await Task.detached(priority: .utility) { [client] in client.snapshot() }.value
+        var read = await readOnce()
         // Quit or sleep came during the read: it may not hide, learn or schedule anything.
         guard !isHalted else {
             return
         }
+        var retryNote = "not retried"
+        if !read.snapshot.isComplete, read.snapshot.mayBeTransient, holdsAssertion {
+            // Failing open now would flash every hidden item for one slow answer (#266).
+            let failed = read
+            let retries: Int
+            // A task of its own: canceling the caller (a shown row's follow-up) must not cut it short.
+            (read, retries) = await Task { await retry(failed) }.value
+            guard !isHalted else {
+                return
+            }
+            if read.snapshot.isComplete {
+                logger.notice("""
+                    Menu bar read incomplete: \(failed.snapshot.reason ?? "unknown", privacy: .public) \
+                    (retry \(retries) recovered)
+                    """)
+            } else if !holdsAssertion, model.settings.hidden.isEmpty {
+                // Show All came meanwhile: nothing to release or to hide again. The next item
+                // set to Hide waits for a baseline, as after any failed read.
+                macOSHiddenApps.requireBaseline()
+                return
+            }
+            retryNote = "\(retries) retries did not recover"
+        }
+        let snapshot = read.snapshot
+        let hidingBefore = read.hidingBefore
         let runningApps = NSWorkspace.shared.runningApplications
         // Only a read taken under one unchanged assertion state says what that state shows.
-        let unchanged = stateBefore == (generation, pendingAssertion == nil, hidingChangedAt)
+        let unchanged = read.stateBefore == assertionState
         let suspectsBefore = macOSHiddenApps.suspects
         let verdict = macOSHiddenApps.record(MacOSHiddenApps.Observation(
             onScreen: Self.onScreenPIDs(snapshot.rows),
             identifiers: Set(snapshot.rows.compactMap { $0["identifier"] }),
             isComplete: snapshot.isComplete,
             hiding: unchanged ? hidingBefore : .unsettled,
-            runningBefore: runningBefore,
+            runningBefore: read.runningBefore,
             runningAfter: Self.runningProcesses(runningApps),
             alive: Set(runningApps.map(Self.process)),
             hidden: model.settings.hidden,
@@ -266,11 +303,14 @@ final class MenuBarController {
         guard snapshot.isComplete else {
             // No evidence, and no discovery either: the last good list stays. Fail open until a
             // complete read without an assertion (synchronize() releases it and rechecks).
-            logger.notice("Menu bar read incomplete: \(snapshot.reason ?? "unknown", privacy: .public)")
+            logger.notice("""
+                Menu bar read incomplete: \(snapshot.reason ?? "unknown", privacy: .public) \
+                (\(retryNote, privacy: .public))
+                """)
             // Only a read that began and ended under one held assertion says hiding breaks
             // reads; one that overlapped a change (an app launch, a new hidden item) doesn't
             // count toward the back-off. Either way synchronize() releases below.
-            recordFailedRead(whileHiding: unchanged && (assertion != nil || pendingAssertion != nil))
+            recordFailedRead(whileHiding: unchanged && holdsAssertion)
             macOSHiddenApps.requireBaseline()
             synchronize()
             return
@@ -308,11 +348,99 @@ final class MenuBarController {
             discovered: discovered,
             // A read under a changing assertion may still hide the item just shown, so it
             // settles no pending row (shown ids are all stamped above 0).
-            readMark: unchanged && !isUnsettled(hidingBefore) ? showMark : 0,
+            readMark: unchanged && !isUnsettled(hidingBefore) ? read.showMark : 0,
             hiddenByMacOS: macOSHiddenApps.itemIDs,
             controlCenterIconsHiddenByMacOS: macOSHiddenApps.hasControlCenterIconsMacOSHides
         )
         synchronize()
+    }
+
+    /// One read, and what held when it began.
+    private struct Read {
+        var snapshot: MenuBarAgentClient.Snapshot
+        var hidingBefore: MacOSHiddenApps.Hiding
+        var showMark: Int
+        var stateBefore: AssertionState
+        var runningBefore: [String: MacOSHiddenApps.Process]
+    }
+
+    /// Changes whenever the assertion is taken, confirmed or released.
+    private struct AssertionState: Equatable {
+        var generation: Int
+        var isSettled: Bool
+        var changedAt: ContinuousClock.Instant
+    }
+
+    private var assertionState: AssertionState {
+        AssertionState(generation: generation, isSettled: pendingAssertion == nil, changedAt: hidingChangedAt)
+    }
+
+    /// Whether Ice hides anything now, or is about to.
+    private var holdsAssertion: Bool {
+        assertion != nil || pendingAssertion != nil
+    }
+
+    private func readOnce() async -> Read {
+        let start = readStart()
+        let snapshot = await Task.detached(priority: .utility) { [client] in client.snapshot() }.value
+        return start(snapshot)
+    }
+
+    /// Reads once more, or returns nil at `deadline`: only the window list has a short timeout,
+    /// so a read can hang for longer. A late answer is dropped.
+    private func readOnce(by deadline: ContinuousClock.Instant) async -> Read? {
+        let start = readStart()
+        let (answers, answer) = AsyncStream.makeStream(of: MenuBarAgentClient.Snapshot?.self)
+        Task.detached(priority: .utility) { [client] in answer.yield(client.snapshot()) }
+        let timeout = Task.detached {
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            answer.yield(nil)
+        }
+        defer { timeout.cancel() }
+        for await snapshot in answers {
+            return snapshot.map(start)
+        }
+        return nil
+    }
+
+    /// Notes what holds as a read begins; the result adds the read's snapshot.
+    private func readStart() -> (MenuBarAgentClient.Snapshot) -> Read {
+        let hidingBefore = currentHiding
+        let showMark = model.showMark
+        let stateBefore = assertionState
+        let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
+        return { snapshot in
+            Read(
+                snapshot: snapshot,
+                hidingBefore: hidingBefore,
+                showMark: showMark,
+                stateBefore: stateBefore,
+                runningBefore: runningBefore
+            )
+        }
+    }
+
+    /// Reads again after `failed`, up to ``maxReadRetries`` times and for `client.readRetryWindow`
+    /// in all, until a read is complete or fails for a reason that can't pass. Stops as soon as
+    /// nothing is held any more (Show All, sleep, quit, a pause). Returns the last read that
+    /// answered and how many retries began; it changes nothing itself.
+    private func retry(_ failed: Read) async -> (read: Read, retries: Int) {
+        let deadline = ContinuousClock.now + client.readRetryWindow
+        var last = failed
+        for retry in 1...Self.maxReadRetries {
+            try? await Task.sleep(until: min(.now + client.readRetryDelay, deadline), clock: .continuous)
+            guard !isHalted, holdsAssertion, ContinuousClock.now < deadline else {
+                return (last, retry - 1)
+            }
+            guard let read = await readOnce(by: deadline) else {
+                return (last, retry)
+            }
+            last = read
+            if read.snapshot.isComplete || !read.snapshot.mayBeTransient {
+                return (last, retry)
+            }
+        }
+        return (last, Self.maxReadRetries)
     }
 
     /// Brings the assertion in line with the hidden items.
