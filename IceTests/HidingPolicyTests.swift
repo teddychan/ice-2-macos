@@ -1204,28 +1204,39 @@ struct MenuBarControllerStopAndBackoffTests {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
         let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
-        let controller = MenuBarController(
-            model: try makeModel(suite),
-            client: agent.client(recheck: .milliseconds(5), backoff: .milliseconds(300))
-        )
-        try await hide(controller, agent)
+        agent.confirmsActivations = true
+        var client = agent.client(recheck: .milliseconds(5), backoff: .seconds(30))
+        // The back-off's clock moves only when the test moves it, however slow the runner is.
+        var now = ContinuousClock.now
+        client.backoffNow = { now }
+        let controller = MenuBarController(model: try makeModel(suite), client: client)
+        let isHiding = { agent.isHiding && controller.isHidingSettled }
+        await controller.refresh()
+        await waitUntil(isHiding)
+        #expect(isHiding())
+
+        // The first failure recovers at once.
         agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
         await controller.refresh()
-        await waitUntil { agent.count("activate") == 2 }
-        agent.completions.last?(nil)
-        try await Task.sleep(for: .milliseconds(30))
+        #expect(agent.isShowingEverything)
+        await waitUntil(isHiding)
+        #expect(isHiding())
 
         // Second failure in a row: hiding waits out the back-off...
         agent.setSnapshots([FakeMenuBarAgent.incomplete, FakeMenuBarAgent.complete])
+        let reads = agent.count("read")
         await controller.refresh()
-        try await Task.sleep(for: .milliseconds(100))
+        now += .seconds(29)
+        // (the recheck's complete read has come and gone)
+        await waitUntil { agent.count("read") >= reads + 2 }
         await controller.refresh()
-        #expect(agent.count("activate") == 2, "still backing off")
+        #expect(agent.isShowingEverything, "still backing off")
 
         // ...and the first read after it hides again.
-        try await Task.sleep(for: .milliseconds(400))
+        now += .seconds(2)
         await controller.refresh()
-        #expect(agent.count("activate") == 3, "the cooldown ran out")
+        await waitUntil(isHiding)
+        #expect(isHiding(), "the cooldown ran out")
         controller.quit()
     }
 
