@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Caches et fichiers de prise en charge";
 "app.settings.windowTitle" = "Réglages de %@";
 "app.general.startup" = "Démarrage";
-"app.whatsNew.summary" = "Les éléments masqués de la barre des menus restent masqués de façon plus fiable, et un second clic sur l’icône d’Ice ferme la Ice Bar.";
+"app.whatsNew.summary" = "La Ice Bar s’ouvre au bon endroit lorsque macOS affiche le bureau, et un élément que vous ouvrez depuis celle-ci ne reste plus dans la barre des menus lorsque macOS ne répond pas.";
 "app.menuBar.unavailable" = "Le masquage n’est pas disponible sur cette version de macOS. Tout est affiché.";
 "app.menuBar.needsAccessibility" = "Ice 2 a besoin de l’autorisation Accessibilité pour masquer des éléments de la barre des menus. Tout reste affiché tant que vous ne l’accordez pas.";
 "app.menuBar.timeout" = "macOS n’a pas confirmé le masquage, tout est donc affiché. Ice 2 réessaiera.";
@@ -46,9 +46,8 @@
 "app.backup.contents.hidden" = "Les éléments de la barre des menus affichés et ceux masqués";
 "app.backup.contents.invisible" = "Les éléments de la barre des menus invisibles";
 "app.backup.contents.order" = "L’ordre des éléments dans la Ice Bar";
-"app.whatsNew.fixed1" = "Le masquage et les Réglages continuent de fonctionner avec plusieurs écrans ou des Spaces en plein écran.";
-"app.whatsNew.fixed2" = "Les éléments masqués n’apparaissent plus brièvement lorsque macOS est momentanément trop occupé pour répondre à Ice 2 ou lorsqu’une app de la barre des menus se ferme.";
-"app.whatsNew.fixed3" = "Cliquer sur l’icône d’Ice lorsque la Ice Bar est ouverte la ferme désormais, et elle reste fermée.";
+"app.whatsNew.fixed1" = "La Ice Bar s’ouvre sous la barre des menus lorsque macOS affiche le bureau, même si elle était ouverte quand vous avez cliqué sur le fond d’écran.";
+"app.whatsNew.fixed2" = "Si macOS ne répond pas lorsque vous ouvrez un élément depuis la Ice Bar, Ice 2 le masque à nouveau au bout d’environ deux secondes.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
 "app.general.language" = "Langue";

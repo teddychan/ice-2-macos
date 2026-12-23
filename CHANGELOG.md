@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.3.2 - 2026-12-24
+
+### Fixed
+
+- **The Ice Bar opens under the menu bar while macOS is showing the desktop.** Before, if you
+  clicked the wallpaper with the Ice Bar open, it opened off the bottom of the screen the next time
+  ([#270](https://github.com/teddychan/ice-2-macos/issues/270)).
+- **An item you open from the Ice Bar no longer stays in the menu bar when macOS doesn't answer.**
+  Ice 2 now gives up after about two seconds and hides the item again. Before, it waited for as
+  long as macOS took.
+
 ## 3.3.1 - 2026-12-24
 
 ### Fixed

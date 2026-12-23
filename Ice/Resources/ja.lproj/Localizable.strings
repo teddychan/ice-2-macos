@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "キャッシュとサポートファイル";
 "app.settings.windowTitle" = "%@ 設定";
 "app.general.startup" = "起動";
-"app.whatsNew.summary" = "非表示のメニューバー項目がより確実に非表示のままになり、Ice アイコンをもう一度クリックすると Ice Bar が閉じます。";
+"app.whatsNew.summary" = "macOS がデスクトップを表示している間も Ice Bar が正しい位置に開き、Ice Bar から開いた項目が、macOS の応答がないときにメニューバーに残り続けることがなくなりました。";
 "app.menuBar.unavailable" = "このバージョンの macOS では非表示にできません。すべて表示しています。";
 "app.menuBar.needsAccessibility" = "メニューバー項目を非表示にするには、Ice 2 にアクセシビリティの許可が必要です。許可するまではすべて表示されます。";
 "app.menuBar.timeout" = "macOS が非表示を確認しなかったため、すべて表示しています。Ice 2 はもう一度試します。";
@@ -46,9 +46,8 @@
 "app.backup.contents.hidden" = "表示するメニューバー項目と非表示にする項目";
 "app.backup.contents.invisible" = "不可視にするメニューバー項目";
 "app.backup.contents.order" = "Ice Bar の項目の順番";
-"app.whatsNew.fixed1" = "複数のディスプレイやフルスクリーンの操作スペースを使っていても、非表示の機能と設定が正しく動作します。";
-"app.whatsNew.fixed2" = "macOS が一時的に混み合って Ice 2 に応答できないときや、メニューバーのアプリが終了したときに、非表示の項目が一瞬表示されることがなくなりました。";
-"app.whatsNew.fixed3" = "Ice Bar が開いているときに Ice アイコンをクリックすると、Ice Bar が閉じ、閉じたままになります。";
+"app.whatsNew.fixed1" = "macOS がデスクトップを表示している間も、Ice Bar はメニューバーの下に開きます。Ice Bar を開いたまま壁紙をクリックした場合も同じです。";
+"app.whatsNew.fixed2" = "Ice Bar から項目を開くときに macOS の応答がない場合、Ice 2 は約 2 秒後にその項目を再び非表示にします。";
 "app.system.inputMenu" = "入力メニュー";
 "app.system.screenSharing" = "画面共有";
 "app.general.language" = "言語";

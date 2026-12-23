@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Cachés y archivos de soporte";
 "app.settings.windowTitle" = "Ajustes de %@";
 "app.general.startup" = "Inicio";
-"app.whatsNew.summary" = "Los elementos ocultos de la barra de menús siguen ocultos de forma más fiable, y un segundo clic en el icono de Ice cierra la Ice Bar.";
+"app.whatsNew.summary" = "La Ice Bar se abre en su sitio mientras macOS muestra el escritorio, y un elemento que abres desde ella ya no se queda en la barra de menús cuando macOS no responde.";
 "app.menuBar.unavailable" = "No se pueden ocultar elementos en esta versión de macOS. Se muestra todo.";
 "app.menuBar.needsAccessibility" = "Ice 2 necesita el permiso de Accesibilidad para ocultar elementos de la barra de menús. Se muestra todo hasta que lo concedas.";
 "app.menuBar.timeout" = "macOS no confirmó la ocultación, así que se muestra todo. Ice 2 lo volverá a intentar.";
@@ -46,9 +46,8 @@
 "app.backup.contents.hidden" = "Qué elementos de la barra de menús se muestran y cuáles se ocultan";
 "app.backup.contents.invisible" = "Qué elementos de la barra de menús son invisibles";
 "app.backup.contents.order" = "El orden de los elementos en la Ice Bar";
-"app.whatsNew.fixed1" = "Ice 2 sigue ocultando elementos y mostrándolos en Ajustes cuando usas varias pantallas o Spaces a pantalla completa.";
-"app.whatsNew.fixed2" = "Los elementos ocultos ya no aparecen por un instante cuando macOS está demasiado ocupado para responder a Ice 2 o cuando se cierra una app de la barra de menús.";
-"app.whatsNew.fixed3" = "Al hacer clic en el icono de Ice con la Ice Bar abierta, ahora se cierra y permanece cerrada.";
+"app.whatsNew.fixed1" = "La Ice Bar se abre debajo de la barra de menús mientras macOS muestra el escritorio, aunque estuviera abierta al hacer clic en el fondo de pantalla.";
+"app.whatsNew.fixed2" = "Si macOS no responde cuando abres un elemento desde la Ice Bar, Ice 2 vuelve a ocultarlo al cabo de unos dos segundos.";
 "app.system.inputMenu" = "Menú de teclado";
 "app.system.screenSharing" = "Compartir pantalla";
 "app.general.language" = "Idioma";
