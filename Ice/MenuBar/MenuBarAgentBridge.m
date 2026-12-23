@@ -7,6 +7,7 @@
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <dlfcn.h>
+#import <os/log.h>
 #import <objc/message.h>
 
 // Runtime selectors and AX tree shape verified by our standalone prototype on
@@ -32,7 +33,7 @@ void ICEMenuBarAgentInvalidate(id assertion) {
             ((void (*)(id, SEL))objc_msgSend)(assertion, selector);
         }
     } @catch (NSException *exception) {
-        NSLog(@"Ice native menu bar invalidation failed: %@", exception.reason);
+        os_log_error(OS_LOG_DEFAULT, "Ice native menu bar invalidation failed: %{private}@", exception.reason);
     }
 }
 
@@ -51,7 +52,7 @@ id ICEMenuBarAgentActivate(NSArray<NSNumber *> *systemItems, NSArray<NSString *>
         return assertion;
     } @catch (NSException *exception) {
         ICEMenuBarAgentInvalidate(assertion);
-        NSLog(@"Ice native menu bar activation failed: %@", exception.reason);
+        os_log_error(OS_LOG_DEFAULT, "Ice native menu bar activation failed: %{private}@", exception.reason);
         return nil;
     }
 }

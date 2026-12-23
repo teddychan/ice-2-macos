@@ -7,6 +7,7 @@ import ApplicationServices
 import CoreMediaIO
 import DragonKit
 import Foundation
+import OSLog
 import Testing
 @testable import Ice_2
 
@@ -1745,6 +1746,42 @@ struct MenuBarAgentPressTests {
         let canceled = press { $0.count > 0 }
         #expect(canceled.pid == 0)
         #expect(canceled.reads == ["AXIdentifier"])
+    }
+}
+
+/// What the unified log shows of the system's errors and the user's apps.
+@MainActor
+struct MenuBarControllerLogPrivacyTests {
+    @Test func appsAndSystemErrorsStayOutOfTheLog() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let start = Date()
+        let secret = "secret-\(UUID().uuidString)"
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        var client = agent.client()
+        client.press = { _, _, _, _ in 0 }
+        let controller = MenuBarController(model: model, client: client)
+        await controller.refresh()
+        agent.completions.last?(NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: secret]))
+        controller.reveal(try #require(MenuBarItem(id: "bundle:com.example.\(secret)", name: "")))
+
+        // The failed press is logged once its 1.5 s are up.
+        try await Task.sleep(for: .milliseconds(2500))
+        // The log's own text can show private values to the process that wrote them, so check
+        // how each value was marked. Reading the log is slow: off the main actor.
+        let formats = try await Task.detached {
+            let store = try OSLogStore(scope: .currentProcessIdentifier)
+            return try store.getEntries(
+                at: store.position(date: start),
+                matching: NSPredicate(format: "category == 'MenuBar' AND composedMessage CONTAINS %@", secret)
+            ).compactMap { ($0 as? OSLogEntryWithPayload)?.formatString }
+        }.value
+        #expect(formats.contains { $0.contains("Hiding failed") })
+        #expect(formats.contains { $0.contains("to open its menu") })
+        #expect(formats.allSatisfy { $0.contains("private") && !$0.contains("public") }, "\(formats)")
+        controller.quit()
     }
 }
 

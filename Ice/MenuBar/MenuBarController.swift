@@ -850,7 +850,7 @@ final class MenuBarController {
             return
         }
         guard owner != 0 else {
-            logger.notice("Could not find \(item.id, privacy: .public) to open its menu")
+            logger.notice("Could not find \(item.id, privacy: .private) to open its menu")
             return
         }
         // A pause or Show All ended the hold before or while the press ran: the item shows
@@ -987,7 +987,7 @@ final class MenuBarController {
                 self.activationTimeout?.cancel()
                 self.activationTimeout = nil
                 if let error {
-                    self.failOpen(error.localizedDescription)
+                    self.failOpen(error.localizedDescription, isSystemError: true)
                 } else {
                     self.client.invalidate(self.assertion)
                     self.assertion = self.pendingAssertion
@@ -1027,11 +1027,16 @@ final class MenuBarController {
         configuration = nil
     }
 
-    private func failOpen(_ message: String) {
+    /// `isSystemError`: macOS worded the message, so what it names stays out of the log.
+    private func failOpen(_ message: String, isSystemError: Bool = false) {
         setPauses(.none)
         restore()
         if errorMessage != message {
-            logger.error("\(message, privacy: .public)")
+            if isSystemError {
+                logger.error("Hiding failed: \(message, privacy: .private)")
+            } else {
+                logger.error("\(message, privacy: .public)")
+            }
         }
         errorMessage = message
     }
