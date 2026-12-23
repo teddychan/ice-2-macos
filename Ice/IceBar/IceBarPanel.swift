@@ -44,7 +44,9 @@ final class IceBarPanel: NSPanel {
         isOpaque = false
         hasShadow = true
         isReleasedWhenClosed = false
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        // Stationary, not transient: when macOS shows the desktop it moves an open transient window
+        // off screen, and keeps it there when it is closed and opened again.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let glass = NSGlassEffectView()
         glass.cornerRadius = 14
         glass.contentView = hostingView
