@@ -127,12 +127,19 @@ final class MenuBarController {
     static let maxRechecks = 4
     /// How many times a read that failed while Ice hid is tried again before hiding fails open.
     static let maxReadRetries = 3
+    /// How many reads may be under way at once: the current one, and one that hung before it.
+    static let maxReadsInFlight = 2
+    /// How long past its deadline a press may still answer. One that began in time takes 0.25 s to
+    /// return once the menu is open (see `ICERealPress`).
+    static let pressAnswerGrace: Duration = .milliseconds(500)
     @ObservationIgnored private var assertion: AnyObject?
     @ObservationIgnored private var pendingAssertion: AnyObject?
     @ObservationIgnored private var configuration: HidingPolicy.Configuration?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
+    /// Reads that haven't returned yet, those given up on included.
+    @ObservationIgnored private let readsInFlight = OSAllocatedUnfairLock(initialState: 0)
     /// The hidden item shown while what it opened is open, from the Ice Bar.
     @ObservationIgnored private var revealing: String?
     /// Whether the Ice Bar is open (set by the app delegate): a newcomer check waits until it
@@ -401,33 +408,56 @@ final class MenuBarController {
     }
 
     /// Reads once, incomplete at `deadline`: only the window list has a short timeout, so a read
-    /// can hang for longer. A late answer is dropped.
+    /// can hang for longer. Then, and while ``maxReadsInFlight`` earlier ones still hang, it is a
+    /// failed read.
     private func readOnce(by deadline: ContinuousClock.Instant) async -> Read {
         let hidingBefore = currentHiding
         let showMark = model.showMark
         let stateBefore = assertionState
         let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
-        let late = MenuBarAgentClient.Snapshot(
-            rows: [], isComplete: false, reason: "no answer in time", mayBeTransient: true
-        )
-        let (answers, answer) = AsyncStream.makeStream(of: MenuBarAgentClient.Snapshot.self)
-        // The read blocks its thread, so it stays off Swift's few shared ones, and the deadline
-        // stays on the main actor: hung reads can't hold it up.
-        DispatchQueue.global(qos: .userInitiated).async { [client] in answer.yield(client.snapshot(deadline)) }
-        let timeout = Task {
-            try? await Task.sleep(until: deadline, clock: .continuous)
-            answer.yield(late)
+        var snapshot: MenuBarAgentClient.Snapshot?
+        var reason = "no answer in time"
+        // Only the main actor adds one, so the count can't pass the limit after this check.
+        if readsInFlight.withLock({ $0 }) < Self.maxReadsInFlight {
+            readsInFlight.withLock { $0 += 1 }
+            let work: @Sendable () -> MenuBarAgentClient.Snapshot? = { [client, readsInFlight] in
+                let snapshot = client.snapshot(deadline)
+                readsInFlight.withLock { $0 -= 1 }
+                // The timeout runs on the main actor, so while that is busy a late read answers first.
+                return ContinuousClock.now < deadline ? snapshot : nil
+            }
+            // A task of its own, so that canceling the caller (a shown row's follow-up) doesn't end the wait.
+            snapshot = await Task { await Self.answer(by: deadline, of: work) }.value
+        } else {
+            reason = "earlier reads still hang"
         }
-        defer { timeout.cancel() }
-        // A task of its own, so that canceling the caller (a shown row's follow-up) doesn't end the wait.
-        let snapshot = await Task { await answers.first { _ in true } }.value
         return Read(
-            snapshot: snapshot ?? late,
+            snapshot: snapshot ?? MenuBarAgentClient.Snapshot(
+                rows: [], isComplete: false, reason: reason, mayBeTransient: true
+            ),
             hidingBefore: hidingBefore,
             showMark: showMark,
             stateBefore: stateBefore,
             runningBefore: runningBefore
         )
+    }
+
+    /// Runs `work`, which may block, and waits for its answer until `deadline` or until the caller
+    /// is canceled: nil then, and a later answer is dropped.
+    private static func answer<Answer: Sendable>(
+        by deadline: ContinuousClock.Instant,
+        of work: @escaping @Sendable () -> Answer?
+    ) async -> Answer? {
+        let (answers, answer) = AsyncStream.makeStream(of: Answer?.self)
+        // Off Swift's few shared threads, and the deadline stays on the main actor: work that
+        // hangs can't hold up either.
+        DispatchQueue.global(qos: .userInitiated).async { answer.yield(work()) }
+        let timeout = Task {
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            answer.yield(nil)
+        }
+        defer { timeout.cancel() }
+        return await answers.first { _ in true } ?? nil
     }
 
     /// Reads again after `failed`, up to ``maxReadRetries`` times and until `deadline`, until a
@@ -841,16 +871,17 @@ final class MenuBarController {
             if let revealPress {
                 owner = revealPress(item)
             } else {
-                // A detached task doesn't inherit cancellation: pass it on, so sleep, quit and the
-                // next reveal stop a search still under way before it presses.
-                let press = Task.detached(priority: .userInitiated) { [client] in
-                    client.press(bundle, identifiers, deadline) { Task.isCancelled }
-                }
+                // Once nobody waits for it, a search still under way must not press: sleep, quit and
+                // the next reveal say so at once, and so does giving up on one that hangs.
+                let isOver = OSAllocatedUnfairLock(initialState: false)
                 owner = await withTaskCancellationHandler {
-                    await press.value
+                    await Self.answer(by: deadline + Self.pressAnswerGrace) { [client] in
+                        client.press(bundle, identifiers, deadline) { isOver.withLock { $0 } }
+                    } ?? 0
                 } onCancel: {
-                    press.cancel()
+                    isOver.withLock { $0 = true }
                 }
+                isOver.withLock { $0 = true }
             }
         }
         guard !Task.isCancelled else {
