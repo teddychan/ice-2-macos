@@ -69,4 +69,47 @@ struct IceBarClickCloseTests {
         click.closed(byLeftPress: true)
         #expect(release(&click, onLeft: false))
     }
+
+    /// The reported macOS 27 sequence: the global monitor's left press closes the bar, then the
+    /// same press reaches the Ice icon's own window as a local event before the icon's release.
+    @Test func theClosingPressDeliveredAgainToTheIconDoesNotReopenTheBar() {
+        var click = IceBarClickClose()
+        click.closed(byLeftPress: true)
+        click.pressed(.local(onIceIcon: true))
+        #expect(!release(&click, onLeft: true))
+    }
+
+    /// Every click on the icon arrives twice: a global press, then the same press as a local one.
+    @Test func aNewIconClickAfterTheClosingOneOpensTheBar() {
+        var click = IceBarClickClose()
+        click.closed(byLeftPress: true)
+        click.pressed(.local(onIceIcon: true))
+        #expect(!release(&click, onLeft: true))
+        click.pressed(.global)
+        click.pressed(.local(onIceIcon: true))
+        #expect(release(&click, onLeft: true))
+    }
+
+    @Test func aClosingPressReleasedAwayFromTheIconDoesNotBlockTheNextIconClick() {
+        var click = IceBarClickClose()
+        click.closed(byLeftPress: true)
+        click.pressed(.global)
+        click.pressed(.local(onIceIcon: true))
+        #expect(release(&click, onLeft: true))
+    }
+
+    @Test func aPressInAnotherIceWindowEndsTheClosingPress() {
+        var click = IceBarClickClose()
+        click.closed(byLeftPress: true)
+        click.pressed(.local(onIceIcon: false))
+        #expect(release(&click, onLeft: true))
+    }
+
+    @Test func aRightPressThatClosedTheBarDoesNotBlockTheNextIconClick() {
+        var click = IceBarClickClose()
+        click.closed(byLeftPress: false)
+        click.pressed(.global)
+        click.pressed(.local(onIceIcon: true))
+        #expect(release(&click, onLeft: true))
+    }
 }
