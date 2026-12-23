@@ -634,6 +634,11 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
     private let gate = NSCondition()
     private var readsHeld = false
     private var readsBeforeHold = 0
+    private var readsWaiting = 0
+
+    var hasReadsWaiting: Bool {
+        gate.withLock { readsWaiting > 0 }
+    }
 
     /// `after` lets that many reads through first.
     func holdReads(after count: Int = 0) {
@@ -660,9 +665,11 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
                 readsBeforeHold -= 1
                 return
             }
+            readsWaiting += 1
             while readsHeld {
                 gate.wait()
             }
+            readsWaiting -= 1
         }
         return snapshot
     }
@@ -1402,6 +1409,74 @@ struct MenuBarControllerReadRetryTests {
         await waitUntil { agent.isHiding }
         #expect(agent.isHiding, "a later read hides again")
         #expect(agent.count("read") > reads + 1)
+        controller.quit()
+    }
+
+    /// The timeout runs on the main actor. While that is busy, a read that ends after the deadline
+    /// answers first, and still must not count.
+    @Test func aReadThatEndsLateFailsEvenWhenTheTimeoutIsDelayed() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let isSlow = OSAllocatedUnfairLock(initialState: false)
+        let isNearDeadline = OSAllocatedUnfairLock(initialState: false)
+        let ended = DispatchSemaphore(value: 0)
+        let (controller, agent, _, _) = try await hiding(suite) {
+            $0.readWindow = .milliseconds(300)
+            $0.snapshot = { deadline in
+                if isSlow.withLock({ $0 }) {
+                    while ContinuousClock.now < deadline - .milliseconds(50) {
+                        usleep(2000)
+                    }
+                    isNearDeadline.withLock { $0 = true }
+                    while ContinuousClock.now < deadline + .milliseconds(5) {
+                        usleep(1000)
+                    }
+                    ended.signal()
+                }
+                return FakeMenuBarAgent.complete
+            }
+        }
+        isSlow.withLock { $0 = true }
+        let refresh = Task { await controller.refresh() }
+        await waitUntil { isNearDeadline.withLock { $0 } }
+        // Keeps the main actor busy until the late answer is in, and no longer: other tests share it.
+        blockMainThread(until: ended)
+        isSlow.withLock { $0 = false }
+        await refresh.value
+        #expect(agent.wasEverReleased, "the late read failed open")
+        controller.quit()
+    }
+
+    private func blockMainThread(until semaphore: DispatchSemaphore) {
+        #expect(semaphore.wait(timeout: .now() + 5) == .success)
+        usleep(10_000)
+    }
+
+    /// A menu bar that stays stuck must not collect one more waiting read per try.
+    @Test func atMostTwoHungReadsWaitAtOnceAndFurtherTriesFailOpen() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, _, _) = try await hiding(suite) { $0.readWindow = .milliseconds(200) }
+        let reads = agent.count("read")
+        agent.holdReads()
+        defer { agent.releaseReads() }
+        // The controller's own rechecks count among the tries.
+        for _ in 0..<6 {
+            await controller.refresh()
+            #expect(agent.isShowingEverything)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(agent.count("read") == reads + 2)
+
+        // Once they end, reading and hiding work again.
+        agent.releaseReads()
+        await waitUntil { !agent.hasReadsWaiting }
+        for _ in 0..<20 where !agent.isHiding {
+            await controller.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(agent.isHiding)
+        #expect(agent.count("read") > reads + 2)
         controller.quit()
     }
 
@@ -2601,8 +2676,8 @@ struct MenuBarControllerRevealHoldTests {
         }
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
+    private func waitUntil(within limit: Duration = .seconds(3), _ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + limit
         while !condition(), ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -2716,6 +2791,111 @@ struct MenuBarControllerRevealHoldTests {
             controller.reveal(battery)
         }
         #expect(await next.next() == "canceled")
+        controller.quit()
+    }
+
+    /// Presses of `identifiers` that never answer, not even to a cancellation, until released.
+    private final class HungPresses: @unchecked Sendable {
+        private let gate = NSCondition()
+        private var isHeld = true
+        private var started = 0
+        /// For each press that ended, whether it was told not to press anything any more.
+        private var wereCanceled: [Bool] = []
+
+        var startedCount: Int {
+            gate.withLock { started }
+        }
+
+        var ended: [Bool] {
+            gate.withLock { wereCanceled }
+        }
+
+        func press(_ isCancelled: () -> Bool) {
+            gate.withLock {
+                started += 1
+                let limit = Date(timeIntervalSinceNow: 10)
+                while isHeld, gate.wait(until: limit) {}
+                wereCanceled.append(isCancelled())
+            }
+        }
+
+        func release() {
+            gate.withLock {
+                isHeld = false
+                gate.broadcast()
+            }
+        }
+    }
+
+    /// A controller hiding Bluetooth whose presses of it hang; Battery's press is found at once.
+    private func hangingController(
+        _ suite: String
+    ) async throws -> (MenuBarController, FakeMenuBarAgent, Fake, HungPresses, bluetooth: MenuBarItem, battery: MenuBarItem) {
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        let battery = try #require(MenuBarItem(id: "system:0", name: ""))
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: bluetooth)
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        var client = agent.client()
+        let hung = HungPresses()
+        let slow = bluetooth.systemIdentifiers
+        client.press = { _, identifiers, _, isCancelled in
+            if identifiers == slow {
+                hung.press(isCancelled)
+            }
+            return 4242
+        }
+        let controller = MenuBarController(model: model, client: client)
+        let fake = Fake()
+        fake.attach(to: controller)
+        controller.revealPress = nil
+        await controller.refresh()
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding)
+        return (controller, agent, fake, hung, bluetooth, battery)
+    }
+
+    @Test func aPressThatHangsEndsItsHoldAndItsLateAnswerIsDropped() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, fake, hung, bluetooth, _) = try await hangingController(suite)
+        defer { hung.release() }
+        controller.reveal(bluetooth)
+        await waitUntil { hung.startedCount == 1 }
+        #expect(controller.revealingForTesting == bluetooth.id)
+        await waitUntil(within: .seconds(8)) { controller.revealingForTesting == nil }
+        #expect(controller.revealingForTesting == nil, "the item hides again with the press still out")
+        #expect(hung.ended.isEmpty)
+
+        hung.release()
+        await waitUntil { !hung.ended.isEmpty }
+        #expect(hung.ended == [true], "and that press may press nothing any more")
+        #expect(await pollingStopped(fake))
+        #expect(fake.polls == 0, "nobody waits for a menu it opened")
+        #expect(controller.revealingForTesting == nil)
+        #expect(agent.isHiding)
+        controller.quit()
+    }
+
+    /// One, and as many as there are cores: presses that blocked Swift's own threads would leave none for
+    /// the next.
+    @Test(arguments: [1, ProcessInfo.processInfo.activeProcessorCount])
+    func hungPressesDoNotHoldUpTheNextReveal(_ presses: Int) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, _, fake, hung, bluetooth, battery) = try await hangingController(suite)
+        defer { hung.release() }
+        for count in 1...presses {
+            controller.reveal(bluetooth)
+            await waitUntil { hung.startedCount == count }
+            try #require(hung.startedCount == count)
+        }
+        controller.reveal(battery)
+        await waitUntil { fake.polls > 0 }
+        #expect(fake.polls > 0, "the next item was pressed, and its menu is waited for")
+        #expect(controller.revealingForTesting == battery.id)
+        #expect(hung.ended.isEmpty, "with the others still hung")
         controller.quit()
     }
 
