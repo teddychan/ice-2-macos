@@ -60,6 +60,8 @@ id ICEMenuBarAgentActivate(NSArray<NSNumber *> *systemItems, NSArray<NSString *>
 // Every read of the tree goes through a reader, so a test can walk a fake tree with the same
 // code (ICEMenuBarAgentSnapshotOfFakeTree, ICEMenuBarAgentPressInFakeTree). Elements are CFTypeRefs: AXUIElementRefs for real.
 typedef struct {
+    /// MenuBarAgent's application element (retained) and pid, or NULL without access or agent.
+    CFTypeRef (*copyAgent)(pid_t *pid);
     AXError (*copyAttribute)(CFTypeRef element, CFStringRef key, CFTypeRef *value);
     AXError (*getPid)(CFTypeRef element, pid_t *pid);
     /// The app behind `pid`: `bundle` (absent for a process without one) and `name`, or nil
@@ -69,6 +71,17 @@ typedef struct {
     /// Seconds on a clock that only moves forward.
     NSTimeInterval (*now)(void);
 } ICEAXReader;
+
+static CFTypeRef ICERealCopyAgent(pid_t *pid) {
+    if (!AXIsProcessTrusted()) return NULL;
+    NSRunningApplication *agent = [NSRunningApplication
+        runningApplicationsWithBundleIdentifier:@"com.apple.MenuBarAgent"].firstObject;
+    if (!agent) return NULL;
+    *pid = agent.processIdentifier;
+    AXUIElementRef root = AXUIElementCreateApplication(*pid);
+    if (root) AXUIElementSetMessagingTimeout(root, 0.1);
+    return root;
+}
 
 static AXError ICERealCopyAttribute(CFTypeRef element, CFStringRef key, CFTypeRef *value) {
     return AXUIElementCopyAttributeValue((AXUIElementRef)element, key, value);
@@ -98,7 +111,7 @@ static NSTimeInterval ICERealNow(void) {
 }
 
 static const ICEAXReader ICERealReader = {
-    ICERealCopyAttribute, ICERealGetPid, ICERealAppForPid, ICERealPress, ICERealNow
+    ICERealCopyAgent, ICERealCopyAttribute, ICERealGetPid, ICERealAppForPid, ICERealPress, ICERealNow
 };
 static _Thread_local const ICEAXReader *ICEReader = &ICERealReader;
 
@@ -297,15 +310,20 @@ static const NSUInteger ICEMenuBarWalkNodeBudget = 256;
 /// bound. Real multi-display + Spaces setups are far smaller (about a dozen in #262).
 static const NSUInteger ICEMenuBarWalkWindowBudget = 64;
 
-/// Walks MenuBarAgent's tree from `root` (its application element) with the current reader, for
-/// `timeLimit` seconds at most (but for a single read that hangs).
-static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRef root, pid_t agentPID,
-                                                                       NSTimeInterval timeLimit,
+/// Finds MenuBarAgent and walks its tree with the current reader, until `deadline` on the reader's
+/// clock at most (but for a single read that hangs).
+static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(NSTimeInterval deadline,
                                                                        BOOL *complete, BOOL *mayBeTransient,
                                                                        NSString **reason) {
+    if (complete) *complete = NO;
+    if (mayBeTransient) *mayBeTransient = NO;
+    if (reason) *reason = @"no Accessibility access or no MenuBarAgent";
+    pid_t agentPID = 0;
+    CFTypeRef root = ICEReader->copyAgent(&agentPID);
+    if (!root) return @[];
     ICEReadIncomplete = NO;
     ICEReadMayBeTransient = NO;
-    ICEDeadline = ICEReader->now() + timeLimit;
+    ICEDeadline = deadline;
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
     BOOL sawWindow = NO;
     NSUInteger windowsLeft = ICEMenuBarWalkWindowBudget;
@@ -328,7 +346,10 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRe
             ICECollect((__bridge CFTypeRef)group, agentPID, 0, items, &budget);
         }
     }
+    // The last read may be the slow one, with no later one to notice.
+    if (ICEMustStop()) ICEMark(YES, "walk out of time");
     ICEDeadline = 0;
+    CFRelease(root);
     // Rows are typed as string dictionaries: drop the non-string bookkeeping keys
     // ICECollect keeps while it merges SystemUIServer's extras.
     NSMutableArray *rows = [NSMutableArray arrayWithCapacity:items.count];
@@ -347,29 +368,24 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRe
     return rows;
 }
 
-NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(NSTimeInterval timeLimit,
+NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(NSTimeInterval deadline,
                                                                          BOOL *complete, BOOL *mayBeTransient,
                                                                          NSString **reason) {
-    if (complete) *complete = NO;
-    if (mayBeTransient) *mayBeTransient = NO;
-    if (reason) *reason = @"no Accessibility access or no MenuBarAgent";
-    if (!AXIsProcessTrusted()) return @[];
-    NSRunningApplication *agent = [NSRunningApplication
-        runningApplicationsWithBundleIdentifier:@"com.apple.MenuBarAgent"].firstObject;
-    if (!agent) return @[];
-    AXUIElementRef root = AXUIElementCreateApplication(agent.processIdentifier);
-    if (!root) return @[];
-    AXUIElementSetMessagingTimeout(root, 0.1);
-    NSArray *rows = ICESnapshotWalk(root, agent.processIdentifier, timeLimit, complete, mayBeTransient, reason);
-    CFRelease(root);
-    return rows;
+    return ICESnapshotWalk(deadline, complete, mayBeTransient, reason);
 }
 
 // MARK: Fake tree, for tests
 
-// Unretained: ARC can't own a thread-local; the caller holds `apps` for the whole walk.
+// Unretained: ARC can't own a thread-local; the caller holds both for the whole walk.
+static _Thread_local __unsafe_unretained NSDictionary *ICEFakeRoot;
 static _Thread_local __unsafe_unretained NSDictionary<NSNumber *, NSDictionary *> *ICEFakeApps;
 static _Thread_local NSTimeInterval ICEFakeClock;
+
+static CFTypeRef ICEFakeCopyAgent(pid_t *pid) {
+    ICEFakeClock += [ICEFakeRoot[@"lookupSeconds"] doubleValue];
+    *pid = ICEFakeAgentPID;
+    return CFBridgingRetain(ICEFakeRoot);
+}
 
 static AXError ICEFakeCopyAttribute(CFTypeRef element, CFStringRef key, CFTypeRef *value) {
     NSDictionary *node = (__bridge NSDictionary *)element;
@@ -409,18 +425,20 @@ static NSTimeInterval ICEFakeNow(void) {
 }
 
 static const ICEAXReader ICEFakeReader = {
-    ICEFakeCopyAttribute, ICEFakeGetPid, ICEFakeAppForPid, ICEFakePress, ICEFakeNow
+    ICEFakeCopyAgent, ICEFakeCopyAttribute, ICEFakeGetPid, ICEFakeAppForPid, ICEFakePress, ICEFakeNow
 };
 
 NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTree(
-    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, NSTimeInterval timeLimit,
+    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, NSTimeInterval deadline,
     BOOL *complete, BOOL *mayBeTransient, NSString **reason) {
     ICEFakeApps = apps;
+    ICEFakeRoot = root;
     ICEFakeClock = 0;
     ICEReader = &ICEFakeReader;
-    NSArray *rows = ICESnapshotWalk((__bridge CFTypeRef)root, ICEFakeAgentPID, timeLimit, complete, mayBeTransient, reason);
+    NSArray *rows = ICESnapshotWalk(deadline, complete, mayBeTransient, reason);
     ICEReader = &ICERealReader;
     ICEFakeApps = nil;
+    ICEFakeRoot = nil;
     return rows;
 }
 
@@ -465,12 +483,15 @@ static CFTypeRef ICEFindItem(CFTypeRef element, pid_t agentPID, NSString *bundle
     return NULL;
 }
 
-/// Finds the item below `root` and presses it with the current reader, unless `timeLimit` seconds
-/// pass or `isCancelled` says so first: a press the caller no longer waits for would open the
-/// wrong menu. Returns the pressed element's process id, or 0.
-static pid_t ICEPressWalk(CFTypeRef root, pid_t agentPID, NSString *bundle, NSArray<NSString *> *identifiers,
-                          NSTimeInterval timeLimit, BOOL (^NS_NOESCAPE isCancelled)(void)) {
-    ICEDeadline = ICEReader->now() + timeLimit;
+/// Finds MenuBarAgent and the item in it, and presses that with the current reader, unless
+/// `deadline` on the reader's clock passes or `isCancelled` says so first: a press the caller no
+/// longer waits for would open the wrong menu. Returns the pressed element's process id, or 0.
+static pid_t ICEPressWalk(NSString *bundle, NSArray<NSString *> *identifiers,
+                          NSTimeInterval deadline, BOOL (^NS_NOESCAPE isCancelled)(void)) {
+    pid_t agentPID = 0;
+    CFTypeRef root = ICEReader->copyAgent(&agentPID);
+    if (!root) return 0;
+    ICEDeadline = deadline;
     ICEIsCancelled = isCancelled;
     CFTypeRef item = NULL;
     NSUInteger windowsLeft = ICEMenuBarWalkWindowBudget;
@@ -491,31 +512,25 @@ static pid_t ICEPressWalk(CFTypeRef root, pid_t agentPID, NSString *bundle, NSAr
     }
     ICEDeadline = 0;
     ICEIsCancelled = nil;
-    return pid;
-}
-
-pid_t ICEMenuBarAgentPress(NSString *bundle, NSArray<NSString *> *identifiers, NSTimeInterval timeLimit,
-                           BOOL (^NS_NOESCAPE isCancelled)(void)) {
-    if (!AXIsProcessTrusted()) return 0;
-    NSRunningApplication *agent = [NSRunningApplication
-        runningApplicationsWithBundleIdentifier:@"com.apple.MenuBarAgent"].firstObject;
-    if (!agent) return 0;
-    AXUIElementRef root = AXUIElementCreateApplication(agent.processIdentifier);
-    if (!root) return 0;
-    AXUIElementSetMessagingTimeout(root, 0.1);
-    pid_t pid = ICEPressWalk(root, agent.processIdentifier, bundle, identifiers, timeLimit, isCancelled);
     CFRelease(root);
     return pid;
 }
 
+pid_t ICEMenuBarAgentPress(NSString *bundle, NSArray<NSString *> *identifiers, NSTimeInterval deadline,
+                           BOOL (^NS_NOESCAPE isCancelled)(void)) {
+    return ICEPressWalk(bundle, identifiers, deadline, isCancelled);
+}
+
 pid_t ICEMenuBarAgentPressInFakeTree(NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps,
                                      NSString *bundle, NSArray<NSString *> *identifiers,
-                                     NSTimeInterval timeLimit, BOOL (^NS_NOESCAPE isCancelled)(void)) {
+                                     NSTimeInterval deadline, BOOL (^NS_NOESCAPE isCancelled)(void)) {
     ICEFakeApps = apps;
+    ICEFakeRoot = root;
     ICEFakeClock = 0;
     ICEReader = &ICEFakeReader;
-    pid_t pid = ICEPressWalk((__bridge CFTypeRef)root, ICEFakeAgentPID, bundle, identifiers, timeLimit, isCancelled);
+    pid_t pid = ICEPressWalk(bundle, identifiers, deadline, isCancelled);
     ICEReader = &ICERealReader;
     ICEFakeApps = nil;
+    ICEFakeRoot = nil;
     return pid;
 }
