@@ -89,12 +89,30 @@ static _Thread_local const ICEAXReader *ICEReader = &ICERealReader;
 // partial (a timeout, an element that went away mid-walk, Accessibility turned off, a process
 // that quit mid-walk, the walk's depth or size cap), as opposed to an element that simply has
 // no such attribute. A snapshot runs on one thread. `ICEReadIncompleteReason` says why, for logs.
+// `ICEReadMayBeTransient` stays set only while every failure can pass by itself.
 static _Thread_local BOOL ICEReadIncomplete;
-static _Thread_local const char *ICEReadIncompleteReason;
+static _Thread_local BOOL ICEReadMayBeTransient;
+static _Thread_local char ICEReadIncompleteReason[96];
+
+/// Keeps the first reason, except that one that lasts replaces one that can pass: it decides.
+static void ICEMark(BOOL transient, const char *reason) {
+    if (!ICEReadIncomplete || (ICEReadMayBeTransient && !transient)) {
+        strlcpy(ICEReadIncompleteReason, reason, sizeof ICEReadIncompleteReason);
+        ICEReadMayBeTransient = transient;
+    }
+    ICEReadIncomplete = YES;
+}
 
 static void ICEMarkIncomplete(const char *reason) {
-    if (!ICEReadIncomplete) ICEReadIncompleteReason = reason;
-    ICEReadIncomplete = YES;
+    ICEMark(NO, reason);
+}
+
+/// A failed read of `name`. MenuBarAgent being busy, or an element going away mid-walk, can
+/// pass; Accessibility turned off can't.
+static void ICEMarkFailedRead(const char *name, AXError error) {
+    char reason[sizeof ICEReadIncompleteReason];
+    snprintf(reason, sizeof reason, "%s read failed (AX error %d)", name, (int)error);
+    ICEMark(error != kAXErrorAPIDisabled, reason);
 }
 
 /// A read whose failure means nothing for the tree's shape (a title, a description).
@@ -110,24 +128,28 @@ static id ICEStructuralAttribute(CFTypeRef element, CFStringRef key) {
     CFTypeRef value = NULL;
     AXError error = ICEReader->copyAttribute(element, key, &value);
     if (error != kAXErrorSuccess) {
-        if (error != kAXErrorNoValue && error != kAXErrorAttributeUnsupported) ICEMarkIncomplete("attribute read failed");
+        if (error != kAXErrorNoValue && error != kAXErrorAttributeUnsupported) {
+            NSString *name = [@"item " stringByAppendingString:(__bridge NSString *)key];
+            ICEMarkFailedRead(name.UTF8String, error);
+        }
         return nil;
     }
     return CFBridgingRelease(value);
 }
 
 /// A read the walk can't do without (the root's windows, a window's role and items): missing,
-/// failed or of the wrong type, it makes the snapshot incomplete. Returns nil then.
-static id ICERequiredAttribute(CFTypeRef element, CFStringRef key, Class type) {
+/// failed or of the wrong type, it makes the snapshot incomplete. Returns nil then. `name` is
+/// what the log calls it.
+static id ICERequiredAttribute(CFTypeRef element, CFStringRef key, Class type, const char *name) {
     CFTypeRef value = NULL;
     AXError error = ICEReader->copyAttribute(element, key, &value);
     if (error != kAXErrorSuccess) {
-        ICEMarkIncomplete("required attribute missing");
+        ICEMarkFailedRead(name, error);
         return nil;
     }
     id object = CFBridgingRelease(value);
     if (![object isKindOfClass:type]) {
-        ICEMarkIncomplete("required attribute of the wrong type");
+        ICEMarkIncomplete([NSString stringWithFormat:@"%s of the wrong type", name].UTF8String);
         return nil;
     }
     return object;
@@ -175,11 +197,12 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
     }
     (*budget)--;
     pid_t pid = 0;
-    if (ICEReader->getPid(element, &pid) != kAXErrorSuccess) {
-        ICEMarkIncomplete("owner read failed");
+    AXError pidError = ICEReader->getPid(element, &pid);
+    if (pidError != kAXErrorSuccess) {
+        ICEMarkFailedRead("item owner", pidError);
     } else if (pid > 0 && pid != agentPID) {
         NSDictionary *app = ICEReader->appForPid(pid);
-        if (!app) ICEMarkIncomplete("owner quit");
+        if (!app) ICEMark(YES, "owner quit");
         NSString *bundle = app[@"bundle"];
         if (bundle) {
             NSString *name = app[@"name"] ?: bundle;
@@ -233,17 +256,18 @@ static const NSUInteger ICEMenuBarWalkWindowBudget = 64;
 
 /// Walks MenuBarAgent's tree from `root` (its application element) with the current reader.
 static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRef root, pid_t agentPID,
-                                                                       BOOL *complete, NSString **reason) {
+                                                                       BOOL *complete, BOOL *mayBeTransient,
+                                                                       NSString **reason) {
     ICEReadIncomplete = NO;
-    ICEReadIncompleteReason = NULL;
+    ICEReadMayBeTransient = NO;
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
     BOOL sawWindow = NO;
     NSUInteger windowsLeft = ICEMenuBarWalkWindowBudget;
     // The root's window list and each window's role are required: a display's menu bar window
     // that can't be read must not hide behind another display's good one.
-    for (id window in ICERequiredAttribute(root, kAXChildrenAttribute, NSArray.class)) {
+    for (id window in ICERequiredAttribute(root, kAXChildrenAttribute, NSArray.class, "window list")) {
         CFTypeRef element = (__bridge CFTypeRef)window;
-        NSString *role = ICERequiredAttribute(element, kAXRoleAttribute, NSString.class);
+        NSString *role = ICERequiredAttribute(element, kAXRoleAttribute, NSString.class, "window role");
         if (![role isEqualToString:@"AXWindow"]) continue;
         if (windowsLeft == 0) {
             ICEMarkIncomplete("too many menu bar windows");
@@ -254,7 +278,7 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRe
         // Fresh budget per window: copies across displays/Spaces must not share one cap.
         NSUInteger budget = ICEMenuBarWalkNodeBudget;
         // A menu bar window always lists its items.
-        for (id group in ICERequiredAttribute(element, kAXChildrenAttribute, NSArray.class)) {
+        for (id group in ICERequiredAttribute(element, kAXChildrenAttribute, NSArray.class, "window items")) {
             ICECollect((__bridge CFTypeRef)group, agentPID, 0, items, &budget);
         }
     }
@@ -267,15 +291,19 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(CFTypeRe
         [rows addObject:clean];
     }
     // A menu bar always has items (the clock, Ice's own icon), so an empty walk is a failed one.
-    if (!sawWindow) ICEMarkIncomplete("no menu bar window");
-    else if (rows.count == 0) ICEMarkIncomplete("no items");
+    // After a failed read, the empty walk is only its result.
+    if (!ICEReadIncomplete && !sawWindow) ICEMarkIncomplete("no menu bar window");
+    else if (!ICEReadIncomplete && rows.count == 0) ICEMarkIncomplete("no items");
     if (complete) *complete = !ICEReadIncomplete;
+    if (mayBeTransient) *mayBeTransient = ICEReadMayBeTransient;
     if (reason) *reason = ICEReadIncomplete ? @(ICEReadIncompleteReason) : nil;
     return rows;
 }
 
-NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL *complete, NSString **reason) {
+NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL *complete, BOOL *mayBeTransient,
+                                                                         NSString **reason) {
     if (complete) *complete = NO;
+    if (mayBeTransient) *mayBeTransient = NO;
     if (reason) *reason = @"no Accessibility access or no MenuBarAgent";
     if (!AXIsProcessTrusted()) return @[];
     NSRunningApplication *agent = [NSRunningApplication
@@ -283,7 +311,7 @@ NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL *c
     if (!agent) return @[];
     AXUIElementRef root = AXUIElementCreateApplication(agent.processIdentifier);
     AXUIElementSetMessagingTimeout(root, 0.1);
-    NSArray *rows = ICESnapshotWalk(root, agent.processIdentifier, complete, reason);
+    NSArray *rows = ICESnapshotWalk(root, agent.processIdentifier, complete, mayBeTransient, reason);
     CFRelease(root);
     return rows;
 }
@@ -295,8 +323,13 @@ static _Thread_local __unsafe_unretained NSDictionary<NSNumber *, NSDictionary *
 
 static AXError ICEFakeCopyAttribute(CFTypeRef element, CFStringRef key, CFTypeRef *value) {
     NSDictionary *node = (__bridge NSDictionary *)element;
-    NSNumber *error = node[@"errors"][(__bridge NSString *)key];
-    if (error) return (AXError)error.intValue;
+    id error = node[@"errors"][(__bridge NSString *)key];
+    if ([error isKindOfClass:NSMutableArray.class]) {
+        NSMutableArray<NSNumber *> *errors = error;
+        error = errors.firstObject;
+        if (error) [errors removeObjectAtIndex:0];
+    }
+    if (error) return (AXError)[error intValue];
     id found = node[(__bridge NSString *)key];
     if (!found) return kAXErrorNoValue;
     *value = CFBridgingRetain(found);
@@ -318,10 +351,11 @@ static NSDictionary *ICEFakeAppForPid(pid_t pid) {
 static const ICEAXReader ICEFakeReader = {ICEFakeCopyAttribute, ICEFakeGetPid, ICEFakeAppForPid};
 
 NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTree(
-    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, BOOL *complete) {
+    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, BOOL *complete,
+    BOOL *mayBeTransient, NSString **reason) {
     ICEFakeApps = apps;
     ICEReader = &ICEFakeReader;
-    NSArray *rows = ICESnapshotWalk((__bridge CFTypeRef)root, ICEFakeAgentPID, complete, NULL);
+    NSArray *rows = ICESnapshotWalk((__bridge CFTypeRef)root, ICEFakeAgentPID, complete, mayBeTransient, reason);
     ICEReader = &ICERealReader;
     ICEFakeApps = nil;
     return rows;

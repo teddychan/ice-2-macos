@@ -18,19 +18,25 @@ void ICEMenuBarAgentInvalidate(id _Nullable assertion);
 /// mid-walk, the walk's depth cap, a single menu bar window's size cap, or more menu bar windows
 /// than the walk may enter) sets it to NO, and its rows are then no evidence of anything. The
 /// size cap is per window so repeated bars across displays and Spaces do not share one budget; a
-/// separate window count still bounds total work. `reason`, when given, says why a read was
-/// incomplete, for the log.
+/// separate window count still bounds total work. `mayBeTransient`, when given, says whether an
+/// incomplete read failed only for reasons that can pass by themselves (a failed, missing or
+/// timed-out attribute read, a process that quit mid-walk), so that reading again may help.
+/// `reason`, when given, says why a read was incomplete, with the read that failed and its AX
+/// error, for the log.
 NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL * _Nullable complete,
+                                                                         BOOL * _Nullable mayBeTransient,
                                                                          NSString * _Nullable * _Nullable reason);
 /// The process id the fake tree below treats as MenuBarAgent's own.
 static const pid_t ICEFakeAgentPID = 1;
 /// For tests: the same walk over a fake tree. Each node is a dictionary of AX attributes
 /// (`AXRole`, `AXChildren`, `AXIdentifier`, `AXTitle`, …) plus `pid` (the owner, default
-/// ICEFakeAgentPID), `errors` (attribute → AXError to return) and `pidError` (an AXError for the
-/// owner read). `root` is the application element; `apps` maps a pid to its `bundle` and `name`
+/// ICEFakeAgentPID), `errors` (attribute → AXError to return, or a mutable array of them, each
+/// returned once before the attribute reads normally) and `pidError` (an AXError for the owner
+/// read). `root` is the application element; `apps` maps a pid to its `bundle` and `name`
 /// (a pid missing from it reads as a process that quit).
 NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTree(
-    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, BOOL * _Nullable complete);
+    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, BOOL * _Nullable complete,
+    BOOL * _Nullable mayBeTransient, NSString * _Nullable * _Nullable reason);
 /// Presses the menu bar item that belongs to `bundle` (an app) or carries one of `identifiers`
 /// (a system item), which opens its menu. Returns the pressed element's process id, or 0 when
 /// no such item is on screen.

@@ -493,7 +493,7 @@ struct MenuBarAgentWalkTests {
 
     private func walk(_ windows: [[String: Any]]) -> (rows: [[String: String]], complete: Bool) {
         var complete: ObjCBool = false
-        let rows = ICEMenuBarAgentSnapshotOfFakeTree(["AXChildren": windows], apps, &complete)
+        let rows = ICEMenuBarAgentSnapshotOfFakeTree(["AXChildren": windows], apps, &complete, nil, nil)
         return (rows, complete.boolValue)
     }
 
@@ -598,10 +598,16 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         lock.withLock { held.count == 1 }
     }
 
+    /// Whether an invalidation ever left no assertion held, which shows every hidden item.
+    private(set) var wasEverReleased = false
+
     /// No assertion held: nothing hidden.
     var isShowingEverything: Bool {
         lock.withLock { held.isEmpty }
     }
+
+    /// Answers reads instead of the queue, when set.
+    var answer: (() -> MenuBarAgentClient.Snapshot)?
 
     /// The cameras, idle unless a test says otherwise.
     let camera = FakeCamera()
@@ -626,9 +632,14 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
     /// one is surely in flight. A fixed delay let a slow runner wake the test after the read.
     private let gate = NSCondition()
     private var readsHeld = false
+    private var readsBeforeHold = 0
 
-    func holdReads() {
-        gate.withLock { readsHeld = true }
+    /// `after` lets that many reads through first.
+    func holdReads(after count: Int = 0) {
+        gate.withLock {
+            readsHeld = true
+            readsBeforeHold = count
+        }
     }
 
     func releaseReads() {
@@ -641,9 +652,13 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
     private func next() -> MenuBarAgentClient.Snapshot {
         let snapshot = lock.withLock {
             events.append("read")
-            return queue.count > 1 ? queue.removeFirst() : queue[0]
+            return answer?() ?? (queue.count > 1 ? queue.removeFirst() : queue[0])
         }
         gate.withLock {
+            if readsHeld, readsBeforeHold > 0 {
+                readsBeforeHold -= 1
+                return
+            }
             while readsHeld {
                 gate.wait()
             }
@@ -674,7 +689,10 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
             },
             invalidate: { [self] assertion in
                 if let assertion {
-                    lock.withLock { _ = held.remove(ObjectIdentifier(assertion)) }
+                    lock.withLock {
+                        held.remove(ObjectIdentifier(assertion))
+                        wasEverReleased = wasEverReleased || held.isEmpty
+                    }
                     log("invalidate")
                 }
             }
@@ -682,6 +700,7 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         client.settleTime = settle
         client.recheckDelay = recheck
         client.failureBackoff = backoff
+        client.readRetryDelay = .milliseconds(20)
         client.installsEventTap = false
         client.camera = camera.hardware
         // The test Mac's own apps never take part.
@@ -700,6 +719,10 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         isComplete: true
     )
     static let incomplete = MenuBarAgentClient.Snapshot(rows: [], isComplete: false, reason: "test")
+    /// Incomplete for a reason another read may not meet (a timeout, say).
+    static let transient = MenuBarAgentClient.Snapshot(
+        rows: [], isComplete: false, reason: "test", mayBeTransient: true
+    )
 }
 
 /// The controller's hiding lifecycle around reads, with MenuBarAgent faked: it never hides
@@ -1242,6 +1265,176 @@ struct MenuBarControllerStopAndBackoffTests {
     }
 }
 
+/// A read that fails for a passing reason while Ice hides is read again before anything shows
+/// (#266), a few times and for about a second at most, with MenuBarAgent faked.
+@MainActor
+struct MenuBarControllerReadRetryTests {
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// A controller hiding Bluetooth, settled.
+    private func hiding(
+        _ suite: String,
+        adjust: (inout MenuBarAgentClient) -> Void = { _ in }
+    ) async throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, MenuBarItem) {
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: bluetooth)
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        var client = agent.client(recheck: .milliseconds(5), backoff: .seconds(30))
+        adjust(&client)
+        let controller = MenuBarController(model: model, client: client)
+        await controller.refresh()
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
+        return (controller, agent, model, bluetooth)
+    }
+
+    @Test func aTransientFailureThatARetryRecoversNeverReleasesTheAssertion() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, _, _) = try await hiding(suite)
+        // More rounds than the back-off allows failures: a recovered read counts as none.
+        for _ in 0..<3 {
+            let reads = agent.count("read")
+            agent.setSnapshots([FakeMenuBarAgent.transient, FakeMenuBarAgent.complete])
+            await controller.refresh()
+            #expect(agent.count("read") == reads + 2)
+            #expect(!agent.wasEverReleased, "nothing flashed")
+            #expect(agent.isHiding)
+        }
+        controller.quit()
+    }
+
+    @Test func failuresPastTheRetryLimitFailOpenAndCountOnceTowardTheBackoff() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, _, _) = try await hiding(suite)
+        let failed = Array(repeating: FakeMenuBarAgent.transient, count: 1 + MenuBarController.maxReadRetries)
+
+        // The first is a one-off: shown, then hidden again by the recheck.
+        let reads = agent.count("read")
+        let activations = agent.count("activate")
+        agent.setSnapshots(failed + [FakeMenuBarAgent.complete])
+        await controller.refresh()
+        #expect(agent.count("read") == reads + failed.count)
+        #expect(agent.isShowingEverything, "fails open")
+        await waitUntil { agent.count("activate") > activations && agent.isHiding }
+        #expect(agent.isHiding, "a one-off failure recovers on its own")
+
+        // The second in a row while hiding: shown, and hiding waits.
+        agent.setSnapshots(failed + [FakeMenuBarAgent.complete])
+        await controller.refresh()
+        #expect(agent.isShowingEverything)
+        await controller.refresh()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(agent.isShowingEverything, "backing off")
+        controller.quit()
+    }
+
+    @Test func aFailureThatCannotBeTransientFailsOpenWithoutARetry() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, _, _) = try await hiding(suite)
+        let reads = agent.count("read")
+        agent.setSnapshots([FakeMenuBarAgent.incomplete])
+        await controller.refresh()
+        #expect(agent.count("read") == reads + 1)
+        #expect(agent.isShowingEverything)
+        controller.quit()
+    }
+
+    /// Only the window list has MenuBarAgent's 0.1 s timeout, so a retry can hang for longer.
+    @Test func aRetryThatHangsFailsOpenAtTheDeadline() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, _, _) = try await hiding(suite) { $0.readRetryWindow = .milliseconds(200) }
+        let reads = agent.count("read")
+        agent.setSnapshots([FakeMenuBarAgent.transient, FakeMenuBarAgent.complete])
+        agent.holdReads(after: 1)
+        defer { agent.releaseReads() }
+        let refresh = Task { await controller.refresh() }
+        await waitUntil { agent.isShowingEverything }
+        #expect(agent.isShowingEverything, "failed open with the retry still in flight")
+        #expect(agent.count("read") >= reads + 2)
+        await refresh.value
+        controller.quit()
+    }
+
+    enum Ending: CaseIterable {
+        case sleep, quit, showAll
+    }
+
+    /// `duringRead`: the ending comes while the retry reads, else in the pause before it.
+    @Test(arguments: Ending.allCases, [true, false])
+    func anEndingDuringARetryHidesAndSchedulesNothing(_ ending: Ending, duringRead: Bool) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        // The window is long, so only the ending can stop the retry.
+        let (controller, agent, model, bluetooth) = try await hiding(suite) {
+            $0.readRetryWindow = .seconds(30)
+            $0.readRetryDelay = duringRead ? .milliseconds(1) : .milliseconds(600)
+        }
+        let reads = agent.count("read")
+        let activations = agent.count("activate")
+        agent.setSnapshots([FakeMenuBarAgent.transient])
+        if duringRead {
+            agent.holdReads(after: 1)
+        }
+        defer { agent.releaseReads() }
+        let refresh = Task { await controller.refresh() }
+        let started = reads + (duringRead ? 2 : 1)
+        await waitUntil { agent.count("read") == started }
+        if !duringRead {
+            // The first read has to answer too, for the pause to begin.
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        #expect(agent.isHiding, "still hiding when the ending comes")
+
+        switch ending {
+        case .sleep:
+            controller.sleep()
+        case .quit:
+            controller.quit()
+        case .showAll:
+            model.setHidden(false, for: bluetooth)
+            controller.synchronize()
+        }
+        #expect(agent.isShowingEverything)
+        agent.releaseReads()
+        await refresh.value
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(agent.isShowingEverything)
+        #expect(agent.count("activate") == activations, "nothing hides")
+        #expect(agent.count("read") == started, "nothing reads again")
+        controller.quit()
+    }
+
+    /// The other ways out of a retry still bring hiding back: here a wake inside the pause.
+    @Test func aSleepAndWakeInsideARetryStillHidesAgain() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, _, _) = try await hiding(suite) { $0.readRetryDelay = .milliseconds(600) }
+        let reads = agent.count("read")
+        agent.setSnapshots([FakeMenuBarAgent.transient, FakeMenuBarAgent.complete])
+        let refresh = Task { await controller.refresh() }
+        await waitUntil { agent.count("read") == reads + 1 }
+        try await Task.sleep(for: .milliseconds(200))  // the first read has to answer too
+        controller.sleep()
+        controller.wake()
+        #expect(agent.isShowingEverything)
+        await refresh.value
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding, "without waiting for the 15 s timer")
+        controller.quit()
+    }
+}
+
 /// Round 4: the bridge requires the root's window list and each window's role and items.
 struct MenuBarAgentRequiredAttributeTests {
     private let apps: [NSNumber: [AnyHashable: Any]] = [42: ["bundle": "com.example.app", "name": "App"]]
@@ -1250,7 +1443,7 @@ struct MenuBarAgentRequiredAttributeTests {
 
     private func isComplete(_ root: [String: Any]) -> Bool {
         var complete: ObjCBool = false
-        _ = ICEMenuBarAgentSnapshotOfFakeTree(root, apps, &complete)
+        _ = ICEMenuBarAgentSnapshotOfFakeTree(root, apps, &complete, nil, nil)
         return complete.boolValue
     }
 
@@ -1272,6 +1465,136 @@ struct MenuBarAgentRequiredAttributeTests {
     @Test func aWindowWithoutItsItemListIsIncomplete() {
         #expect(!isComplete(["AXChildren": [["AXRole": "AXWindow"], good]]))
         #expect(!isComplete(["AXChildren": [["AXRole": "AXWindow", "AXChildren": "x"], good]]))
+    }
+}
+
+/// What an incomplete walk says about itself: which read failed, with which error, and whether
+/// another read may do better (#266).
+struct MenuBarAgentFailedReadTests {
+    private static let clock: [String: Any] = ["AXIdentifier": "com.apple.menuextra.clock", "AXTitle": "Clock"]
+    private static let good = window([["AXChildren": [clock]]])
+
+    private static func window(_ groups: [[String: Any]]) -> [String: Any] {
+        ["AXRole": "AXWindow", "AXChildren": groups]
+    }
+
+    /// `element` with one attribute that fails with `error`.
+    private static func failing(
+        _ attribute: String,
+        _ error: AXError,
+        in element: [String: Any] = [:]
+    ) -> [String: Any] {
+        element.merging(["errors": [attribute: NSNumber(value: error.rawValue)]]) { $1 }
+    }
+
+    private static func walk(_ root: [String: Any]) -> MenuBarAgentClient.Snapshot {
+        var complete: ObjCBool = false
+        var transient: ObjCBool = false
+        var reason: NSString?
+        let rows = ICEMenuBarAgentSnapshotOfFakeTree(root, [:], &complete, &transient, &reason)
+        return MenuBarAgentClient.Snapshot(
+            rows: rows, isComplete: complete.boolValue, reason: reason as String?, mayBeTransient: transient.boolValue
+        )
+    }
+
+    @Test func aFailedReadNamesItselfAndItsErrorAndMayBeTransient() {
+        let expected: [(root: [String: Any], reason: String)] = [
+            (Self.failing("AXChildren", .cannotComplete), "window list read failed (AX error -25204)"),
+            ([:], "window list read failed (AX error -25212)"),
+            (["AXChildren": [Self.failing("AXRole", .invalidUIElement), Self.good]],
+             "window role read failed (AX error -25202)"),
+            (["AXChildren": [Self.failing("AXChildren", .cannotComplete, in: ["AXRole": "AXWindow"]), Self.good]],
+             "window items read failed (AX error -25204)"),
+            (["AXChildren": [Self.window([Self.failing("AXIdentifier", .cannotComplete), Self.clock])]],
+             "item AXIdentifier read failed (AX error -25204)"),
+            (["AXChildren": [Self.window([["pidError": NSNumber(value: AXError.invalidUIElement.rawValue)], Self.clock])]],
+             "item owner read failed (AX error -25202)"),
+            (["AXChildren": [Self.window([["pid": 77], Self.clock])]], "owner quit"),
+        ]
+        for (root, reason) in expected {
+            let snapshot = Self.walk(root)
+            #expect(!snapshot.isComplete)
+            #expect(snapshot.reason == reason)
+            #expect(snapshot.mayBeTransient, "\(reason)")
+        }
+    }
+
+    /// Trees no second read would do better on.
+    private static var lasting: [(root: [String: Any], reason: String)] {
+        var deep = clock
+        for _ in 0..<6 {
+            deep = ["AXChildren": [deep]]
+        }
+        let wide = window((0..<130).map { _ in ["AXChildren": [clock]] })
+        let quit: [String: Any] = ["pid": 77]
+        return [
+            (["AXChildren": [window([deep])]], "walk too deep"),
+            (["AXChildren": [wide]], "walk too large"),
+            (["AXChildren": (0..<65).map { _ in good }], "too many menu bar windows"),
+            // A locked screen or a display that is off: no window until it comes back.
+            (["AXChildren": [[String: Any]]()], "no menu bar window"),
+            (["AXChildren": [window([])]], "no items"),
+            (["AXChildren": "not a list"], "window list of the wrong type"),
+            // Accessibility was turned off mid-walk.
+            (failing("AXChildren", .apiDisabled), "window list read failed (AX error -25211)"),
+            // Both kinds in one walk: the lasting one decides, and is the one named.
+            (["AXChildren": [window([quit]), wide]], "walk too large"),
+            (["AXChildren": [wide, window([quit])]], "walk too large"),
+        ]
+    }
+
+    @Test func aReasonThatLastsIsReportedAsSuch() {
+        for (root, reason) in Self.lasting {
+            let snapshot = Self.walk(root)
+            #expect(!snapshot.isComplete)
+            #expect(snapshot.reason == reason)
+            #expect(!snapshot.mayBeTransient, "\(reason)")
+        }
+        #expect(!Self.walk(["AXChildren": [Self.good]]).mayBeTransient, "nor is a complete read transient")
+    }
+
+    /// A controller that hides Bluetooth and whose reads walk `tree`.
+    @MainActor
+    private func readsWhileHiding(_ suite: String, tree: [String: Any]) async throws -> (reads: Int, released: Bool) {
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        let controller = MenuBarController(model: model, client: agent.client(recheck: .seconds(30)))
+        await controller.refresh()
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !(agent.isHiding && controller.isHidingSettled), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(agent.isHiding)
+        let before = agent.count("read")
+        nonisolated(unsafe) let tree = tree
+        agent.answer = { Self.walk(tree) }
+        await controller.refresh()
+        let result = (agent.count("read") - before, agent.wasEverReleased)
+        controller.quit()
+        return result
+    }
+
+    @Test @MainActor func aReasonThatLastsGetsNoRetry() async throws {
+        for (root, reason) in Self.lasting {
+            let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+            defer { ScratchDefaults.destroy(suite) }
+            let result = try await readsWhileHiding(suite, tree: root)
+            #expect(result.reads == 1, "\(reason)")
+            #expect(result.released, "\(reason)")
+        }
+    }
+
+    @Test @MainActor func aWalkThatFailsOnceIsReadAgainAndNothingShows() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        // An array of errors is used up one read at a time.
+        let once = NSMutableArray(object: NSNumber(value: AXError.cannotComplete.rawValue))
+        let flaky = Self.good.merging(["errors": ["AXRole": once]]) { $1 }
+        let result = try await readsWhileHiding(suite, tree: ["AXChildren": [flaky]])
+        #expect(result.reads == 2)
+        #expect(!result.released)
     }
 }
 
