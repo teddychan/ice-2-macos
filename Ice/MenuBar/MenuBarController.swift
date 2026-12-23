@@ -33,6 +33,8 @@ struct MenuBarAgentClient {
     var recheckDelay: Duration = .milliseconds(1500)
     /// How long hiding waits after a second failed read in a row while it hid (doubling after).
     var failureBackoff: Duration = .seconds(15)
+    /// The clock that wait runs on, so a test can move it.
+    var backoffNow: () -> ContinuousClock.Instant = { .now }
     /// The pause before each retry of a read that failed while Ice hid. A quit app's item stays
     /// in MenuBarAgent's tree for about 0.4 s (seen on 27.3.1), so the retries must span that.
     var readRetryDelay: Duration = .milliseconds(250)
@@ -469,7 +471,7 @@ final class MenuBarController {
         }
         // Reads keep failing while Ice hides: wait before hiding again (the 15 s timer's read
         // retries) rather than hide and show every poll.
-        if let hideNotBefore, ContinuousClock.now < hideNotBefore {
+        if let hideNotBefore, client.backoffNow() < hideNotBefore {
             setPauses(.none)
             apply(nil)
             return
@@ -601,7 +603,7 @@ final class MenuBarController {
         }
         let doublings = min(failuresWhileHiding - 2, 5)
         let wait = min(client.failureBackoff * (1 << doublings), .seconds(300))
-        hideNotBefore = .now + wait
+        hideNotBefore = client.backoffNow() + wait
     }
 
     /// Whether hiding has settled: no assertion pending, and the last change `settleTime` ago.
