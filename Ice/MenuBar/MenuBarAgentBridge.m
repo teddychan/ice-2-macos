@@ -428,17 +428,25 @@ static const ICEAXReader ICEFakeReader = {
     ICEFakeCopyAgent, ICEFakeCopyAttribute, ICEFakeGetPid, ICEFakeAppForPid, ICEFakePress, ICEFakeNow
 };
 
-NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTree(
-    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, NSTimeInterval deadline,
-    BOOL *complete, BOOL *mayBeTransient, NSString **reason) {
+void ICEMenuBarAgentWithFakeTree(NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps,
+                                 NSTimeInterval start, void (^NS_NOESCAPE body)(void)) {
     ICEFakeApps = apps;
     ICEFakeRoot = root;
-    ICEFakeClock = 0;
+    ICEFakeClock = start;
     ICEReader = &ICEFakeReader;
-    NSArray *rows = ICESnapshotWalk(deadline, complete, mayBeTransient, reason);
+    body();
     ICEReader = &ICERealReader;
     ICEFakeApps = nil;
     ICEFakeRoot = nil;
+}
+
+NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTree(
+    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, NSTimeInterval deadline,
+    BOOL *complete, BOOL *mayBeTransient, NSString **reason) {
+    __block NSArray *rows;
+    ICEMenuBarAgentWithFakeTree(root, apps, 0, ^{
+        rows = ICESnapshotWalk(deadline, complete, mayBeTransient, reason);
+    });
     return rows;
 }
 
@@ -524,13 +532,9 @@ pid_t ICEMenuBarAgentPress(NSString *bundle, NSArray<NSString *> *identifiers, N
 pid_t ICEMenuBarAgentPressInFakeTree(NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps,
                                      NSString *bundle, NSArray<NSString *> *identifiers,
                                      NSTimeInterval deadline, BOOL (^NS_NOESCAPE isCancelled)(void)) {
-    ICEFakeApps = apps;
-    ICEFakeRoot = root;
-    ICEFakeClock = 0;
-    ICEReader = &ICEFakeReader;
-    pid_t pid = ICEPressWalk(bundle, identifiers, deadline, isCancelled);
-    ICEReader = &ICERealReader;
-    ICEFakeApps = nil;
-    ICEFakeRoot = nil;
+    __block pid_t pid = 0;
+    ICEMenuBarAgentWithFakeTree(root, apps, 0, ^{
+        pid = ICEPressWalk(bundle, identifiers, deadline, isCancelled);
+    });
     return pid;
 }
