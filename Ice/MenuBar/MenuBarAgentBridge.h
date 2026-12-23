@@ -52,6 +52,10 @@ pid_t ICEMenuBarAgentPress(NSString * _Nullable bundle, NSArray<NSString *> *ide
 pid_t ICEMenuBarAgentPressInFakeTree(NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps,
                                      NSString * _Nullable bundle, NSArray<NSString *> *identifiers,
                                      NSTimeInterval deadline, BOOL (^NS_NOESCAPE isCancelled)(void));
+/// For tests: runs `body` with this thread's walks and presses on a fake tree (see above) whose
+/// clock starts at `start`, so what calls the two real functions can be tested too.
+void ICEMenuBarAgentWithFakeTree(NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps,
+                                 NSTimeInterval start, void (^NS_NOESCAPE body)(void));
 /// Whether the accessibility element at `point` (or one of its children) has `identifier`.
 BOOL ICEMenuBarAgentElementHasIdentifier(CGPoint point, NSString *identifier);
 NS_ASSUME_NONNULL_END
