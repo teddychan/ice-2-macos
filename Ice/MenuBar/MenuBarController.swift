@@ -129,8 +129,14 @@ final class MenuBarController {
     static let maxReadRetries = 3
     /// How many reads may be under way at once: the current one, and one that hung before it.
     static let maxReadsInFlight = 2
+    /// How many presses may be under way at once, hung ones included: they share a queue with the
+    /// reads and must leave it threads. More than for reads, so a few hung ones don't stop the next click.
+    static let maxPressesInFlight = 4
     /// How long past its deadline a press may still answer. One that began in time takes 0.25 s to
-    /// return once the menu is open (see `ICERealPress`).
+    /// return once the menu is open (see `ICERealPress`). This limits the wait, not the answer: while
+    /// the main actor is busy, one that comes later still counts, on purpose. The press began before
+    /// its deadline, so the item's menu may be open, and dropping the answer would hide the item
+    /// under it.
     static let pressAnswerGrace: Duration = .milliseconds(500)
     @ObservationIgnored private var assertion: AnyObject?
     @ObservationIgnored private var pendingAssertion: AnyObject?
@@ -138,8 +144,9 @@ final class MenuBarController {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
-    /// Reads that haven't returned yet, those given up on included.
-    @ObservationIgnored private let readsInFlight = OSAllocatedUnfairLock(initialState: 0)
+    /// Reads and presses that haven't returned yet, those given up on included.
+    @ObservationIgnored private let readsInFlight = InFlight(limit: maxReadsInFlight)
+    @ObservationIgnored private let pressesInFlight = InFlight(limit: maxPressesInFlight)
     /// The hidden item shown while what it opened is open, from the Ice Bar.
     @ObservationIgnored private var revealing: String?
     /// Whether the Ice Bar is open (set by the app delegate): a newcomer check waits until it
@@ -407,6 +414,31 @@ final class MenuBarController {
         assertion != nil || pendingAssertion != nil
     }
 
+    /// Counts work that may hang, so that only so much of it is ever under way.
+    private struct InFlight: Sendable {
+        let limit: Int
+        private let count = OSAllocatedUnfairLock(initialState: 0)
+
+        init(limit: Int) {
+            self.limit = limit
+        }
+
+        /// Whether one more may start. If so, call ``end()`` when it returns.
+        func begin() -> Bool {
+            count.withLock { count in
+                guard count < limit else {
+                    return false
+                }
+                count += 1
+                return true
+            }
+        }
+
+        func end() {
+            count.withLock { $0 -= 1 }
+        }
+    }
+
     /// Reads once, incomplete at `deadline`: only the window list has a short timeout, so a read
     /// can hang for longer. Then, and while ``maxReadsInFlight`` earlier ones still hang, it is a
     /// failed read.
@@ -417,12 +449,10 @@ final class MenuBarController {
         let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
         var snapshot: MenuBarAgentClient.Snapshot?
         var reason = "no answer in time"
-        // Only the main actor adds one, so the count can't pass the limit after this check.
-        if readsInFlight.withLock({ $0 }) < Self.maxReadsInFlight {
-            readsInFlight.withLock { $0 += 1 }
+        if readsInFlight.begin() {
             let work: @Sendable () -> MenuBarAgentClient.Snapshot? = { [client, readsInFlight] in
                 let snapshot = client.snapshot(deadline)
-                readsInFlight.withLock { $0 -= 1 }
+                readsInFlight.end()
                 // The timeout runs on the main actor, so while that is busy a late read answers first.
                 return ContinuousClock.now < deadline ? snapshot : nil
             }
@@ -870,13 +900,14 @@ final class MenuBarController {
             spaceChanges = self.spaceChanges
             if let revealPress {
                 owner = revealPress(item)
-            } else {
+            } else if pressesInFlight.begin() {
                 // Once nobody waits for it, a search still under way must not press: sleep, quit and
                 // the next reveal say so at once, and so does giving up on one that hangs.
                 let isOver = OSAllocatedUnfairLock(initialState: false)
                 owner = await withTaskCancellationHandler {
-                    await Self.answer(by: deadline + Self.pressAnswerGrace) { [client] in
-                        client.press(bundle, identifiers, deadline) { isOver.withLock { $0 } }
+                    await Self.answer(by: deadline + Self.pressAnswerGrace) { [client, pressesInFlight] in
+                        defer { pressesInFlight.end() }
+                        return client.press(bundle, identifiers, deadline) { isOver.withLock { $0 } }
                     } ?? 0
                 } onCancel: {
                     isOver.withLock { $0 = true }
