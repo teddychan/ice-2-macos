@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "캐시 및 지원 파일";
 "app.settings.windowTitle" = "%@ 설정";
 "app.general.startup" = "시작";
-"app.whatsNew.summary" = "타사 앱을 실행하기 전에 아이콘을 숨길 수 있습니다. ‘보이지 않음’을 선택하면 두 막대 모두에서 항목이 숨겨집니다. Ice Bar에서 연 항목은 사용하는 동안 계속 표시됩니다.";
+"app.whatsNew.summary" = "숨긴 메뉴 막대 항목이 더 안정적으로 숨겨진 상태를 유지하며, Ice 아이콘을 다시 클릭하면 Ice Bar가 닫힙니다.";
 "app.menuBar.unavailable" = "이 버전의 macOS에서는 숨길 수 없습니다. 모든 항목을 표시합니다.";
 "app.menuBar.needsAccessibility" = "메뉴 막대 항목을 숨기려면 Ice 2에 손쉬운 사용 권한이 필요합니다. 허용하기 전까지는 모든 항목이 표시됩니다.";
 "app.menuBar.timeout" = "macOS가 숨기기를 확인하지 않아 모든 항목을 표시합니다. Ice 2가 다시 시도합니다.";
@@ -46,12 +46,9 @@
 "app.backup.contents.hidden" = "표시하는 메뉴 막대 항목과 숨기는 항목";
 "app.backup.contents.invisible" = "보이지 않음으로 설정한 메뉴 막대 항목";
 "app.backup.contents.order" = "Ice Bar의 항목 순서";
-"app.whatsNew.added1" = "‘보이지 않음’을 선택하면 메뉴 막대와 Ice Bar 양쪽에서 항목이 숨겨집니다. ‘새 항목 기본값’에서 ‘보기’ 또는 ‘숨기기’를 선택할 수 있습니다.";
-"app.whatsNew.added2" = "‘앱 추가…’를 사용하면 실행 중이 아닌 타사 앱의 아이콘도 숨길 수 있습니다.";
-"app.whatsNew.added3" = "카메라를 사용하는 동안에는 카메라 표시기가 보이도록 Ice 2가 숨기기를 일시 정지합니다.";
-"app.whatsNew.fixed1" = "Ice Bar에서 연 항목은 메뉴, 팝오버 또는 윈도우가 열려 있는 동안 계속 표시됩니다. Ice 아이콘을 다시 클릭하면 Ice Bar가 닫힙니다.";
-"app.whatsNew.fixed2" = "Ice 2가 숨기기를 시작한 후에 실행된 앱도 macOS에서 표시할 수 있는지 확인합니다.";
-"app.whatsNew.fixed3" = "입력 메뉴에 현재 입력 방식의 이름과 아이콘이 표시됩니다.";
+"app.whatsNew.fixed1" = "여러 디스플레이나 전체 화면 Space를 사용해도 숨기기와 설정이 계속 작동합니다.";
+"app.whatsNew.fixed2" = "macOS가 잠시 바빠서 Ice 2에 응답하지 못하거나 메뉴 막대 앱이 종료될 때 숨긴 항목이 잠깐 나타나지 않습니다.";
+"app.whatsNew.fixed3" = "Ice Bar가 열려 있을 때 Ice 아이콘을 클릭하면 이제 Ice Bar가 닫히고 닫힌 상태로 유지됩니다.";
 "app.system.inputMenu" = "입력 메뉴";
 "app.system.screenSharing" = "화면 공유";
 "app.general.language" = "언어";

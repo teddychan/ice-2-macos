@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.3.1 - 2026-12-24
 
 ### Fixed
 
@@ -8,8 +8,20 @@
   shows a copy of the menu bar for each display and full-screen Space. Ice 2 used one size limit
   for the whole walk, so many copies made every read incomplete (`walk too large`): hidden items
   came back and Settings listed nothing. Each menu bar window now has its own size limit, with a
-  separate cap on how many windows one walk may enter
+  separate cap on how many windows one walk may enter. Thanks to
+  [chrisfromredfin](https://github.com/chrisfromredfin) for the fix
+  ([#263](https://github.com/teddychan/ice-2-macos/pull/263)) and to
+  [ilia-ae](https://github.com/ilia-ae) for the report and the node counts
   ([#262](https://github.com/teddychan/ice-2-macos/issues/262)).
+- **Hidden menu bar items no longer flash into view.** This happened when macOS was briefly too
+  busy to answer Ice 2, or when a menu bar app quit. Ice 2 now checks again for up to a second
+  before it shows everything. If the problem lasts longer, your items still reappear, so nothing
+  gets stuck hidden. Thanks to [haolinwang1313](https://github.com/haolinwang1313) for the report
+  ([#266](https://github.com/teddychan/ice-2-macos/issues/266)).
+- **Clicking the Ice icon while the Ice Bar is open now closes it and leaves it closed.** Version
+  3.3.0 said this was fixed, but that fix did not work on macOS 27: the bar closed and opened
+  again straight away. Thanks to [AdrianSimionov](https://github.com/AdrianSimionov) for the
+  report ([#260](https://github.com/teddychan/ice-2-macos/issues/260)).
 
 ## 3.3.0 - 2026-12-14
 
