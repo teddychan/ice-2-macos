@@ -549,6 +549,19 @@ struct MenuBarAgentWalkTests {
         #expect(result.rows.contains { $0["identifier"] == "com.apple.menuextra.clock" })
     }
 
+    /// Matches `ICEMenuBarWalkWindowBudget` in MenuBarAgentBridge.m (not exported to Swift).
+    private let windowBudget = 64
+
+    @Test func manyMenuBarWindowsAtTheWindowBudgetAreComplete() {
+        let windows = (0..<windowBudget).map { _ in window([["AXChildren": [clock]]]) }
+        #expect(walk(windows).complete)
+    }
+
+    @Test func aWalkCutShortByTheWindowCapIsIncomplete() {
+        let windows = (0..<(windowBudget + 1)).map { _ in window([["AXChildren": [clock]]]) }
+        #expect(!walk(windows).complete)
+    }
+
     @Test func aWalkCutShortByTheSizeCapIsIncomplete() {
         #expect(!walk([window(groupsWithClock(130))]).complete)
     }
