@@ -33,7 +33,7 @@ struct MenuBarAgentClient {
     var press: @Sendable (
         _ bundle: String?, _ identifiers: [String], _ deadline: ContinuousClock.Instant, _ isCancelled: () -> Bool
     ) -> pid_t = { bundle, identifiers, deadline, isCancelled in
-        ICEMenuBarAgentPress(bundle, identifiers, (deadline - .now) / .seconds(1), isCancelled)
+        ICEMenuBarAgentPress(bundle, identifiers, MenuBarAgentClient.bridgeTime(deadline), isCancelled)
     }
     /// How long items take to come and go after the assertion changes. They do within about
     /// 65 ms; a second leaves a wide margin.
@@ -73,6 +73,13 @@ struct MenuBarAgentClient {
         var process: MacOSHiddenApps.Process
     }
 
+    /// `instant` on the bridge's clock. That clock is read first, so a delay in between can only
+    /// make a deadline earlier.
+    static func bridgeTime(_ instant: ContinuousClock.Instant) -> TimeInterval {
+        let now = TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / TimeInterval(NSEC_PER_SEC)
+        return now + (instant - .now) / .seconds(1)
+    }
+
     static let live = MenuBarAgentClient(
         isAvailable: { ICEMenuBarAgentAvailable() },
         isTrusted: { AXIsProcessTrusted() },
@@ -80,7 +87,7 @@ struct MenuBarAgentClient {
             var isComplete: ObjCBool = false
             var mayBeTransient: ObjCBool = false
             var reason: NSString?
-            let rows = ICEMenuBarAgentSnapshot((deadline - .now) / .seconds(1), &isComplete, &mayBeTransient, &reason)
+            let rows = ICEMenuBarAgentSnapshot(bridgeTime(deadline), &isComplete, &mayBeTransient, &reason)
             return Snapshot(
                 rows: rows,
                 isComplete: isComplete.boolValue,

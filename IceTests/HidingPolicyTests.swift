@@ -1647,6 +1647,26 @@ struct MenuBarAgentFailedReadTests {
         }
     }
 
+    /// The last read has no later one to notice that time ran out during it.
+    @Test func aWalkWhoseLastReadEndsLateIsIncomplete() {
+        // Two reads, the identifier and the title: 1.2 s.
+        let tree: [String: Any] = ["AXChildren": [Self.window([Self.clock.merging(["seconds": 0.6]) { $1 }])]]
+        #expect(Self.walk(tree, timeLimit: 2).isComplete)
+        let late = Self.walk(tree, timeLimit: 1)
+        #expect(!late.isComplete)
+        #expect(late.reason == "walk out of time")
+        #expect(late.mayBeTransient)
+    }
+
+    @Test func theLookupOfMenuBarAgentCountsTowardTheWalksTimeLimit() {
+        let tree = ["AXChildren": [Self.good], "lookupSeconds": 1.1] as [String: Any]
+        #expect(Self.walk(tree, timeLimit: 2).isComplete)
+        let late = Self.walk(tree, timeLimit: 1)
+        #expect(!late.isComplete)
+        #expect(late.reason == "walk out of time")
+        #expect(late.mayBeTransient)
+    }
+
     /// A controller that hides Bluetooth and whose reads walk `tree`.
     @MainActor
     private func readsWhileHiding(_ suite: String, tree: [String: Any]) async throws -> (reads: Int, released: Bool) {
@@ -1701,11 +1721,14 @@ struct MenuBarAgentPressTests {
     private func press(
         seconds: Double = 0,
         padding: [[String: Any]] = [],
+        lookupSeconds: Double = 0,
         isCancelled: (NSMutableArray) -> Bool = { _ in false }
     ) -> (pid: pid_t, reads: [String]) {
         let reads = NSMutableArray()
         let clock: [String: Any] = ["AXIdentifier": "com.apple.menuextra.clock", "seconds": seconds, "reads": reads]
-        let root: [String: Any] = ["AXChildren": [["AXRole": "AXWindow", "AXChildren": padding + [clock]]]]
+        let root: [String: Any] = [
+            "AXChildren": [["AXRole": "AXWindow", "AXChildren": padding + [clock]]], "lookupSeconds": lookupSeconds,
+        ]
         let pid = ICEMenuBarAgentPressInFakeTree(root, apps, nil, ["com.apple.menuextra.clock"], 1) {
             isCancelled(reads)
         }
@@ -1730,6 +1753,26 @@ struct MenuBarAgentPressTests {
         let result = press(padding: [["seconds": 0.6], ["seconds": 0.6]])
         #expect(result.pid == 0)
         #expect(result.reads.isEmpty, "it didn't even reach the item")
+    }
+
+    /// Finding MenuBarAgent takes time too, and the caller's deadline doesn't move for it.
+    @Test func theLookupOfMenuBarAgentCountsTowardTheTimeLimit() {
+        #expect(press(seconds: 0.6, lookupSeconds: 0.3).pid == ICEFakeAgentPID)
+        let late = press(seconds: 0.6, lookupSeconds: 0.6)
+        #expect(late.pid == 0)
+        #expect(late.reads == ["AXIdentifier"])
+        #expect(press(lookupSeconds: 1.1).reads.isEmpty)
+    }
+
+    @Test func aDeadlineReachesTheBridgeUnmoved() {
+        let deadline = ContinuousClock.now + .seconds(1.5)
+        let given = MenuBarAgentClient.bridgeTime(deadline)
+        usleep(200_000)
+        let later = MenuBarAgentClient.bridgeTime(deadline)
+        let now = TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9
+        #expect(given <= now + 1.5)
+        #expect(given > now, "still ahead on the bridge's clock")
+        #expect(abs(later - given) < 0.1, "whenever it is converted, it is the same moment")
     }
 
     @Test func aCanceledSearchStopsAndPressesNothing() {
