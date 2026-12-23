@@ -46,12 +46,9 @@
 "app.backup.contents.hidden" = "哪些選單列項目顯示、哪些隱藏";
 "app.backup.contents.invisible" = "哪些選單列項目不可見";
 "app.backup.contents.order" = "Ice Bar 中項目的順序";
-"app.whatsNew.changed1" = "設定使用的共用工具組已更新至 DragonKit 4.5.1。";
-"app.whatsNew.changed2" = "Ice 2 3.0 需要 macOS 27 或以上版本。macOS 26 或更早版本的 Mac 會繼續使用 Ice 2 2.17。";
 "app.whatsNew.added1" = "選擇「不可見」可同時在選單列和 Ice Bar 中隱藏項目。「新項目預設」可設為「顯示」或「隱藏」。";
 "app.whatsNew.added2" = "使用「加入 App…」即可隱藏第三方 App 的圖示，即使 App 尚未執行。";
 "app.whatsNew.added3" = "使用相機時，Ice 2 會暫停隱藏，讓相機指示器保持可見。";
-"app.whatsNew.removed1" = "「永遠隱藏」項目、快速鍵、佈局描述檔、間隔、搜尋和選單列樣式已移除。";
 "app.whatsNew.fixed1" = "從 Ice Bar 打開的項目會持續顯示，直到其選單、彈出式面板或視窗關閉。再按一下 Ice 圖示即可關閉 Ice Bar。";
 "app.whatsNew.fixed2" = "即使 App 在開始隱藏後才啟動，Ice 2 也會檢查 macOS 能否顯示它的圖示。";
 "app.whatsNew.fixed3" = "輸入法選單會顯示目前輸入法的名稱和圖示。";

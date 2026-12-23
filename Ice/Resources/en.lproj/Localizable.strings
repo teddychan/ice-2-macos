@@ -46,12 +46,9 @@
 "app.backup.contents.hidden" = "Which menu bar items are shown and which are hidden";
 "app.backup.contents.invisible" = "Which menu bar items are invisible";
 "app.backup.contents.order" = "The order of items in the Ice Bar";
-"app.whatsNew.changed1" = "Updated to DragonKit 4.5.1, the shared toolkit behind Settings.";
-"app.whatsNew.changed2" = "Ice 2 3.0 needs macOS 27 or later. Macs on macOS 26 or earlier stay on Ice 2 2.17.";
 "app.whatsNew.added1" = "Choose Invisible to hide an item from both the menu bar and the Ice Bar. Use Default for new items to start new items with Show or Hide.";
 "app.whatsNew.added2" = "Use Add App… to hide a third-party app’s icons even if the app isn’t running.";
 "app.whatsNew.added3" = "Ice 2 pauses hiding while a camera is in use so the camera indicator stays visible.";
-"app.whatsNew.removed1" = "Always hidden items, hotkeys, layout profiles, spacers, search and menu bar styling are gone.";
 "app.whatsNew.fixed1" = "An item you open from the Ice Bar stays visible as long as its menu, popover or window is open. Click the Ice icon again to close the Ice Bar.";
 "app.whatsNew.fixed2" = "Ice 2 now checks for apps macOS can’t show even if they open after hiding starts.";
 "app.whatsNew.fixed3" = "The input menu now shows the name and icon of your current input method.";
