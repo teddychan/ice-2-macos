@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "快取和支援檔案";
 "app.settings.windowTitle" = "%@ 設定";
 "app.general.startup" = "啟動";
-"app.whatsNew.summary" = "你可以在第三方 App 啟動前隱藏它的圖示，也可以選擇「不可見」，同時在選單列和 Ice Bar 中隱藏項目。從 Ice Bar 打開的項目在使用期間會持續顯示。";
+"app.whatsNew.summary" = "隱藏的選單列項目會更可靠地保持隱藏，再按一下 Ice 圖示即可關閉 Ice Bar。";
 "app.menuBar.unavailable" = "此版本的 macOS 無法隱藏項目，已全部顯示。";
 "app.menuBar.needsAccessibility" = "Ice 2 需要「輔助使用」權限才能隱藏選單列項目。在你允許之前，所有項目都會顯示。";
 "app.menuBar.timeout" = "macOS 未確認隱藏，因此已全部顯示。Ice 2 會再試一次。";
@@ -46,12 +46,9 @@
 "app.backup.contents.hidden" = "哪些選單列項目顯示、哪些隱藏";
 "app.backup.contents.invisible" = "哪些選單列項目不可見";
 "app.backup.contents.order" = "Ice Bar 中項目的順序";
-"app.whatsNew.added1" = "選擇「不可見」可同時在選單列和 Ice Bar 中隱藏項目。「新項目預設」可設為「顯示」或「隱藏」。";
-"app.whatsNew.added2" = "使用「加入 App…」即可隱藏第三方 App 的圖示，即使 App 尚未執行。";
-"app.whatsNew.added3" = "使用相機時，Ice 2 會暫停隱藏，讓相機指示器保持可見。";
-"app.whatsNew.fixed1" = "從 Ice Bar 打開的項目會持續顯示，直到其選單、彈出式面板或視窗關閉。再按一下 Ice 圖示即可關閉 Ice Bar。";
-"app.whatsNew.fixed2" = "即使 App 在開始隱藏後才啟動，Ice 2 也會檢查 macOS 能否顯示它的圖示。";
-"app.whatsNew.fixed3" = "輸入法選單會顯示目前輸入法的名稱和圖示。";
+"app.whatsNew.fixed1" = "使用多部顯示器或全螢幕空間時，隱藏功能和設定都能繼續正常運作。";
+"app.whatsNew.fixed2" = "當 macOS 短暫忙碌而無法回應 Ice 2，或選單列 App 結束時，隱藏的項目不會再閃現。";
+"app.whatsNew.fixed3" = "Ice Bar 打開時按一下 Ice 圖示，現在會將其關閉並保持關閉。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";
 "app.general.language" = "語言";

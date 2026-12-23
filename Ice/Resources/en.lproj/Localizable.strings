@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Caches and support files";
 "app.settings.windowTitle" = "%@ Settings";
 "app.general.startup" = "Startup";
-"app.whatsNew.summary" = "Hide a third-party app’s icon before you open the app, or choose Invisible to hide an item from both bars. Items you open from the Ice Bar stay visible while you use them.";
+"app.whatsNew.summary" = "Hidden menu bar items stay hidden more reliably, and a second click on the Ice icon closes the Ice Bar.";
 "app.menuBar.unavailable" = "Hiding isn't available on this version of macOS. Everything is shown.";
 "app.menuBar.needsAccessibility" = "Ice 2 needs Accessibility permission to hide menu bar items. Everything is shown until you allow it.";
 "app.menuBar.timeout" = "macOS didn't confirm hiding, so everything is shown. Ice 2 will try again.";
@@ -46,12 +46,9 @@
 "app.backup.contents.hidden" = "Which menu bar items are shown and which are hidden";
 "app.backup.contents.invisible" = "Which menu bar items are invisible";
 "app.backup.contents.order" = "The order of items in the Ice Bar";
-"app.whatsNew.added1" = "Choose Invisible to hide an item from both the menu bar and the Ice Bar. Use Default for new items to start new items with Show or Hide.";
-"app.whatsNew.added2" = "Use Add App… to hide a third-party app’s icons even if the app isn’t running.";
-"app.whatsNew.added3" = "Ice 2 pauses hiding while a camera is in use so the camera indicator stays visible.";
-"app.whatsNew.fixed1" = "An item you open from the Ice Bar stays visible as long as its menu, popover or window is open. Click the Ice icon again to close the Ice Bar.";
-"app.whatsNew.fixed2" = "Ice 2 now checks for apps macOS can’t show even if they open after hiding starts.";
-"app.whatsNew.fixed3" = "The input menu now shows the name and icon of your current input method.";
+"app.whatsNew.fixed1" = "Hiding and Settings keep working with several displays or full-screen Spaces.";
+"app.whatsNew.fixed2" = "Hidden items no longer flash into view when macOS is briefly too busy to answer Ice 2, or when a menu bar app quits.";
+"app.whatsNew.fixed3" = "Clicking the Ice icon while the Ice Bar is open now closes it and leaves it closed.";
 "app.system.inputMenu" = "Input Menu";
 "app.system.screenSharing" = "Screen Sharing";
 "app.general.language" = "Language";
