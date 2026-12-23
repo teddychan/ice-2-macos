@@ -46,12 +46,9 @@
 "app.backup.contents.hidden" = "Qué elementos de la barra de menús se muestran y cuáles se ocultan";
 "app.backup.contents.invisible" = "Qué elementos de la barra de menús son invisibles";
 "app.backup.contents.order" = "El orden de los elementos en la Ice Bar";
-"app.whatsNew.changed1" = "Actualizado a DragonKit 4.5.1, el conjunto de herramientas compartido de Ajustes.";
-"app.whatsNew.changed2" = "Ice 2 3.0 requiere macOS 27 o posterior. Los Mac con macOS 26 o anterior siguen con Ice 2 2.17.";
 "app.whatsNew.added1" = "Elige Invisible para ocultar un elemento tanto en la barra de menús como en la Ice Bar. En «Opción predeterminada para elementos nuevos», elige Mostrar u Ocultar.";
 "app.whatsNew.added2" = "Usa «Añadir app…» para ocultar los iconos de una app de terceros aunque esté cerrada.";
 "app.whatsNew.added3" = "Ice 2 deja de ocultar elementos mientras se usa una cámara para que el indicador siga visible.";
-"app.whatsNew.removed1" = "Se han quitado los elementos siempre ocultos, los atajos, los perfiles de disposición, los separadores, la búsqueda y el estilo de la barra de menús.";
 "app.whatsNew.fixed1" = "Si abres un elemento desde la Ice Bar, seguirá visible mientras su menú, panel emergente o ventana siga abierto. Vuelve a hacer clic en el icono de Ice para cerrar la Ice Bar.";
 "app.whatsNew.fixed2" = "Ice 2 ahora busca las apps que macOS no puede mostrar aunque se abran después de que Ice 2 empiece a ocultar elementos.";
 "app.whatsNew.fixed3" = "El menú de teclado muestra el nombre y el icono del método de entrada actual.";
