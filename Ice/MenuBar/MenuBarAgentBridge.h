@@ -15,15 +15,16 @@ void ICEMenuBarAgentInvalidate(id _Nullable assertion);
 /// The items on screen, one row per app (`bundle`, `name`, `pid`) or system item
 /// (`identifier`, `name`). `complete`, when given, says whether the walk read the whole tree:
 /// a failed, empty or partial read (any failed read of the tree's shape, a process that quit
-/// mid-walk, the walk's depth cap, a single menu bar window's size cap, or more menu bar windows
+/// mid-walk, `timeLimit` seconds gone by, the walk's depth cap, a single menu bar window's size cap, or more menu bar windows
 /// than the walk may enter) sets it to NO, and its rows are then no evidence of anything. The
 /// size cap is per window so repeated bars across displays and Spaces do not share one budget; a
 /// separate window count still bounds total work. `mayBeTransient`, when given, says whether an
 /// incomplete read failed only for reasons that can pass by themselves (a failed, missing or
 /// timed-out attribute read, a process that quit mid-walk), so that reading again may help.
 /// `reason`, when given, says why a read was incomplete, with the read that failed and its AX
-/// error, for the log.
-NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(BOOL * _Nullable complete,
+/// error, for the log. No read starts after `timeLimit`, but one that hangs can still outlast it.
+NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshot(NSTimeInterval timeLimit,
+                                                                         BOOL * _Nullable complete,
                                                                          BOOL * _Nullable mayBeTransient,
                                                                          NSString * _Nullable * _Nullable reason);
 /// The process id the fake tree below treats as MenuBarAgent's own.
@@ -33,14 +34,22 @@ static const pid_t ICEFakeAgentPID = 1;
 /// ICEFakeAgentPID), `errors` (attribute → AXError to return, or a mutable array of them, each
 /// returned once before the attribute reads normally) and `pidError` (an AXError for the owner
 /// read). `root` is the application element; `apps` maps a pid to its `bundle` and `name`
-/// (a pid missing from it reads as a process that quit).
+/// (a pid missing from it reads as a process that quit). A node's `seconds` pass on the walk's
+/// clock with each attribute read of it, and its `reads` (a mutable array) collects the
+/// attributes read, and `press`.
 NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTree(
-    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, BOOL * _Nullable complete,
-    BOOL * _Nullable mayBeTransient, NSString * _Nullable * _Nullable reason);
+    NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps, NSTimeInterval timeLimit,
+    BOOL * _Nullable complete, BOOL * _Nullable mayBeTransient, NSString * _Nullable * _Nullable reason);
 /// Presses the menu bar item that belongs to `bundle` (an app) or carries one of `identifiers`
 /// (a system item), which opens its menu. Returns the pressed element's process id, or 0 when
-/// no such item is on screen.
-pid_t ICEMenuBarAgentPress(NSString * _Nullable bundle, NSArray<NSString *> *identifiers);
+/// no such item is on screen. The search ends, and nothing is pressed, once `timeLimit` seconds
+/// pass or `isCancelled` (called on this thread) returns YES.
+pid_t ICEMenuBarAgentPress(NSString * _Nullable bundle, NSArray<NSString *> *identifiers,
+                           NSTimeInterval timeLimit, BOOL (^NS_NOESCAPE isCancelled)(void));
+/// For tests: the same search and press over a fake tree (see above).
+pid_t ICEMenuBarAgentPressInFakeTree(NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps,
+                                     NSString * _Nullable bundle, NSArray<NSString *> *identifiers,
+                                     NSTimeInterval timeLimit, BOOL (^NS_NOESCAPE isCancelled)(void));
 /// Whether the accessibility element at `point` (or one of its children) has `identifier`.
 BOOL ICEMenuBarAgentElementHasIdentifier(CGPoint point, NSString *identifier);
 NS_ASSUME_NONNULL_END

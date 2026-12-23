@@ -493,7 +493,7 @@ struct MenuBarAgentWalkTests {
 
     private func walk(_ windows: [[String: Any]]) -> (rows: [[String: String]], complete: Bool) {
         var complete: ObjCBool = false
-        let rows = ICEMenuBarAgentSnapshotOfFakeTree(["AXChildren": windows], apps, &complete, nil, nil)
+        let rows = ICEMenuBarAgentSnapshotOfFakeTree(["AXChildren": windows], apps, 1, &complete, nil, nil)
         return (rows, complete.boolValue)
     }
 
@@ -675,7 +675,7 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         var client = MenuBarAgentClient(
             isAvailable: { true },
             isTrusted: { true },
-            snapshot: { [self] in next() },
+            snapshot: { [self] _ in next() },
             activate: { [self] _, _, completion in
                 log("activate")
                 let assertion = NSObject()
@@ -701,6 +701,8 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         client.recheckDelay = recheck
         client.failureBackoff = backoff
         client.readRetryDelay = .milliseconds(20)
+        // Long, so that a slow runner never ends a read a test holds.
+        client.readWindow = .seconds(30)
         client.installsEventTap = false
         client.camera = camera.hardware
         // The test Mac's own apps never take part.
@@ -1364,16 +1366,58 @@ struct MenuBarControllerReadRetryTests {
     @Test func aRetryThatHangsFailsOpenAtTheDeadline() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
-        let (controller, agent, _, _) = try await hiding(suite) { $0.readRetryWindow = .milliseconds(200) }
+        let (controller, agent, _, _) = try await hiding(suite) { $0.readWindow = .seconds(1) }
         let reads = agent.count("read")
         agent.setSnapshots([FakeMenuBarAgent.transient, FakeMenuBarAgent.complete])
         agent.holdReads(after: 1)
         defer { agent.releaseReads() }
         let refresh = Task { await controller.refresh() }
         await waitUntil { agent.isShowingEverything }
-        #expect(agent.isShowingEverything, "failed open with the retry still in flight")
+        try #require(agent.isShowingEverything, "failed open with the retry still in flight")
         #expect(agent.count("read") >= reads + 2)
         await refresh.value
+        controller.quit()
+    }
+
+    /// The limit counts from the start of the first read, so one that never answers can't keep
+    /// the items hidden, nor keep later reads from running.
+    @Test func aFirstReadThatHangsFailsOpenAtTheDeadline() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, _, _) = try await hiding(suite) { $0.readWindow = .milliseconds(300) }
+        let reads = agent.count("read")
+        agent.holdReads()
+        defer { agent.releaseReads() }
+        let start = ContinuousClock.now
+        let refresh = Task { await controller.refresh() }
+        await waitUntil { agent.isShowingEverything }
+        try #require(agent.isShowingEverything, "failed open with the read still in flight")
+        #expect(ContinuousClock.now - start >= .milliseconds(300), "but not before the deadline")
+        await refresh.value
+        #expect(agent.count("read") == reads + 1, "no time was left for a retry")
+
+        // The late answer hides nothing by itself, and the next read runs as usual.
+        agent.releaseReads()
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding, "a later read hides again")
+        #expect(agent.count("read") > reads + 1)
+        controller.quit()
+    }
+
+    @Test func theReadGetsTheDeadlineTheControllerKeeps() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let (deadlines, deadline) = AsyncStream.makeStream(of: ContinuousClock.Instant.self)
+        var client = FakeMenuBarAgent([FakeMenuBarAgent.complete]).client()
+        #expect(MenuBarAgentClient.live.readWindow == .seconds(1), "what the app itself uses")
+        client.readWindow = .seconds(20)
+        client.snapshot = { deadline.yield($0); return FakeMenuBarAgent.complete }
+        let controller = MenuBarController(model: model, client: client)
+        let before = ContinuousClock.now
+        await controller.refresh()
+        let given = try #require(await deadlines.first { _ in true })
+        #expect(given >= before + .seconds(20) && given <= .now + .seconds(20))
         controller.quit()
     }
 
@@ -1388,7 +1432,7 @@ struct MenuBarControllerReadRetryTests {
         defer { ScratchDefaults.destroy(suite) }
         // The window is long, so only the ending can stop the retry.
         let (controller, agent, model, bluetooth) = try await hiding(suite) {
-            $0.readRetryWindow = .seconds(30)
+            $0.readWindow = .seconds(30)
             $0.readRetryDelay = duringRead ? .milliseconds(1) : .milliseconds(600)
         }
         let reads = agent.count("read")
@@ -1454,7 +1498,7 @@ struct MenuBarAgentRequiredAttributeTests {
 
     private func isComplete(_ root: [String: Any]) -> Bool {
         var complete: ObjCBool = false
-        _ = ICEMenuBarAgentSnapshotOfFakeTree(root, apps, &complete, nil, nil)
+        _ = ICEMenuBarAgentSnapshotOfFakeTree(root, apps, 1, &complete, nil, nil)
         return complete.boolValue
     }
 
@@ -1484,6 +1528,10 @@ struct MenuBarAgentRequiredAttributeTests {
 struct MenuBarAgentFailedReadTests {
     private static let clock: [String: Any] = ["AXIdentifier": "com.apple.menuextra.clock", "AXTitle": "Clock"]
     private static let good = window([["AXChildren": [clock]]])
+    private static let apps: [NSNumber: [AnyHashable: Any]] = [
+        42: ["bundle": "com.example.app", "name": "App"],
+        43: ["bundle": "com.apple.systemuiserver", "name": "SystemUIServer"],
+    ]
 
     private static func window(_ groups: [[String: Any]]) -> [String: Any] {
         ["AXRole": "AXWindow", "AXChildren": groups]
@@ -1498,11 +1546,11 @@ struct MenuBarAgentFailedReadTests {
         element.merging(["errors": [attribute: NSNumber(value: error.rawValue)]]) { $1 }
     }
 
-    private static func walk(_ root: [String: Any]) -> MenuBarAgentClient.Snapshot {
+    private static func walk(_ root: [String: Any], timeLimit: TimeInterval = 1) -> MenuBarAgentClient.Snapshot {
         var complete: ObjCBool = false
         var transient: ObjCBool = false
         var reason: NSString?
-        let rows = ICEMenuBarAgentSnapshotOfFakeTree(root, [:], &complete, &transient, &reason)
+        let rows = ICEMenuBarAgentSnapshotOfFakeTree(root, apps, timeLimit, &complete, &transient, &reason)
         return MenuBarAgentClient.Snapshot(
             rows: rows, isComplete: complete.boolValue, reason: reason as String?, mayBeTransient: transient.boolValue
         )
@@ -1564,6 +1612,40 @@ struct MenuBarAgentFailedReadTests {
         #expect(!Self.walk(["AXChildren": [Self.good]]).mayBeTransient, "nor is a complete read transient")
     }
 
+    /// Past the time limit no read starts, wherever the walk is; the walk's clock is the tree's.
+    @Test func aWalkPastItsTimeLimitStopsReadingAndIsIncomplete() {
+        let slow: [String: Any] = ["seconds": 0.4]
+        func check(_ name: Comment, _ tree: (NSMutableArray) -> [String: Any]) {
+            let later = NSMutableArray()
+            let root = tree(later)
+            let whole = Self.walk(root, timeLimit: 100)
+            #expect(whole.isComplete, name)
+            #expect(later.count > 0, name)
+            later.removeAllObjects()
+            let cut = Self.walk(root, timeLimit: 1)
+            #expect(!cut.isComplete, name)
+            #expect(cut.reason == "walk out of time", name)
+            #expect(cut.mayBeTransient, name)
+            #expect(later.count == 0, name)
+        }
+        // Each slow item takes two reads (identifier, children): 1.6 s for two.
+        let slowGroups = [slow, slow]
+        check("between items") { later in
+            ["AXChildren": [Self.window(slowGroups + [Self.clock.merging(["reads": later]) { $1 }])]]
+        }
+        check("between windows") { later in
+            ["AXChildren": [Self.window(slowGroups + [Self.clock]), Self.good.merging(["reads": later]) { $1 }]]
+        }
+        // SystemUIServer's extras are searched by description, deeper than other items.
+        check("among SystemUIServer's extras") { later in
+            let extras: [[String: Any]] = [
+                ["AXDescription": "VPN", "seconds": 0.6], ["AXDescription": "Eject", "seconds": 0.6],
+                ["AXDescription": "Clock", "reads": later],
+            ]
+            return ["AXChildren": [Self.window([["pid": 43, "AXChildren": extras]])]]
+        }
+    }
+
     /// A controller that hides Bluetooth and whose reads walk `tree`.
     @MainActor
     private func readsWhileHiding(_ suite: String, tree: [String: Any]) async throws -> (reads: Int, released: Bool) {
@@ -1606,6 +1688,63 @@ struct MenuBarAgentFailedReadTests {
         let result = try await readsWhileHiding(suite, tree: ["AXChildren": [flaky]])
         #expect(result.reads == 2)
         #expect(!result.released)
+    }
+}
+
+/// The search behind an Ice Bar click: once the click is out of date (too late, or canceled by
+/// sleep or another click) it presses nothing.
+struct MenuBarAgentPressTests {
+    private let apps: [NSNumber: [AnyHashable: Any]] = [42: ["bundle": "com.example.app", "name": "App"]]
+
+    /// Presses the clock in a bar whose clock takes `seconds` to read, after `padding`.
+    private func press(
+        seconds: Double = 0,
+        padding: [[String: Any]] = [],
+        isCancelled: (NSMutableArray) -> Bool = { _ in false }
+    ) -> (pid: pid_t, reads: [String]) {
+        let reads = NSMutableArray()
+        let clock: [String: Any] = ["AXIdentifier": "com.apple.menuextra.clock", "seconds": seconds, "reads": reads]
+        let root: [String: Any] = ["AXChildren": [["AXRole": "AXWindow", "AXChildren": padding + [clock]]]]
+        let pid = ICEMenuBarAgentPressInFakeTree(root, apps, nil, ["com.apple.menuextra.clock"], 1) {
+            isCancelled(reads)
+        }
+        return (pid, reads.compactMap { $0 as? String })
+    }
+
+    @Test func theItemIsPressedOnce() {
+        let result = press()
+        #expect(result.pid == ICEFakeAgentPID)
+        #expect(result.reads == ["AXIdentifier", "press"])
+    }
+
+    @Test func anAppsItemIsPressedByItsBundle() {
+        let reads = NSMutableArray()
+        let root: [String: Any] = ["AXChildren": [["AXChildren": [["pid": 42, "reads": reads]]]]]
+        let pid = ICEMenuBarAgentPressInFakeTree(root, apps, "com.example.app", [], 1) { false }
+        #expect(pid == 42)
+        #expect(reads == ["press"])
+    }
+
+    @Test func aSearchPastItsTimeLimitStopsAndPressesNothing() {
+        let result = press(padding: [["seconds": 0.6], ["seconds": 0.6]])
+        #expect(result.pid == 0)
+        #expect(result.reads.isEmpty, "it didn't even reach the item")
+    }
+
+    @Test func aCanceledSearchStopsAndPressesNothing() {
+        let result = press { _ in true }
+        #expect(result.pid == 0)
+        #expect(result.reads.isEmpty)
+    }
+
+    /// The read that finds the item is the slow one, or the cancellation comes during it.
+    @Test func anItemFoundTooLateIsNotPressed() {
+        let late = press(seconds: 2)
+        #expect(late.pid == 0)
+        #expect(late.reads == ["AXIdentifier"])
+        let canceled = press { $0.count > 0 }
+        #expect(canceled.pid == 0)
+        #expect(canceled.reads == ["AXIdentifier"])
     }
 }
 
@@ -2455,6 +2594,48 @@ struct MenuBarControllerRevealHoldTests {
         #expect(controller.revealingForTesting == nil)
         #expect(await pollingStopped(fake), "the wait stops polling")
         #expect(agent.isShowingEverything)
+        controller.quit()
+    }
+
+    /// The search for the item runs outside the reveal's task: sleep, quit and the next click
+    /// have to reach it, and it has to know when the reveal gives up.
+    @Test(arguments: ["sleep", "quit", "another item"])
+    func anEndingReachesAPressStillSearching(_ ending: String) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        let battery = try #require(MenuBarItem(id: "system:0", name: ""))
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: bluetooth)
+        let (events, event) = AsyncStream.makeStream(of: String.self)
+        var client = FakeMenuBarAgent([FakeMenuBarAgent.complete]).client()
+        let old = bluetooth.systemIdentifiers
+        client.press = { _, identifiers, deadline, isCancelled in
+            guard identifiers == old else {
+                return 0
+            }
+            event.yield(deadline <= .now + .milliseconds(1500) ? "searching" : "no deadline")
+            // Well past the reveal's own 1.5 s: only the cancellation can end it in time.
+            let limit = ContinuousClock.now + .seconds(10)
+            while !isCancelled(), ContinuousClock.now < limit {
+                usleep(5000)
+            }
+            event.yield(isCancelled() ? "canceled" : "never canceled")
+            return 0
+        }
+        let controller = MenuBarController(model: model, client: client)
+        controller.reveal(bluetooth)
+        var next = events.makeAsyncIterator()
+        #expect(await next.next() == "searching")
+        switch ending {
+        case "sleep":
+            controller.sleep()
+        case "quit":
+            controller.quit()
+        default:
+            controller.reveal(battery)
+        }
+        #expect(await next.next() == "canceled")
         controller.quit()
     }
 

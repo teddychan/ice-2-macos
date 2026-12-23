@@ -23,9 +23,18 @@ struct MenuBarAgentClient {
 
     var isAvailable: () -> Bool
     var isTrusted: () -> Bool
-    var snapshot: @Sendable () -> Snapshot
+    /// Reads the items on screen. It should give up at `deadline`; the controller stops waiting
+    /// for it then either way.
+    var snapshot: @Sendable (_ deadline: ContinuousClock.Instant) -> Snapshot
     var activate: (_ systemItems: [Int], _ bundles: [String], _ completion: @escaping (Error?) -> Void) -> AnyObject?
     var invalidate: (AnyObject?) -> Void
+    /// Finds and presses an item (see `ICEMenuBarAgentPress`), unless `deadline` passes or
+    /// `isCancelled` says so first. Returns its owner's pid, or 0.
+    var press: @Sendable (
+        _ bundle: String?, _ identifiers: [String], _ deadline: ContinuousClock.Instant, _ isCancelled: () -> Bool
+    ) -> pid_t = { bundle, identifiers, deadline, isCancelled in
+        ICEMenuBarAgentPress(bundle, identifiers, (deadline - .now) / .seconds(1), isCancelled)
+    }
     /// How long items take to come and go after the assertion changes. They do within about
     /// 65 ms; a second leaves a wide margin.
     var settleTime: Duration = .seconds(1)
@@ -38,8 +47,9 @@ struct MenuBarAgentClient {
     /// The pause before each retry of a read that failed while Ice hid. A quit app's item stays
     /// in MenuBarAgent's tree for about 0.4 s (seen on 27.3.1), so the retries must span that.
     var readRetryDelay: Duration = .milliseconds(250)
-    /// How long the retries may take in all before hiding fails open, a hung read included.
-    var readRetryWindow: Duration = .seconds(1)
+    /// How long a read and its retries may take in all before hiding fails open, a hung read
+    /// included. An ordinary read takes a few milliseconds.
+    var readWindow: Duration = .seconds(1)
     /// Whether to install the Notification Center bridge's event tap.
     var installsEventTap = true
     /// The cameras (see ``CameraMonitor``).
@@ -66,11 +76,11 @@ struct MenuBarAgentClient {
     static let live = MenuBarAgentClient(
         isAvailable: { ICEMenuBarAgentAvailable() },
         isTrusted: { AXIsProcessTrusted() },
-        snapshot: {
+        snapshot: { deadline in
             var isComplete: ObjCBool = false
             var mayBeTransient: ObjCBool = false
             var reason: NSString?
-            let rows = ICEMenuBarAgentSnapshot(&isComplete, &mayBeTransient, &reason)
+            let rows = ICEMenuBarAgentSnapshot((deadline - .now) / .seconds(1), &isComplete, &mayBeTransient, &reason)
             return Snapshot(
                 rows: rows,
                 isComplete: isComplete.boolValue,
@@ -256,7 +266,8 @@ final class MenuBarController {
         camera.update()
         isRefreshing = true
         defer { isRefreshing = false }
-        var read = await readOnce()
+        let deadline = ContinuousClock.now + client.readWindow
+        var read = await readOnce(by: deadline)
         // Quit or sleep came during the read: it may not hide, learn or schedule anything.
         guard !isHalted else {
             return
@@ -267,7 +278,7 @@ final class MenuBarController {
             let failed = read
             let retries: Int
             // A task of its own: canceling the caller (a shown row's follow-up) must not cut it short.
-            (read, retries) = await Task { await retry(failed) }.value
+            (read, retries) = await Task { await retry(failed, by: deadline) }.value
             guard !isHalted else {
                 return
             }
@@ -382,63 +393,49 @@ final class MenuBarController {
         assertion != nil || pendingAssertion != nil
     }
 
-    private func readOnce() async -> Read {
-        let start = readStart()
-        let snapshot = await Task.detached(priority: .utility) { [client] in client.snapshot() }.value
-        return start(snapshot)
-    }
-
-    /// Reads once more, or returns nil at `deadline`: only the window list has a short timeout,
-    /// so a read can hang for longer. A late answer is dropped.
-    private func readOnce(by deadline: ContinuousClock.Instant) async -> Read? {
-        let start = readStart()
-        let (answers, answer) = AsyncStream.makeStream(of: MenuBarAgentClient.Snapshot?.self)
-        Task.detached(priority: .utility) { [client] in answer.yield(client.snapshot()) }
-        let timeout = Task.detached {
-            try? await Task.sleep(until: deadline, clock: .continuous)
-            answer.yield(nil)
-        }
-        defer { timeout.cancel() }
-        for await snapshot in answers {
-            return snapshot.map(start)
-        }
-        return nil
-    }
-
-    /// Notes what holds as a read begins; the result adds the read's snapshot.
-    private func readStart() -> (MenuBarAgentClient.Snapshot) -> Read {
+    /// Reads once, incomplete at `deadline`: only the window list has a short timeout, so a read
+    /// can hang for longer. A late answer is dropped.
+    private func readOnce(by deadline: ContinuousClock.Instant) async -> Read {
         let hidingBefore = currentHiding
         let showMark = model.showMark
         let stateBefore = assertionState
         let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
-        return { snapshot in
-            Read(
-                snapshot: snapshot,
-                hidingBefore: hidingBefore,
-                showMark: showMark,
-                stateBefore: stateBefore,
-                runningBefore: runningBefore
-            )
+        let late = MenuBarAgentClient.Snapshot(
+            rows: [], isComplete: false, reason: "no answer in time", mayBeTransient: true
+        )
+        let (answers, answer) = AsyncStream.makeStream(of: MenuBarAgentClient.Snapshot.self)
+        // The read blocks its thread, so it stays off Swift's few shared ones, and the deadline
+        // stays on the main actor: hung reads can't hold it up.
+        DispatchQueue.global(qos: .userInitiated).async { [client] in answer.yield(client.snapshot(deadline)) }
+        let timeout = Task {
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            answer.yield(late)
         }
+        defer { timeout.cancel() }
+        // A task of its own, so that canceling the caller (a shown row's follow-up) doesn't end the wait.
+        let snapshot = await Task { await answers.first { _ in true } }.value
+        return Read(
+            snapshot: snapshot ?? late,
+            hidingBefore: hidingBefore,
+            showMark: showMark,
+            stateBefore: stateBefore,
+            runningBefore: runningBefore
+        )
     }
 
-    /// Reads again after `failed`, up to ``maxReadRetries`` times and for `client.readRetryWindow`
-    /// in all, until a read is complete or fails for a reason that can't pass. Stops as soon as
-    /// nothing is held any more (Show All, sleep, quit, a pause). Returns the last read that
-    /// answered and how many retries began; it changes nothing itself.
-    private func retry(_ failed: Read) async -> (read: Read, retries: Int) {
-        let deadline = ContinuousClock.now + client.readRetryWindow
+    /// Reads again after `failed`, up to ``maxReadRetries`` times and until `deadline`, until a
+    /// read is complete or fails for a reason that can't pass. Stops as soon as nothing is held
+    /// any more (Show All, sleep, quit, a pause). Returns the last read and how many retries
+    /// began; it changes nothing itself.
+    private func retry(_ failed: Read, by deadline: ContinuousClock.Instant) async -> (read: Read, retries: Int) {
         var last = failed
         for retry in 1...Self.maxReadRetries {
             try? await Task.sleep(until: min(.now + client.readRetryDelay, deadline), clock: .continuous)
             guard !isHalted, holdsAssertion, ContinuousClock.now < deadline else {
                 return (last, retry - 1)
             }
-            guard let read = await readOnce(by: deadline) else {
-                return (last, retry)
-            }
-            last = read
-            if read.snapshot.isComplete || !read.snapshot.mayBeTransient {
+            last = await readOnce(by: deadline)
+            if last.snapshot.isComplete || !last.snapshot.mayBeTransient {
                 return (last, retry)
             }
         }
@@ -837,9 +834,16 @@ final class MenuBarController {
             if let revealPress {
                 owner = revealPress(item)
             } else {
-                owner = await Task.detached(priority: .userInitiated) {
-                    ICEMenuBarAgentPress(bundle, identifiers)
-                }.value
+                // A detached task doesn't inherit cancellation: pass it on, so sleep, quit and the
+                // next reveal stop a search still under way before it presses.
+                let press = Task.detached(priority: .userInitiated) { [client] in
+                    client.press(bundle, identifiers, deadline) { Task.isCancelled }
+                }
+                owner = await withTaskCancellationHandler {
+                    await press.value
+                } onCancel: {
+                    press.cancel()
+                }
             }
         }
         guard !Task.isCancelled else {
