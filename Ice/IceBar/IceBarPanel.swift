@@ -120,7 +120,7 @@ final class IceBarPanel: NSPanel {
             }
             // A click in another of Ice's windows, such as Settings. Not the Ice icon's own
             // window: its click toggles the Ice Bar, which would reopen it right away.
-            if let window = event.window, window !== self, !window.className.contains("StatusBar") {
+            if let window = event.window, window !== self, !Self.isIceIcon(window) {
                 hideFromClick(event)
             }
             return event
@@ -143,14 +143,15 @@ final class IceBarPanel: NSPanel {
         let isLater = { (event: NSEvent) in event.timestamp > pressedAt }
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: presses, handler: { [weak self] event in
             if isLater(event) {
-                self?.forgetClosingClick()
+                self?.pressAfterClosing(.global)
             }
         }) {
             monitors.append(monitor)
         }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: presses, handler: { [weak self] event in
             if isLater(event) {
-                self?.forgetClosingClick()
+                // With no window it isn't in another of Ice's windows, so it can't be a new press.
+                self?.pressAfterClosing(.local(onIceIcon: event.window.map(Self.isIceIcon) ?? true))
             }
             return event
         }) {
@@ -158,9 +159,16 @@ final class IceBarPanel: NSPanel {
         }
     }
 
-    private func forgetClosingClick() {
-        closingClick.forget()
-        removeMonitors()
+    private func pressAfterClosing(_ press: IceBarClickClose.Press) {
+        closingClick.pressed(press)
+        if !closingClick.closingPressHeld {
+            removeMonitors()
+        }
+    }
+
+    /// Whether `window` is the Ice icon's own window in the menu bar.
+    private static func isIceIcon(_ window: NSWindow) -> Bool {
+        window.className.contains("StatusBar")
     }
 
     private func removeMonitors() {
