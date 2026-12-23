@@ -32,6 +32,11 @@
 
 ### Fixed
 
+- **Hiding and Settings keep working with several displays or full-screen Spaces.** MenuBarAgent
+  shows a copy of the menu bar for each display and full-screen Space. Ice 2 used one size limit
+  for the whole walk, so many copies made every read incomplete (`walk too large`): hidden items
+  came back and Settings listed nothing. Each menu bar window now has its own limit
+  ([#262](https://github.com/teddychan/ice-2-macos/issues/262)).
 - **Ice 2 finds an app macOS can't show when it opens after hiding started.** macOS removes the
   icon of such an app the moment it appears while Ice 2 hides anything, so Ice 2 used to miss it
   and the app was missing from Settings. Now, at least 10 seconds after an app without a Dock icon

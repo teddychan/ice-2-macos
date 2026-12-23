@@ -535,6 +535,24 @@ struct MenuBarAgentWalkTests {
         #expect(!walk([window([nested, ["AXChildren": [clock]]])]).complete)
     }
 
+    /// One collect node per group plus one for the clock leaf (see `ICECollect`).
+    private func groupsWithClock(_ count: Int) -> [[String: Any]] {
+        (0..<count).map { _ in ["AXChildren": [clock]] }
+    }
+
+    /// MenuBarAgent repeats one menu bar per display/Space. A shared global budget of 256 would
+    /// mark this incomplete (~400 nodes); a per-window budget must not (#262).
+    @Test func manyMenuBarWindowsUnderThePerWindowBudgetAreComplete() {
+        let windows = (0..<2).map { _ in window(groupsWithClock(100)) }
+        let result = walk(windows)
+        #expect(result.complete)
+        #expect(result.rows.contains { $0["identifier"] == "com.apple.menuextra.clock" })
+    }
+
+    @Test func aWalkCutShortByTheSizeCapIsIncomplete() {
+        #expect(!walk([window(groupsWithClock(130))]).complete)
+    }
+
     @Test func anEmptyReadIsIncomplete() {
         #expect(!walk([window([])]).complete)
         #expect(!walk([]).complete)
