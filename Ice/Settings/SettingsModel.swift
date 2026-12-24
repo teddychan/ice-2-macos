@@ -288,7 +288,7 @@ final class SettingsModel {
         pendingShown = pendingShown.filter { $0.value > mark }
         self.hiddenByMacOS = hiddenByMacOS
         self.controlCenterIconsHiddenByMacOS = controlCenterIconsHiddenByMacOS
-        change { $0.merge(discovered: items, settings: &$1) }
+        change { $0.merge(discovered: items, hiddenByMacOS: hiddenByMacOS, settings: &$1) }
         checkAddedAppsOnDisk()
     }
 
@@ -530,7 +530,7 @@ final class SettingsModel {
             return
         }
         bumpGeneration(bundle)
-        change { $0.removeAddedApp(bundle, discovered: discovered, hiddenByMacOS: macOSHidesItemIDs, settings: &$1) }
+        change { $0.removeAddedApp(bundle, settings: &$1) }
     }
 
     /// Pending work's hold on one added row: the row's generation and path when it began.
@@ -562,9 +562,7 @@ final class SettingsModel {
         }
         bumpGeneration(claim.bundle)
         bumpGeneration(app.bundle)
-        change {
-            $0.relocate(claim.bundle, to: app, discovered: discovered, hiddenByMacOS: macOSHidesItemIDs, settings: &$1)
-        }
+        change { $0.relocate(claim.bundle, to: app, discovered: discovered, settings: &$1) }
         checkAddedAppsOnDisk()
         // As for add(_:as:): a helper launched at the new place while Locate… resolved.
         adoptHelpers(running: currentRunningApps())

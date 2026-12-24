@@ -98,7 +98,7 @@ extension IceSettings {
     /// Adds an item Ice hasn't ordered before to the end of the order, set to Hide when
     /// ``hideNewItems`` is on. Every way an item first joins the order comes through here, so
     /// the default applies once, and an item already ordered keeps the choice it has.
-    private mutating func addNew(_ id: String) {
+    mutating func addNew(_ id: String) {
         order.append(id)
         if hideNewItems {
             hidden.insert(id)

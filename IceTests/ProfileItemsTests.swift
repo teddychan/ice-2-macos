@@ -335,7 +335,6 @@ struct ProfileItemsTests {
     @Test(arguments: everyProfile)
     func i3RemoveShowsTheAppAndItsHelpersInEveryProfile(active: Profile.ID) {
         var state = startWithNotes(active: active)
-        let orders = state.orders()
 
         state.book.removeAddedApp(notes.bundle, settings: &state.settings)
 
@@ -344,7 +343,11 @@ struct ProfileItemsTests {
         #expect(state.book.addedApps.isEmpty)
         #expect(state.settings == state.live(active))
         #expect(state.rows() == [[], [chat.id], [chat.id]], "Notes left the list")
-        #expect(state.orders() == orders, "and keeps its place for when it shows an icon")
+        #expect(state.orders() == [
+            [chat.id, sound.id, notesID, agentID],
+            [sound.id, chat.id, notesID, agentID],
+            [chat.id, notesID, agentID],
+        ], "and keeps its place for when it shows an icon, its helper right after it")
     }
 
     /// ``startWithNotes(active:)`` with Clock listed after Notes, and with Notes' helper learned.
@@ -543,6 +546,89 @@ struct ProfileItemsTests {
         }
         #expect(state.choices(notesID) == state.choices("bundle:com.example.suite"))
         #expect(state.choices(agentID) == state.choices("bundle:com.example.suite"))
+    }
+
+    // MARK: A place for everything hidden or remembered
+
+    /// How an id can come to be hidden or remembered with no place.
+    enum Unplaced: CaseIterable {
+        case hiddenInOneProfile
+        case hiddenInEveryProfile
+        case invisibleInOneProfile
+        case remembered
+        case rememberedAndHidden
+        case hiddenByMacOS
+        case freedByRemove
+        case helperOfAnAddedApp
+    }
+
+    /// The rule: after a merge every id that is hidden or remembered, and no added app's helper, has
+    /// a place in every profile. A place changes no choice.
+    @Test(arguments: Unplaced.allCases, everyProfile)
+    func afterAMergeEverythingHiddenOrRememberedHasAPlaceInEveryProfile(_ unplaced: Unplaced, active: Profile.ID) {
+        var state = startWithNotes(active: active)
+        let radio = "com.example.radio"
+        let radioID = "bundle:com.example.radio"
+        func hide(in profiles: [Profile.ID], of state: inout State, invisible: Bool = false) {
+            for id in profiles {
+                var set = state.book.profile(id)!.set
+                set.hidden.insert(radioID)
+                if invisible {
+                    set.invisible.insert(radioID)
+                }
+                state.book.replaceSet(of: id, with: set)
+            }
+            state.settings = state.book.exported(into: state.settings)
+        }
+        var id = radioID
+        var hiddenByMacOS: Set<String> = []
+        switch unplaced {
+        case .hiddenInOneProfile: hide(in: ["work"], of: &state)
+        case .hiddenInEveryProfile: hide(in: Self.everyProfile, of: &state)
+        case .invisibleInOneProfile: hide(in: ["work"], of: &state, invisible: true)
+        case .remembered: state.settings.appsMacOSHides = [radio: "1"]
+        case .rememberedAndHidden:
+            hide(in: ["work"], of: &state)
+            state.settings.appsMacOSHides = [radio: "1"]
+        case .hiddenByMacOS: hiddenByMacOS = [radioID]
+        case .freedByRemove:
+            state.book.removeAddedApp(notes.bundle, settings: &state.settings)
+            state.settings.appsMacOSHides = ["com.example.notes.agent": "1"]
+            id = agentID
+        case .helperOfAnAddedApp:
+            state.settings.appsMacOSHides = ["com.example.notes.agent": "1"]
+            hiddenByMacOS = [agentID]
+            id = agentID
+        }
+        let choices = state.choices(id)
+
+        state.book.merge(discovered: [sound], hiddenByMacOS: hiddenByMacOS, settings: &state.settings)
+
+        let helpers = Set(state.settings.helperOwners.keys.map { "bundle:\($0)" })
+        let remembered = state.settings.appsMacOSHides.keys.map { "bundle:\($0)" }
+        let needsAPlace = state.book.profiles.reduce(into: Set(remembered)) { $0.formUnion($1.set.hidden) }.subtracting(helpers)
+        for order in state.orders() {
+            #expect(needsAPlace.subtracting(order) == [])
+            #expect(order.filter { $0 == id }.count == (unplaced == .helperOfAnAddedApp ? 0 : 1))
+        }
+        #expect(state.choices(id) == choices)
+        #expect(state.settings == state.live(active))
+
+        let merged = state
+        state.book.merge(discovered: [sound], hiddenByMacOS: hiddenByMacOS, settings: &state.settings)
+        #expect(state == merged, "the next read changes nothing")
+    }
+
+    /// A profile that already hides it keeps that. In the others it is new.
+    @Test func i1AnItemHiddenInOneProfileWithoutAPlaceJoinsTheOthersWithTheDefault() {
+        var state = start(hideNewItems: true)
+        let radioID = "bundle:com.example.radio"
+        state.book.replaceSet(of: "work", with: ProfileSet(hidden: [radioID], invisible: [radioID], order: [sound.id]))
+
+        state.book.merge(discovered: [], settings: &state.settings)
+
+        #expect(state.choices(radioID) == [.hide, .invisible, .hide])
+        #expect(state.orders().allSatisfy { $0.last == radioID })
     }
 
     // MARK: Many profiles

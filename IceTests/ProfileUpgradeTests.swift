@@ -249,6 +249,79 @@ final class ProfileUpgradeTests {
         #expect(launch().book == model.book)
     }
 
+    /// The helper is hidden and no longer remembered when 3.4.0 opens again.
+    @Test func aHelperHiddenAndForgottenIn332AfterItsAppWasRemovedKeepsARow() throws {
+        let before = try upgradedWithWorkOn()
+        let work = before.book.active
+        let helperID = "bundle:com.example.studio.agent"
+        before.recordAppsMacOSHides(learned: ["com.example.studio.agent": "1"], forgotten: [])
+        save332 {
+            $0.addedApps["com.example.studio"] = nil
+            $0.hidden.subtract([studioID] + studioHelperIDs)
+            $0.hidden.insert(helperID)
+            $0.appsMacOSHides = [:]
+        }
+
+        let model = launch()
+
+        #expect(set(work, in: model)?.visibility(of: helperID) == .hide)
+        #expect(set(normal, in: model)?.visibility(of: helperID) == .show)
+        for profile in [work, normal] {
+            let order = try #require(set(profile, in: model)?.order)
+            let app = try #require(order.firstIndex(of: studioID))
+            #expect(order[(app + 1)...].prefix(2) == ["bundle:com.example.studio.agent", "bundle:com.example.studio.launcher"])
+            #expect(model.rowProblems(in: profile) == [])
+        }
+        model.update(discovered: [sound])
+        #expect([work, normal].flatMap(model.rowProblems) == [])
+        #expect([work, normal].flatMap(launch().rowProblems) == [])
+    }
+
+    /// Before the update, 3.3.2 learned Radio's helper as an item of its own, then Radio was added,
+    /// which took the helper's place, and removed. Perhaps the helper was then hidden and forgotten.
+    @Test(arguments: [true, false], [true, false])
+    func aHelper332LeftWithoutAPlaceHasOneAfterTheFirstRead(
+        inTheProfileThatIsOn isOn: Bool, isHiddenAndForgotten: Bool
+    ) throws {
+        let helperID = "bundle:com.example.radio.agent"
+        var old = IceSettings332()
+        old.order = ["bundle:com.example.radio", sound.id, bluetooth.id]
+        old.hidden = isHiddenAndForgotten ? [bluetooth.id, helperID] : [bluetooth.id]
+        old.appsMacOSHides = isHiddenAndForgotten ? [:] : ["com.example.radio.agent": "1"]
+        IceSettings332.store(suiteName: suite).save(old)
+        let model = launch()
+        var draft = model.newProfileDraft()
+        draft.name = "Work"
+        let work = try #require(model.save(draft))
+        let profile = isOn ? normal : work
+        #expect(model.book.active == normal)
+
+        model.update(discovered: [sound])
+
+        #expect(model.listedItems(in: profile).map(\.id).contains(helperID))
+        #expect(set(profile, in: model)?.visibility(of: helperID) == (isHiddenAndForgotten ? .hide : .show))
+        #expect(model.rowProblems(in: profile) == [])
+        #expect(launch().rowProblems(in: profile) == [])
+    }
+
+    /// The same between two runs of 3.4.0, which had the helper as an item of its own.
+    @Test func aHelperThatLostItsPlaceIn332HasOneAfterTheFirstRead() throws {
+        let before = try upgradedWithWorkOn()
+        let work = before.book.active
+        let helper = try #require(MenuBarItem(id: "bundle:com.example.radio.agent", name: "Radio"))
+        before.update(discovered: [sound, helper])
+        before.recordAppsMacOSHides(learned: ["com.example.radio.agent": "1"], forgotten: [])
+        save332 {
+            $0.order = $0.order.map { $0 == helper.id ? "bundle:com.example.radio" : $0 }
+        }
+
+        let model = launch()
+        model.update(discovered: [sound])
+
+        #expect(set(work, in: model)?.order.last == helper.id)
+        #expect([work, normal].flatMap(model.rowProblems) == [])
+    }
+
     /// 3.2.0 and older have no field for the added apps, so their save says nothing about them.
     @Test func aSaveWithoutAddedAppsRemovesNone() throws {
         let before = try upgradedWithWorkOn()

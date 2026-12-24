@@ -696,6 +696,70 @@ final class ProfileModelTests {
             #expect(set(profile, in: model)?.order.suffix(2) == [notesItem.id, notesHelperID])
         }
     }
+
+    /// The pause is off, and Notes, with an icon drawn by its helper, is on Hide in every profile.
+    /// So Ice doesn't know at Remove that macOS will drop the helper's icon. Normal is on.
+    @Test(arguments: [Profile.normalID, "work"])
+    func aHelperMacOSHidesOnlyAfterRemoveCanBeMovedAndHidden(in profile: Profile.ID) throws {
+        let model = model()
+        model.pausesHidingForAppsMacOSHides = false
+        model.add(notes, as: .hide)
+        model.setVisibility(.hide, for: notesItem, in: "work")
+        model.update(discovered: [battery, sound])
+        let helper = try #require(MenuBarItem(id: notesHelperID, name: ""))
+
+        model.removeAddedApp(notesItem)
+        model.update(discovered: [battery, sound], hiddenByMacOS: [notesHelperID])
+
+        #expect(rows(profile, in: model).contains(notesHelperID))
+        #expect(model.rowProblems(in: profile) == [])
+        model.move(ProfileMove(profile: profile, item: notesHelperID, place: .before(battery.id)))
+        #expect(rows(profile, in: model).first == notesHelperID)
+
+        model.setVisibility(.hide, for: helper, in: profile)
+        model.update(discovered: [battery, sound])
+        #expect(rows(profile, in: model).first == notesHelperID)
+        #expect(model.rowProblems(in: profile) == [])
+
+        let next = nextLaunch()
+        #expect(rows(profile, in: next).first == notesHelperID, "also after a relaunch")
+        #expect(next.rowProblems(in: profile) == [])
+    }
+
+    /// It isn't new: Remove showed it.
+    @Test(arguments: [Profile.normalID, "work"])
+    func i3AFreedHelperSeenLaterStaysShownThoughTheDefaultIsHide(in profile: Profile.ID) throws {
+        let model = model()
+        model.hideNewItems = true
+        model.add(notes, as: .hide)
+        model.update(discovered: [battery, sound])
+
+        model.removeAddedApp(notesItem)
+        let helper = try #require(MenuBarItem(id: notesHelperID, name: "NotesAgent"))
+        model.update(discovered: [battery, sound, helper])
+
+        #expect(set(profile, in: model)?.visibility(of: notesHelperID) == .show)
+        #expect(model.rowProblems(in: profile) == [])
+    }
+
+    /// Ice never saw it on screen, only that macOS hides it.
+    @Test(arguments: [Profile.normalID, "work"], [true, false])
+    func i1AnAppFirstSeenHiddenByMacOSJoinsAsANewItem(in profile: Profile.ID, hideNewItems: Bool) {
+        let model = model()
+        model.hideNewItems = hideNewItems
+        let radio = "bundle:com.example.radio"
+
+        model.update(discovered: [battery, sound], hiddenByMacOS: [radio])
+
+        #expect(set(profile, in: model)?.order.last == radio)
+        #expect(set(profile, in: model)?.visibility(of: radio) == (hideNewItems ? .hide : .show))
+        #expect(model.rowProblems(in: profile) == [])
+        model.hideNewItems.toggle()
+        model.update(discovered: [battery, sound])
+        #expect(set(profile, in: model)?.visibility(of: radio) == (hideNewItems ? .hide : .show), "as the default was then")
+        #expect(model.rowProblems(in: profile) == [])
+        expectSaved(model)
+    }
 }
 
 /// Stands in for MenuBarAgent: confirms each assertion at once, and records the system items each
