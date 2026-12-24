@@ -200,7 +200,7 @@ private struct ProfileNoticeRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "square.3.layers.3d")
+            Image(systemName: "square.stack.3d.up")
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(notice.title)
