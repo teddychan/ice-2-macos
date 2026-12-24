@@ -81,7 +81,8 @@ struct BackupContentsTests {
         let listed = Set(IceSettings.backupContentKeys.map(\.property))
         // `names` only remembers how to label apps that aren't running, and `appsMacOSHides` which
         // apps macOS drops; neither is a choice the user makes, so neither has a line of its own.
-        #expect(stored.subtracting(["names", "appsMacOSHides"]) == listed)
+        // `exportedFor` only says which profile the choices were exported from.
+        #expect(stored.subtracting(["names", "appsMacOSHides", "exportedFor"]) == listed)
     }
 
     @Test func linesFollowTheSettingsOrder() {
