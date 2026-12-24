@@ -80,12 +80,12 @@ extension IceSettings {
     /// Adds newly discovered items to the end of the order (see ``addNew(_:)``) and records
     /// each app's current name.
     mutating func merge(discovered: [MenuBarItem]) {
-        recordIconBundles(discovered: discovered)
-        var known = Set(order)
         // A helper's item is its added app's, which keeps the name it was added with.
         let owners = helperOwners
+        recordIconBundles(discovered: discovered, owners: owners)
+        var known = Set(order)
         for original in discovered {
-            let item = canonical(original)
+            let item = canonical(original, owners: owners)
             if known.insert(item.id).inserted {
                 addNew(item.id)
             }
@@ -116,11 +116,15 @@ extension IceSettings {
         hiddenByMacOS: Set<String> = [],
         pendingShown: Set<String> = []
     ) -> [MenuBarItem] {
-        let present = Dictionary(discovered.map(canonical).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let owners = helperOwners
+        let present = Dictionary(
+            discovered.map { canonical($0, owners: owners) }.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         // An app macOS hides may never have been on screen for Ice to order it.
         let unordered = hiddenByMacOS.subtracting(order).sorted()
         // A helper of an added app is listed as that app, never as a row of its own.
-        let helpers = Set(helperOwners.keys.map { "bundle:\($0)" })
+        let helpers = Set(owners.keys.map { "bundle:\($0)" })
         var listed = Set<String>()
         return (order + unordered).compactMap { id in
             guard !helpers.contains(id), listed.insert(id).inserted else {

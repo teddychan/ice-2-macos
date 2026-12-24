@@ -419,9 +419,10 @@ extension IceSettings {
         }
     }
 
-    /// A discovered item as Settings shows it: a helper's item is its added app's.
-    func canonical(_ item: MenuBarItem) -> MenuBarItem {
-        guard let bundle = item.bundleIdentifier, let owner = helperOwners[bundle] else {
+    /// A discovered item as Settings shows it: a helper's item is its added app's. `owners` is
+    /// ``helperOwners``, which takes too long to work out again for each item.
+    func canonical(_ item: MenuBarItem, owners: [String: String]) -> MenuBarItem {
+        guard let bundle = item.bundleIdentifier, let owner = owners[bundle] else {
             return withAddedPath(item)
         }
         return withAddedPath(MenuBarItem(id: "bundle:\(owner)", name: names["bundle:\(owner)"] ?? item.name) ?? item)
@@ -439,7 +440,11 @@ extension IceSettings {
 
     /// Records which of an added app's bundles drew an icon in a read, for the Ice Bar to open.
     mutating func recordIconBundles(discovered: [MenuBarItem]) {
-        let owners = helperOwners
+        recordIconBundles(discovered: discovered, owners: helperOwners)
+    }
+
+    /// The same with ``helperOwners`` worked out already.
+    mutating func recordIconBundles(discovered: [MenuBarItem], owners: [String: String]) {
         for bundle in discovered.compactMap(\.bundleIdentifier) {
             let owner = addedApps[bundle] != nil ? bundle : owners[bundle]
             if let owner, addedApps[owner]?.iconBundle != bundle {

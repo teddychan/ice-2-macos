@@ -633,6 +633,26 @@ struct ProfileItemsTests {
 
     // MARK: Many profiles
 
+    /// A small backup can hold this. Timed as below.
+    @Test func aReadWithVeryManyAddedAppsIsQuick() {
+        let apps = (0..<1000).map { "com.example.added\($0)" }
+        var book = ProfileBook(
+            profiles: (1..<ProfileBook.maxProfiles).map { number in
+                Profile(id: "p\(number)", name: "Profile \(number)", set: ProfileSet(order: [chat.id]))
+            },
+            addedApps: Dictionary(uniqueKeysWithValues: apps.map { ($0, AddedApp(path: "/nowhere/A.app", helpers: ["\($0).agent"])) })
+        )
+        var settings = book.exported(into: IceSettings())
+        let items = (0..<30).compactMap { MenuBarItem(id: "bundle:com.example.item\($0)", name: "Item \($0)") }
+
+        let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        book.merge(discovered: items, settings: &settings)
+        let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) / 1e9
+
+        #expect(book.profiles.allSatisfy { $0.set.order.last == items.last?.id })
+        #expect(seconds < 1.5)
+    }
+
     /// Timed by the processor time of this thread, so other work on the Mac doesn't count.
     @Test func aFullBookIsUpdatedInWellUnderASecond() {
         let order = (0..<50).map { "bundle:com.example.app\($0)" }
