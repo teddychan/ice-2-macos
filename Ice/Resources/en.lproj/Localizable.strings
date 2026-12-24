@@ -120,4 +120,7 @@
 "app.profiles.notice.detail" = "Changes you make here are saved in %@. Normal and your other profiles stay as they are.";
 "app.profiles.notice.show" = "Show Profiles";
 "app.profiles.menu.chosenByYou" = "Chosen by you";
+"app.profiles.moveUp" = "Move Up";
+"app.profiles.moveDown" = "Move Down";
+"app.profiles.moved" = "%1$@, %2$d of %3$d";
 "app.backup.contents.profiles" = "Profiles";

@@ -120,4 +120,7 @@
 "app.profiles.notice.detail" = "你在这里所做的更改会存储到“%@”。“标准”和你的其他配置保持不变。";
 "app.profiles.notice.show" = "显示配置";
 "app.profiles.menu.chosenByYou" = "由你选择";
+"app.profiles.moveUp" = "上移";
+"app.profiles.moveDown" = "下移";
+"app.profiles.moved" = "%1$@，第 %2$d 个，共 %3$d 个";
 "app.backup.contents.profiles" = "配置";

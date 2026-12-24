@@ -120,4 +120,7 @@
 "app.profiles.notice.detail" = "ここでの変更は「%@」に保存されます。「通常」とほかのプロファイルは変わりません。";
 "app.profiles.notice.show" = "プロファイルを表示";
 "app.profiles.menu.chosenByYou" = "自分で選択";
+"app.profiles.moveUp" = "上に移動";
+"app.profiles.moveDown" = "下に移動";
+"app.profiles.moved" = "%1$@、%2$d 番目（全 %3$d 項目）";
 "app.backup.contents.profiles" = "プロファイル";

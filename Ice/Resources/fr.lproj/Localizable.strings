@@ -120,4 +120,7 @@
 "app.profiles.notice.detail" = "Les modifications effectuées ici sont enregistrées dans %@. Normal et vos autres profils restent inchangés.";
 "app.profiles.notice.show" = "Afficher les profils";
 "app.profiles.menu.chosenByYou" = "Choisi par vous";
+"app.profiles.moveUp" = "Déplacer vers le haut";
+"app.profiles.moveDown" = "Déplacer vers le bas";
+"app.profiles.moved" = "%1$@, %2$d sur %3$d";
 "app.backup.contents.profiles" = "Profils";

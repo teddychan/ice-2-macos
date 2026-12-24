@@ -120,4 +120,7 @@
 "app.profiles.notice.detail" = "Изменения, которые вы вносите здесь, сохраняются в профиле «%@». «Обычный» и другие ваши профили не меняются.";
 "app.profiles.notice.show" = "Показать профили";
 "app.profiles.menu.chosenByYou" = "Выбран вами";
+"app.profiles.moveUp" = "Переместить вверх";
+"app.profiles.moveDown" = "Переместить вниз";
+"app.profiles.moved" = "%1$@, %2$d из %3$d";
 "app.backup.contents.profiles" = "Профили";

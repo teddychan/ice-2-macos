@@ -120,4 +120,7 @@
 "app.profiles.notice.detail" = "여기서 변경한 내용은 '%@' 프로필에 저장됩니다. '기본'과 다른 프로필은 그대로 유지됩니다.";
 "app.profiles.notice.show" = "프로필 보기";
 "app.profiles.menu.chosenByYou" = "직접 선택함";
+"app.profiles.moveUp" = "위로 이동";
+"app.profiles.moveDown" = "아래로 이동";
+"app.profiles.moved" = "%1$@, %2$d번째(총 %3$d개)";
 "app.backup.contents.profiles" = "프로필";
