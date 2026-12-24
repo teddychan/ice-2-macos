@@ -54,11 +54,13 @@ struct MenuBarAgentClient {
     var installsEventTap = true
     /// The cameras (see ``CameraMonitor``).
     var camera: CameraHardware = .live
-    /// The running apps without a Dock icon, as menu bar apps and their helpers are: the
-    /// newcomers the check in ``MenuBarController/refresh()`` looks at.
+    /// The running apps.
+    var runningApps: @Sendable () -> [NSRunningApplication] = { NSWorkspace.shared.runningApplications }
+    /// The running apps without a Dock icon that aren't Apple's, as menu bar apps and their helpers
+    /// are: the newcomers the check in ``MenuBarController/refresh()`` looks at.
     var appsWithoutDockIcon: @Sendable () -> [BackgroundApp] = {
         NSWorkspace.shared.runningApplications.compactMap { app in
-            guard app.activationPolicy == .accessory, let bundle = app.bundleIdentifier else {
+            guard app.activationPolicy == .accessory, let bundle = app.bundleIdentifier, !bundle.hasPrefix("com.apple.") else {
                 return nil
             }
             return BackgroundApp(
@@ -169,8 +171,8 @@ final class MenuBarController {
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
     @ObservationIgnored private var shownRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var firstHidingReadTask: Task<Void, Never>?
-    /// From launch, or a check cut short, until a settled read has seen Ice hide (see
-    /// ``scheduleFirstHidingRead()``).
+    /// From launch, a check cut short or a newcomer check, until a settled read has seen Ice hide
+    /// (see ``scheduleFirstHidingRead()``).
     @ObservationIgnored private var needsFirstHidingRead = false
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
@@ -323,7 +325,7 @@ final class MenuBarController {
         }
         let snapshot = read.snapshot
         let hidingBefore = read.hidingBefore
-        let runningApps = NSWorkspace.shared.runningApplications
+        let runningApps = client.runningApps()
         // Only a read taken under one unchanged assertion state says what that state shows.
         let unchanged = read.stateBefore == assertionState
         let suspectsBefore = macOSHiddenApps.suspects
@@ -381,6 +383,8 @@ final class MenuBarController {
         if unchanged, case .confirmed = hidingBefore, revealing == nil, !isIceBarOpen(),
            macOSHiddenApps.checkNewcomers(newcomerCandidates(onScreen: Self.onScreenPIDs(snapshot.rows)), now: .now) {
             logger.notice("A menu bar app started while hiding: checking it without hiding")
+            // Once Ice hides again, a read tells whether macOS removes its icon.
+            needsFirstHidingRead = true
         }
         let discovered = snapshot.rows.compactMap { row in
             MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
@@ -453,7 +457,7 @@ final class MenuBarController {
         let hidingBefore = currentHiding
         let showMark = model.showMark
         let stateBefore = assertionState
-        let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
+        let runningBefore = Self.runningProcesses(client.runningApps())
         var snapshot: MenuBarAgentClient.Snapshot?
         var reason = "no answer in time"
         if readsInFlight.begin() {
@@ -548,7 +552,7 @@ final class MenuBarController {
             apply(nil)
             return
         }
-        let runningApps = NSWorkspace.shared.runningApplications
+        let runningApps = client.runningApps()
         let running = Set(runningApps.compactMap(\.bundleIdentifier))
         let suspects = Set(macOSHiddenApps.suspects.keys)
         let builds = runningBuilds(
@@ -745,8 +749,8 @@ final class MenuBarController {
         }
     }
 
-    /// Once the first hiding after launch, or after a check cut short, has settled, reads: an app
-    /// whose icon macOS removes is missing from then on, and would stay so until the 15 s timer's
+    /// Once the first hiding after launch, a check cut short or a newcomer check has settled, reads:
+    /// an app whose icon macOS removes is missing from then on, and would stay so until the 15 s timer's
     /// read. While another read is in flight, ``refresh()`` does nothing, so it is tried again, up to
     /// ``maxRechecks`` times. A change meanwhile settles later, and its confirmation starts this over.
     private func scheduleFirstHidingRead() {
@@ -812,7 +816,7 @@ final class MenuBarController {
             let bundle = app.bundle
             let pid = app.process.pid
             guard
-                !bundle.hasPrefix("com.apple."), !MacOSHiddenApps.isIce(bundle, pid: pid), onScreen[bundle] != pid,
+                !MacOSHiddenApps.isIce(bundle, pid: pid), onScreen[bundle] != pid,
                 !model.settings.hidden.contains("bundle:\(bundle)"), learned[bundle] == nil,
                 Self.isSettled(launched: app.process.launched)
             else {

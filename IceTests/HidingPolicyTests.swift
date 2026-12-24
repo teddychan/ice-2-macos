@@ -465,7 +465,8 @@ struct MenuBarControllerAppMacOSHidesTests {
     private func make(
         _ suite: String,
         settle: Duration = .zero,
-        otherIcons: @escaping @Sendable (_ hasHidden: Bool) -> [[String: String]] = { _ in [] }
+        otherIcons: @escaping @Sendable (_ hasHidden: Bool) -> [[String: String]] = { _ in [] },
+        adjust: (inout MenuBarAgentClient) -> Void = { _ in }
     ) throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, MenuBarItem) {
         let app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first)
         let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
@@ -481,6 +482,7 @@ struct MenuBarControllerAppMacOSHidesTests {
                 rows: clock + shown + otherIcons(agent.count("activate") > 0), isComplete: true
             )
         }
+        adjust(&client)
         return (
             MenuBarController(model: model, client: client), agent, model,
             try #require(MenuBarItem(id: "bundle:\(bundle)", name: "Unverified"))
@@ -562,6 +564,55 @@ struct MenuBarControllerAppMacOSHidesTests {
         #expect(agent.isShowingEverything, "its icon is back")
     }
 
+    /// The order most people meet: Ice hides, then the app starts, so macOS never shows its icon
+    /// until the newcomer check looks without hiding. `refresh()` stands in for the 15 s timer.
+    @Test(arguments: [true, false])
+    func anAppStartedWhileHidingIsLearnedAfterHideAndShow(isSeenFirst: Bool) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let started = OSAllocatedUnfairLock(initialState: false)
+        let app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first)
+        let newcomer = MenuBarAgentClient.BackgroundApp(
+            bundle: bundle, process: .init(pid: app.processIdentifier, launched: app.launchDate)
+        )
+        let (controller, agent, model, item) = try make(suite, adjust: { [bundle] client in
+            let icons = client.snapshot
+            client.snapshot = { deadline in
+                var snapshot = icons(deadline)
+                if !started.withLock({ $0 }) {
+                    snapshot.rows.removeAll { $0["bundle"] == bundle }
+                }
+                return snapshot
+            }
+            client.runningApps = {
+                NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier != bundle || started.withLock { $0 } }
+            }
+            client.appsWithoutDockIcon = { started.withLock { $0 } ? [newcomer] : [] }
+        })
+        controller.start()
+        defer { controller.quit() }
+        await waitUntil { agent.isHiding }
+        // Past the reads after a launch.
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(agent.isHiding)
+
+        started.withLock { $0 = true }
+        controller.synchronize()
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        if isSeenFirst {
+            await controller.refresh()
+            await waitUntil { model.settings.order.contains(item.id) && agent.isHiding }
+            #expect(model.settings.order.contains(item.id))
+        }
+        model.setVisibility(.hide, for: item)
+        await waitUntil { agent.isHiding }
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+
+        #expect(model.settings.appsMacOSHides[bundle] != nil)
+        #expect(agent.isShowingEverything, "its icon is back")
+    }
+
     /// Two apps under check at once: hiding one must not end the check of the other, or hiding
     /// would stay paused for it with nothing left to end the pause.
     @Test func hidingOneSuspectLeavesTheCheckOfTheOtherRunning() async throws {
@@ -570,10 +621,10 @@ struct MenuBarControllerAppMacOSHidesTests {
         let other = "com.apple.finder"
         let finder = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: other).first)
         let icon = ["bundle": other, "pid": String(finder.processIdentifier), "name": "Other"]
-        let (controller, agent, model, item) = try make(suite, settle: .milliseconds(400)) { hasHidden in
+        let (controller, agent, model, item) = try make(suite, settle: .milliseconds(400), otherIcons: { hasHidden in
             // Its icon goes for good once Ice hides: the check finds nothing to bring back.
             hasHidden ? [] : [icon]
-        }
+        })
         controller.start()
         defer { controller.quit() }
         await waitUntil { model.pausedFor == [bundle, other] }
