@@ -250,6 +250,36 @@ extension ProfileBook {
     }
 }
 
+// MARK: Items new to the book
+
+extension ProfileBook {
+    /// Adds each id to the end of every profile whose order doesn't hold it, hidden there when
+    /// `hidden` ("Default for new items" as it is now). A profile that holds the id keeps its
+    /// choice and place. An added app's helpers never belong in `ids`: they follow their app.
+    mutating func join(_ ids: [String], hidden: Bool) {
+        for index in profiles.indices {
+            var known = Set(profiles[index].set.order)
+            for id in ids where known.insert(id).inserted {
+                profiles[index].set.order.append(id)
+                if hidden {
+                    profiles[index].set.hidden.insert(id)
+                }
+            }
+        }
+    }
+
+    /// Takes in the live set an older version saved, which knows only the profile that was on.
+    /// Its choices and order become that profile's, its added apps become the book's, and items
+    /// the other profiles don't hold join them with its "Default for new items". Nothing else
+    /// changes; bringing the helpers in line with their apps in the other profiles is left to
+    /// the caller.
+    mutating func takeIn(olderSave settings: IceSettings) {
+        replaceSet(of: active, with: ProfileSet(liveSet: settings))
+        addedApps = settings.addedApps
+        join(settings.order, hidden: settings.hideNewItems)
+    }
+}
+
 // MARK: Names
 
 extension ProfileBook {

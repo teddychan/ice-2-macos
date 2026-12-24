@@ -96,6 +96,91 @@ struct ProfileBookTests {
         #expect(book == before)
     }
 
+    // MARK: I1: items new to the book
+
+    @Test func i1ANewItemJoinsTheEndOfEveryProfileWithTheDefaultAsItIsThen() {
+        var book = book(choice: .profile("work"), active: "work")
+        book.join(["system:3"], hidden: true)
+        book.join(["system:5", "system:7"], hidden: false)
+
+        #expect(book.profile(normal)?.set == ProfileSet(
+            hidden: ["system:1", "system:6", "system:3"],
+            invisible: ["system:6"],
+            order: ["system:6", "system:1", "system:3", "system:5", "system:7"]
+        ))
+        #expect(book.profile("work")?.set == ProfileSet(
+            hidden: ["bundle:com.example.chat", "system:3"],
+            order: ["bundle:com.example.chat", "system:1", "system:3", "system:5", "system:7"]
+        ))
+        #expect(book.profile("travel")?.set == ProfileSet(
+            hidden: ["system:3"],
+            order: ["system:3", "system:5", "system:7"]
+        ), "Travel was never on")
+    }
+
+    @Test func i1AnItemAProfileAlreadyHoldsKeepsItsChoiceAndPlaceThere() {
+        var book = book()
+        book.join(["system:1", "system:1"], hidden: true)
+        #expect(book.profile(normal)?.set == normalSet)
+        #expect(book.profile("work")?.set == workSet, "shown in Work, although the default is Hide")
+        #expect(book.profile("travel")?.set == ProfileSet(hidden: ["system:1"], order: ["system:1"]))
+    }
+
+    // MARK: An older version's save
+
+    /// What an older version left: Chat is shown now, Sound is hidden and a new app was added.
+    private func olderSave(hideNewItems: Bool) -> IceSettings {
+        var settings = IceSettings()
+        settings.hidden = ["system:5", "bundle:com.example.notes", "bundle:com.example.notes.helper"]
+        settings.invisible = ["system:5"]
+        settings.order = ["system:5", "system:1", "bundle:com.example.chat", "bundle:com.example.notes"]
+        settings.addedApps = ["com.example.notes": AddedApp(path: "/Applications/Notes.app", helpers: ["com.example.notes.helper"])]
+        settings.hideNewItems = hideNewItems
+        return settings
+    }
+
+    @Test func anOlderVersionsSaveGoesIntoTheProfileThatWasOn() {
+        let rules = [rule("r1", uses: "travel")]
+        var book = book(choice: .profile("work"), active: "work", rules: rules, noMatchProfile: "travel")
+        book.addedApps = ["com.example.chat": AddedApp(path: "/Applications/Chat.app")]
+        let settings = olderSave(hideNewItems: false)
+
+        book.takeIn(olderSave: settings)
+
+        #expect(book.exported(into: settings) == settings, "the profile that is on is the live set")
+        #expect(book.addedApps == settings.addedApps)
+        #expect(names(book) == ["Normal", "Work", "Travel"])
+        #expect(book.choice == .profile("work"))
+        #expect(book.active == "work")
+        #expect(book.rules == rules)
+        #expect(book.noMatchProfile == "travel")
+    }
+
+    @Test func anOlderVersionsSaveOnlyAddsItsNewItemsToTheOtherProfiles() {
+        var book = book(choice: .profile("work"), active: "work")
+        book.takeIn(olderSave: olderSave(hideNewItems: false))
+
+        #expect(book.profile(normal)?.set == ProfileSet(
+            hidden: normalSet.hidden,
+            invisible: normalSet.invisible,
+            order: normalSet.order + ["system:5", "bundle:com.example.chat", "bundle:com.example.notes"]
+        ), "every choice Normal had is kept, system:1 included, which the save shows")
+        #expect(book.profile("travel")?.set == ProfileSet(
+            order: ["system:5", "system:1", "bundle:com.example.chat", "bundle:com.example.notes"]
+        ))
+    }
+
+    @Test func anOlderVersionsNewItemsJoinTheOtherProfilesWithItsDefault() {
+        var book = book()
+        book.takeIn(olderSave: olderSave(hideNewItems: true))
+
+        #expect(book.profile(normal)?.set == ProfileSet(liveSet: olderSave(hideNewItems: true)))
+        #expect(book.profile("work")?.set == ProfileSet(
+            hidden: ["bundle:com.example.chat", "system:5", "bundle:com.example.notes"],
+            order: ["bundle:com.example.chat", "system:1", "system:5", "bundle:com.example.notes"]
+        ), "Chat stays hidden in Work, although the save shows it")
+    }
+
     // MARK: C1, C2, C4: choosing
 
     @Test func c1NormalCannotBeRenamedOrDeleted() {
