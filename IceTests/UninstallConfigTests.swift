@@ -56,6 +56,22 @@ struct UninstallConfigTests {
         #expect(config.suiteNames == [SettingsModel.suiteName])
     }
 
+    @Test func wipingTheSuiteLeavesNoProfilesAndNoBytesKeptAside() {
+        // The book, the live set, the mark and the bytes of a book that couldn't be read all lie
+        // in the settings suite above, so the same wipe takes them.
+        let (defaults, suite) = ScratchDefaults.make(label: "Uninstall")
+        defer { ScratchDefaults.destroy(suite) }
+        defaults.set(Data("not a book".utf8), forKey: "profiles.v1")
+        SettingsModel(suiteName: suite, legacyDefaults: defaults).choose(Profile.normalID)
+        let stored = defaults.persistentDomain(forName: suite) ?? [:]
+        #expect(Set(stored.keys) == ["profiles.v1", "settings.v1", "profiles.v1.exported", "profiles.v1.unreadable"])
+
+        // What DragonKit's uninstaller does with each of `config.suiteNames`.
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+
+        #expect((defaults.persistentDomain(forName: suite) ?? [:]).isEmpty)
+    }
+
     @Test func everyChecklistKeyActuallyResolves() {
         // `L(_:)` falls back to the key itself when nothing matches, so a typo'd key does not
         // crash or blank the row — it renders "app.uninstall.item.app" to the user, inside the

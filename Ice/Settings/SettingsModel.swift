@@ -7,8 +7,12 @@ import DragonKit
 import AppKit
 import SwiftUI
 
-/// The observable owner of ``IceSettings``: every change is saved to the settings suite and its
-/// side effect applied.
+/// The observable owner of the profiles and the settings: every change is saved to the settings
+/// suite and its side effect applied.
+///
+/// The ``book`` is the truth for every profile's choices and the added apps. ``settings`` is the
+/// live set the menu bar follows: the choices of the profile that is on, and every setting outside
+/// the book. Both change only in ``change(_:)``.
 @MainActor
 @Observable
 final class SettingsModel {
@@ -16,14 +20,27 @@ final class SettingsModel {
     /// settings and nothing else.
     nonisolated static var suiteName: String { DragonSettingsSuite.standardName(for: Constants.bundleIdentifier) }
 
-    @ObservationIgnored private let store: DragonSettingsStore<IceSettings>
+    /// The suite this process opens. While it hosts a unit test run that is one of the tests' own,
+    /// because opening the settings writes to them.
+    nonisolated static var openedSuiteName: String {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return "IceTests.Host.\(UUID().uuidString)"
+        }
+        #endif
+        return suiteName
+    }
+
+    @ObservationIgnored private let storage: ProfileStorage
+
+    /// Every profile and which one is on.
+    private(set) var book: ProfileBook
 
     private(set) var settings: IceSettings {
         didSet {
             guard settings != oldValue else {
                 return
             }
-            store.save(settings)
             // Not on an Invisible-only change: hiding follows `hidden` alone, and the Ice Bar
             // observes the settings itself.
             if settings.hidden != oldValue.hidden
@@ -72,26 +89,141 @@ final class SettingsModel {
     @ObservationIgnored var onShowInMenuBarChange: () -> Void = {}
 
     /// - Parameter legacyDefaults: where 2.x kept its settings, read once on a first launch.
-    init(suiteName: String = SettingsModel.suiteName, legacyDefaults: UserDefaults = .standard) {
-        let store = DragonSettingsStore(suiteName: suiteName, defaultValue: IceSettings(), key: Self.storeKey)
-        self.store = store
-        let isFirstLaunch = UserDefaults(suiteName: suiteName)?.object(forKey: Self.storeKey) == nil
-        if isFirstLaunch, let migrated = LegacyMigration.settings(
+    init(suiteName: String = SettingsModel.openedSuiteName, legacyDefaults: UserDefaults = .standard) {
+        let storage = ProfileStorage(suiteName: suiteName)
+        if storage.mayImportLegacySettings, let migrated = LegacyMigration.settings(
             fromNativeSections: legacyDefaults.data(forKey: LegacyMigration.nativeSectionsKey),
             showIceIcon: LegacyMigration.showIceIcon(in: legacyDefaults)
         ) {
-            self.settings = migrated
-            store.save(migrated)
+            storage.saveSettings(migrated)
+        }
+        var start = storage.load()
+        // Choices that came from another version: it may have removed an added app that other
+        // profiles still hide, or shown or hidden one without its helpers. Written with the rest
+        // of the start as one change, so a stop can't leave half of it.
+        if start.unwritten.contains(.book) {
+            if let olderSave = start.olderSave {
+                start.book.showApps(removedSince: olderSave.removedApps, settings: &start.settings)
+            }
+            start.book.syncAddedApps(settings: &start.settings)
+        }
+        self.storage = storage
+        self.settings = storage.finish(start)
+        self.book = start.book
+    }
+
+    // MARK: Changes
+
+    /// The one way anything changes. `change` gets the newest book and live set, and applies one
+    /// change to them, so work that finishes late must hand in what it found, never settings it
+    /// read before.
+    ///
+    /// A change to the book is saved with a new revision. A change to a setting outside the book
+    /// leaves the book as it is. The menu bar hears of a change once, after it is saved, and only
+    /// if it hides or shows something.
+    private func change(_ change: (_ book: inout ProfileBook, _ settings: inout IceSettings) -> Void) {
+        var changedBook = book
+        var live = settings
+        change(&changedBook, &live)
+        live = changedBook.exported(into: live)
+        let changesBook = changedBook != book
+        guard changesBook || live != settings else {
+            return
+        }
+        if changesBook {
+            changedBook.revision += 1
+        }
+        if isRestoring {
+            hasUnsavedChange = true
+        } else if changesBook {
+            live = storage.save(changedBook, settings: live)
         } else {
-            var loaded = store.load()
-            // An older build may have shown or hidden an added app without its helpers.
-            loaded.syncAddedApps()
-            self.settings = loaded
+            storage.saveSettings(live)
+        }
+        if changesBook {
+            book = changedBook
+        }
+        // Before the live set changes, which calls onHiddenChange: no row may leave the list.
+        markShown(in: live)
+        settings = live
+    }
+
+    /// Marks every item that is hidden now and shown in `live` as pending, and lets go of those
+    /// that `live` hides.
+    ///
+    /// Not an added app's helpers, which have no rows, nor an app that stopped being an added one
+    /// (Remove, or Locate… to another app), whose row goes at once.
+    private func markShown(in live: IceSettings) {
+        let removed = Self.addedBundles(in: settings).subtracting(Self.addedBundles(in: live))
+        let withoutRow = Set(removed.union(live.helperOwners.keys).map { "bundle:\($0)" })
+        pendingShown = pendingShown.filter { !live.hidden.contains($0.key) && !withoutRow.contains($0.key) }
+        let shown = settings.hidden.subtracting(live.hidden).subtracting(withoutRow)
+        guard !shown.isEmpty else {
+            return
+        }
+        shownCount += 1
+        for id in shown {
+            pendingShown[id] = shownCount
         }
     }
 
-    /// The key the settings are saved under in the suite.
-    private static let storeKey = "settings.v1"
+    /// The added apps and their helpers.
+    private static func addedBundles(in settings: IceSettings) -> Set<String> {
+        settings.addedApps.reduce(into: []) { $0.formUnion($1.value.bundles(of: $1.key)) }
+    }
+
+    // MARK: Restoring a backup
+
+    /// How many restores have begun and not failed. One that worked counts for good: the new copy
+    /// of the app opens before this one quits, so this one may never save again.
+    @ObservationIgnored private var restores = 0
+
+    /// Whether a change was made that ``isRestoring`` kept from being saved.
+    @ObservationIgnored private var hasUnsavedChange = false
+
+    /// While true nothing is saved. Changes still apply on screen.
+    private var isRestoring: Bool {
+        restores > 0
+    }
+
+    /// Runs `restore`, which replaces the stored settings. Nothing is saved from before it begins,
+    /// and after it worked never again. If it throws, it must have replaced nothing: saving resumes,
+    /// with what was changed meanwhile.
+    func restoreSettings(_ restore: () async throws -> Void) async throws {
+        restores += 1
+        do {
+            try await restore()
+        } catch {
+            restores -= 1
+            if !isRestoring, hasUnsavedChange {
+                hasUnsavedChange = false
+                settings = storage.save(book, settings: settings)
+            }
+            throw error
+        }
+    }
+
+    // MARK: Profiles
+
+    /// Turns a profile on by hand.
+    func choose(_ profile: Profile.ID) {
+        change { book, _ in book.choose(profile) }
+    }
+
+    /// Saves what was changed in the profile sheet, as one change. Returns the profile's id, or nil
+    /// when the name is empty or the profile is gone. A new profile isn't turned on.
+    @discardableResult
+    func save(_ draft: ProfileDraft) -> Profile.ID? {
+        var id: Profile.ID?
+        change { book, _ in id = draft.save(to: &book, reserved: ProfileDraft.reservedNames) }
+        return id
+    }
+
+    /// Deletes a profile and its rules. `automaticProfile` is as for
+    /// ``ProfileBook/delete(_:automaticProfile:)``.
+    func deleteProfile(_ profile: Profile.ID, automaticProfile: Profile.ID? = nil) {
+        change { book, _ in book.delete(profile, automaticProfile: automaticProfile) }
+    }
 
     /// Applies the stored login item preference to the system, so a restored backup or a
     /// login item removed in System Settings comes back in line.
@@ -148,18 +280,18 @@ final class SettingsModel {
         pendingShown = pendingShown.filter { $0.value > mark }
         self.hiddenByMacOS = hiddenByMacOS
         self.controlCenterIconsHiddenByMacOS = controlCenterIconsHiddenByMacOS
-        settings.merge(discovered: items)
+        change { $0.merge(discovered: items, settings: &$1) }
         checkAddedAppsOnDisk()
     }
 
     /// Remembers which apps' icons macOS drops while Ice hides (see ``MacOSHiddenApps``).
     func recordAppsMacOSHides(learned: [String: String], forgotten: Set<String>) {
-        settings.recordAppsMacOSHides(learned: learned, forgotten: forgotten)
+        change { $0.recordAppsMacOSHides(learned: learned, forgotten: forgotten, settings: &$1) }
     }
 
     /// Forgets that macOS drops `bundle`'s icon (Forget in Settings).
     func forgetAppMacOSHides(_ bundle: String) {
-        settings.recordAppsMacOSHides(learned: [:], forgotten: [bundle])
+        recordAppsMacOSHides(learned: [:], forgotten: [bundle])
     }
 
     /// The running apps hiding is paused for right now, as the menu bar controller last decided
@@ -200,7 +332,7 @@ final class SettingsModel {
 
     var pausesHidingForAppsMacOSHides: Bool {
         get { settings.pausesHidingForAppsMacOSHides }
-        set { settings.pausesHidingForAppsMacOSHides = newValue }
+        set { change { $1.pausesHidingForAppsMacOSHides = newValue } }
     }
 
     /// The items Settings lists, in order.
@@ -210,6 +342,20 @@ final class SettingsModel {
             discovered: discovered,
             hiddenByMacOS: macOSHidesItemIDs,
             pendingShown: Set(pendingShown.keys)
+        )
+    }
+
+    /// The items Settings lists for any profile, in its order.
+    ///
+    /// What the menu bar hides now is missing from every read, so a profile that shows such an item
+    /// lists it as if it was just shown.
+    func listedItems(in profile: Profile.ID) -> [MenuBarItem] {
+        book.listedItems(
+            in: profile,
+            settings: settings,
+            discovered: discovered,
+            hiddenByMacOS: macOSHidesItemIDs,
+            pendingShown: settings.hidden.union(pendingShown.keys)
         )
     }
 
@@ -236,7 +382,7 @@ final class SettingsModel {
         settings.isHidden(item.id)
     }
 
-    /// Sets Hide (`true`) or Show (`false`).
+    /// Sets Hide (`true`) or Show (`false`) in the profile that is on.
     func setHidden(_ isHidden: Bool, for item: MenuBarItem) {
         setVisibility(isHidden ? .hide : .show, for: item)
     }
@@ -245,31 +391,58 @@ final class SettingsModel {
         settings.visibility(of: item.id)
     }
 
-    /// Every Show, Hide and Invisible choice comes through here.
-    func setVisibility(_ visibility: ItemVisibility, for item: MenuBarItem) {
-        // Before the change, which calls onHiddenChange: the row must never leave the list.
-        if visibility != .show {
-            pendingShown[item.id] = nil
-        } else if settings.isHidden(item.id) {
-            shownCount += 1
-            pendingShown[item.id] = shownCount
+    /// Every Show, Hide and Invisible choice comes through here. `profile` is the one whose rows
+    /// were on screen, which may not be on any more; no other profile changes. Nothing changes when
+    /// the profile is gone, or when the item became an added app's helper: it has no row then to
+    /// show it again.
+    func setVisibility(_ visibility: ItemVisibility, for item: MenuBarItem, in profile: Profile.ID) {
+        change { book, settings in
+            let isHelper = item.bundleIdentifier.map { settings.helperOwners[$0] != nil } ?? false
+            guard !isHelper, let set = book.profile(profile)?.set else {
+                return
+            }
+            book.replaceSet(of: profile, with: set.setting([item.id: visibility], addedApps: book.addedApps))
         }
-        settings.setVisibility(visibility, for: item.id)
     }
 
-    /// Applies a drag in the Settings list.
+    // Task G of 3.4.0 removes this: General then says which profile's rows it showed.
+    /// A choice for the profile that is on.
+    func setVisibility(_ visibility: ItemVisibility, for item: MenuBarItem) {
+        setVisibility(visibility, for: item, in: book.active)
+    }
+
+    /// Applies a move in a profile's Settings list. Nothing changes when the profile, the item or
+    /// its new neighbour is gone.
+    func move(_ move: ProfileMove) {
+        let rows = listedItems(in: move.profile).map(\.id)
+        change { book, _ in book.move(move, within: rows) }
+    }
+
+    /// Applies a move in the Ice Bar, which shows only part of the list: every other item keeps its
+    /// place. Nothing changes when the profile, the item or its new neighbour is gone.
+    func moveInIceBar(_ move: ProfileMove) {
+        let rows = iceBarItems(in: move.profile).map(\.id)
+        change { book, _ in book.move(move, within: rows) }
+    }
+
+    // Task G of 3.4.0 removes this: General then hands in a ProfileMove.
+    /// Applies a drag in the Settings list of the profile that is on.
     func moveListed(fromOffsets source: IndexSet, toOffset destination: Int) {
-        var arrangement = listedItems.map(\.id)
-        arrangement.move(fromOffsets: source, toOffset: destination)
-        settings.reorder(arrangement)
+        let rows = listedItems.map(\.id)
+        if let move = ProfileMove(dragging: source, to: destination, rows: rows, profile: book.active) {
+            self.move(move)
+        }
     }
 
     /// What the Ice Bar shows: the hidden items, in order, whose app is running.
     var hiddenItems: [MenuBarItem] {
-        settings.iceBarItems(
-            discovered: discovered,
-            runningBundles: Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        )
+        iceBarItems(in: book.active)
+    }
+
+    /// What the Ice Bar shows while `profile` is on.
+    private func iceBarItems(in profile: Profile.ID) -> [MenuBarItem] {
+        book.settings(settings, showing: profile)?
+            .iceBarItems(discovered: discovered, runningBundles: Self.runningBundles()) ?? []
     }
 
     /// The item the Ice Bar opens for `item` (an added app's icon may come from a helper).
@@ -282,38 +455,44 @@ final class SettingsModel {
         settings.isKeyedByName(item, runningBundles: Self.runningBundles())
     }
 
+    // Task G of 3.4.0 removes this: the Ice Bar then hands in a ProfileMove.
     /// Applies a drop in the Ice Bar: `item` takes `target`'s place.
     func move(_ item: MenuBarItem, onto target: MenuBarItem) {
-        settings.move(item.id, onto: target.id, within: hiddenItems.map(\.id))
+        let rows = hiddenItems.map(\.id)
+        if let move = ProfileMove(dropping: item.id, onto: target.id, rows: rows, profile: book.active) {
+            moveInIceBar(move)
+        }
     }
 
     /// Brings DragonKit's language in line with the stored one. Called at launch, before any
     /// window shows.
     func settleLanguage() {
-        if let language = settings.settleLanguage(current: LocalizationManager.shared.language) {
-            LocalizationManager.shared.setLanguage(language)
+        var stored: DragonLanguage?
+        change { stored = $1.settleLanguage(current: LocalizationManager.shared.language) }
+        if let stored {
+            LocalizationManager.shared.setLanguage(stored)
         }
     }
 
     /// Records a choice made in the language picker, which has already applied it.
     func languageChanged(to language: DragonLanguage) {
-        settings.language = language == .system ? nil : language.rawValue
+        change { $1.language = language == .system ? nil : language.rawValue }
     }
 
     var showInMenuBar: Bool {
         get { settings.showInMenuBar }
-        set { settings.showInMenuBar = newValue }
+        set { change { $1.showInMenuBar = newValue } }
     }
 
     var hideNewItems: Bool {
         get { settings.hideNewItems }
-        set { settings.hideNewItems = newValue }
+        set { change { $1.hideNewItems = newValue } }
     }
 
     var launchAtLogin: Bool {
         get { settings.launchAtLogin }
         set {
-            settings.launchAtLogin = newValue
+            change { $1.launchAtLogin = newValue }
             LoginItem.setEnabled(newValue)
         }
     }
@@ -354,26 +533,25 @@ final class SettingsModel {
         return .iconNotFound
     }
 
-    /// Adds an app picked in the Add App sheet.
+    /// Adds an app picked in the Add App sheet. `visibility` is for the profile that is on.
     func add(_ app: ResolvedApp, as visibility: ItemVisibility) {
         // A new row: work that began on an earlier row for this app no longer applies.
         bumpGeneration(app.bundle)
-        settings.add(app, as: visibility, discovered: discovered)
+        change { $0.add(app, as: visibility, discovered: discovered, settings: &$1) }
         checkAddedAppsOnDisk()
         // A helper may have launched while the app was resolving, after its running-apps
         // snapshot and where the launch observer found no added app yet.
         adoptHelpers(running: currentRunningApps())
     }
 
-    /// Remove on an added row: the app leaves the list and hiding, and pending work for the row
-    /// (Locate…, adopting a helper) is dropped.
+    /// Remove on an added row: the app leaves the list and hiding in every profile, and pending
+    /// work for the row (Locate…, adopting a helper) is dropped.
     func removeAddedApp(_ item: MenuBarItem) {
         guard isAdded(item), let bundle = item.bundleIdentifier else {
             return
         }
         bumpGeneration(bundle)
-        pendingShown[item.id] = nil
-        settings.removeAddedApp(bundle)
+        change { $0.removeAddedApp(bundle, settings: &$1) }
     }
 
     /// Pending work's hold on one added row: the row's generation and path when it began.
@@ -405,7 +583,7 @@ final class SettingsModel {
         }
         bumpGeneration(claim.bundle)
         bumpGeneration(app.bundle)
-        settings.relocate(claim.bundle, to: app, discovered: discovered)
+        change { $0.relocate(claim.bundle, to: app, discovered: discovered, settings: &$1) }
         checkAddedAppsOnDisk()
         // As for add(_:as:): a helper launched at the new place while Locate… resolved.
         adoptHelpers(running: currentRunningApps())
@@ -427,7 +605,7 @@ final class SettingsModel {
             return snapshot.generations[owner] == generation(of: owner) && then.path == now.path
         }
         if !current.isEmpty {
-            settings.adopt(current, discovered: discovered)
+            change { $0.adopt(current, discovered: discovered, settings: &$1) }
         }
     }
 
