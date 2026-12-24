@@ -358,7 +358,7 @@ extension ProfileBook: Codable {
         case addedApps
         case choice
         case active
-        case hasChosenByHand = "chosenByHand"
+        case hasChosenByHand = "everChosenByHand"
         case rules
         case noMatchProfile
         case allowsReordering = "reorderingAllowed"
