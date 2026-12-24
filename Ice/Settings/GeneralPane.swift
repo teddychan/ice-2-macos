@@ -44,13 +44,6 @@ struct GeneralRows {
         model.setVisibility(visibility, for: item, in: profile)
     }
 
-    /// Applies a drag, as `onMove` reports it.
-    func drag(from source: IndexSet, to destination: Int) {
-        if let move = ProfileMove(dragging: source, to: destination, rows: ids, profile: profile) {
-            model.move(move)
-        }
-    }
-
     /// Applies a move and returns the ids of the profile's rows as they are then.
     func move(_ move: ProfileMove) -> [String] {
         model.move(move)
@@ -156,7 +149,6 @@ private struct GeneralPaneView: View {
                 ForEach(rows.items) { item in
                     ItemRow(item: item, rows: rows, model: model, menuBar: menuBar)
                 }
-                .onMove { rows.drag(from: $0, to: $1) }
                 Button {
                     isAddingApp = true
                 } label: {

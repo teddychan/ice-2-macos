@@ -3,13 +3,38 @@
 //  Ice
 //
 
+import CoreTransferable
 import DragonKit
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// The row being dragged, with the profile whose list it was dragged in.
+struct ItemRowDrag: Codable, Equatable, Transferable {
+    let profile: Profile.ID
+    let item: String
+
+    /// JSON, not text, so a row can't be dropped into the profile's name field.
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json)
+    }
+
+    /// What dropping it onto `target` does: it takes that row's place, as in the Ice Bar. Nil on
+    /// its own place, and when the list now shows another profile.
+    func move(onto target: String, rows: [String], profile: Profile.ID) -> ProfileMove? {
+        guard self.profile == profile else {
+            return nil
+        }
+        return ProfileMove(dropping: item, onto: target, rows: rows, profile: profile)
+    }
+}
 
 /// One menu bar item's row, in General and in the profile sheet: grip, icon, name and its Show,
-/// Hide or Invisible choice. It moves by drag (the list's `onMove`), with Move Up and Move Down
+/// Hide or Invisible choice. It moves by dragging it onto another row, with Move Up and Move Down
 /// in its context menu and as VoiceOver actions, and with Option-Command-Up and
 /// Option-Command-Down while it has the focus.
+///
+/// The row starts and takes the drag itself: a grouped `Form` on macOS never starts a drag for
+/// `onMove`, which works only in a `List`.
 struct ItemRowContent<Accessories: View>: View {
     let item: MenuBarItem
     /// The profile whose rows are on screen, which each move names.
@@ -25,6 +50,10 @@ struct ItemRowContent<Accessories: View>: View {
     let onMove: (ProfileMove) -> [String]
     /// Buttons before the choice.
     let accessories: Accessories
+    @State private var isDropTarget = false
+
+    /// The space a grouped form puts above and below a row's content.
+    private static var formRowInset: CGFloat { 10 }
 
     init(
         item: MenuBarItem,
@@ -98,6 +127,21 @@ struct ItemRowContent<Accessories: View>: View {
             return .handled
         }
         .onDeleteCommand(perform: onRemove)
+        // The whole height of the row can be dragged and dropped onto, without changing the layout.
+        .padding(.vertical, Self.formRowInset)
+        .background(isDropTarget ? Color.accentColor.opacity(0.12) : .clear)
+        .contentShape(Rectangle())
+        .draggable(ItemRowDrag(profile: profile, item: item.id))
+        .dropDestination(for: ItemRowDrag.self) { drags, _ in
+            guard let move = drags.first?.move(onto: item.id, rows: rows, profile: profile) else {
+                return false
+            }
+            _ = onMove(move)
+            return true
+        } isTargeted: {
+            isDropTarget = $0
+        }
+        .padding(.vertical, -Self.formRowInset)
     }
 
     /// Move Up and Move Down, without the one that isn't possible.

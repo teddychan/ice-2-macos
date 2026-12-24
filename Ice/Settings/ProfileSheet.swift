@@ -92,11 +92,6 @@ struct ProfileSheet: View {
                 onMove: move
             )
         }
-        .onMove { source, destination in
-            if let move = ProfileMove(dragging: source, to: destination, rows: rows, profile: draft.id) {
-                _ = self.move(move)
-            }
-        }
     }
 
     /// Applies a move and returns the ids of the rows as they are then.

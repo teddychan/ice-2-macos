@@ -87,6 +87,14 @@ final class ProfileEditRoutingTests {
         ProfileStorage(suiteName: suite).load().book.profile(profile)?.set
     }
 
+    /// Drags one of the rows General showed onto another, as its row does.
+    private func drag(_ item: MenuBarItem, onto target: MenuBarItem, in shown: GeneralRows) {
+        let drag = ItemRowDrag(profile: shown.profile, item: item.id)
+        if let move = drag.move(onto: target.id, rows: shown.ids, profile: shown.profile) {
+            _ = shown.move(move)
+        }
+    }
+
     // MARK: The profile switched just before the click landed
 
     @Test func e1AChoiceInGeneralIsSavedInTheProfileThatWasOnScreen() {
@@ -109,7 +117,7 @@ final class ProfileEditRoutingTests {
         model.choose(normal)
 
         expectNormalUntouched(in: model) {
-            shown.drag(from: [3], to: 0)
+            drag(wifi, onto: battery, in: shown)
         }
 
         #expect(set("work", in: model)?.order == [wifi.id, battery.id, bluetooth.id, sound.id])
@@ -151,7 +159,7 @@ final class ProfileEditRoutingTests {
         let shown = GeneralRows(of: model)
         model.move(ProfileMove(profile: normal, item: wifi.id, place: .before(battery.id)))
 
-        shown.drag(from: [3], to: 2)
+        drag(wifi, onto: sound, in: shown)
 
         #expect(model.listedItems == [battery, bluetooth, wifi, sound])
     }
@@ -163,8 +171,8 @@ final class ProfileEditRoutingTests {
         model.update(discovered: [battery, bluetooth, wifi])
         let before = model.book
 
-        shown.drag(from: [0], to: 2)
-        shown.drag(from: [2], to: 0)
+        drag(battery, onto: sound, in: shown)
+        drag(sound, onto: battery, in: shown)
 
         #expect(model.book == before)
     }
@@ -209,16 +217,17 @@ final class ProfileEditRoutingTests {
 
     @Test func withNormalAloneEveryDragGivesWhat332Gave() {
         for source in 0..<4 {
-            for destination in 0...4 {
+            for target in 0..<4 {
                 let model = modelWithNormalAlone()
                 var arrangement = model.listedItems.map(\.id)
-                arrangement.move(fromOffsets: [source], toOffset: destination)
+                arrangement.move(fromOffsets: [source], toOffset: target > source ? target + 1 : target)
                 var expected = model.settings
                 expected.reorder(arrangement)
 
-                GeneralRows(of: model).drag(from: [source], to: destination)
+                let shown = GeneralRows(of: model)
+                drag(shown.items[source], onto: shown.items[target], in: shown)
 
-                #expect(ProfileSet(liveSet: model.settings) == ProfileSet(liveSet: expected), "\(source) to \(destination)")
+                #expect(ProfileSet(liveSet: model.settings) == ProfileSet(liveSet: expected), "\(source) onto \(target)")
             }
         }
     }

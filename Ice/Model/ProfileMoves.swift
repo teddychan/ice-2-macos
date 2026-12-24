@@ -27,25 +27,8 @@ struct ProfileMove: Equatable, Sendable {
         self.place = place
     }
 
-    /// A drag in a list that showed `rows`, as `onMove` reports it. Nil when the row lands where
-    /// it was.
-    init?(dragging source: IndexSet, to destination: Int, rows: [String], profile: Profile.ID) {
-        guard
-            let from = source.first, rows.indices.contains(from),
-            (0...rows.count).contains(destination),
-            destination != from, destination != from + 1
-        else {
-            return nil
-        }
-        self.init(
-            profile: profile,
-            item: rows[from],
-            place: destination == rows.count ? .end : .before(rows[destination])
-        )
-    }
-
-    /// A drop onto `target`, as in the Ice Bar, which showed `rows`: the item takes the target's
-    /// place, and the items between them shift toward where it was.
+    /// A drop onto `target` in the Ice Bar or a list in Settings, which showed `rows`: the item
+    /// takes the target's place, and the items between them shift toward where it was.
     init?(dropping item: String, onto target: String, rows: [String], profile: Profile.ID) {
         guard item != target, let from = rows.firstIndex(of: item), let to = rows.firstIndex(of: target) else {
             return nil

@@ -104,29 +104,30 @@ struct ProfileMovesTests {
 
     // MARK: Drags
 
-    /// What a drag in the list on screen makes of the rows a, b, c, d.
-    private func rowsAfterDragging(_ source: Int, to destination: Int) -> [String]? {
+    @Test func aRowDraggedOntoAnotherTakesItsPlace() {
         let rows = ["a", "b", "c", "d"]
-        let move = ProfileMove(dragging: IndexSet(integer: source), to: destination, rows: rows, profile: "work")
-        return move?.applied(to: rows)
+        func dragged(_ item: String, onto target: String) -> [String]? {
+            ItemRowDrag(profile: "work", item: item).move(onto: target, rows: rows, profile: "work")?.applied(to: rows)
+        }
+        #expect(dragged("a", onto: "c") == ["b", "c", "a", "d"])
+        #expect(dragged("d", onto: "a") == ["d", "a", "b", "c"])
+        #expect(dragged("b", onto: "d") == ["a", "c", "d", "b"])
+        #expect(dragged("b", onto: "b") == nil)
+        #expect(dragged("gone", onto: "a") == nil)
     }
 
-    @Test func aDragInTheListNamesTheRowItLandsBefore() {
-        let rows = ["a", "b", "c", "d"]
-        #expect(ProfileMove(dragging: [0], to: 2, rows: rows, profile: "work")
-            == ProfileMove(profile: "work", item: "a", place: .before("c")))
-        #expect(ProfileMove(dragging: [1], to: 4, rows: rows, profile: "work")
-            == ProfileMove(profile: "work", item: "b", place: .end))
-        #expect(rowsAfterDragging(0, to: 2) == ["b", "a", "c", "d"])
-        #expect(rowsAfterDragging(3, to: 0) == ["d", "a", "b", "c"])
-        #expect(rowsAfterDragging(1, to: 4) == ["a", "c", "d", "b"])
+    @Test func aRowDraggedInAnotherProfilesListIsRefused() {
+        let drag = ItemRowDrag(profile: "work", item: "a")
+        #expect(drag.move(onto: "b", rows: ["a", "b"], profile: "travel") == nil)
     }
 
-    @Test func aDragBackToItsOwnPlaceIsNoMove() {
-        #expect(rowsAfterDragging(1, to: 1) == nil)
-        #expect(rowsAfterDragging(1, to: 2) == nil)
-        #expect(rowsAfterDragging(3, to: 4) == nil)
-        #expect(ProfileMove(dragging: [7], to: 0, rows: ["a"], profile: "work") == nil)
+    /// Text would let the name field in the profile sheet take a dropped row.
+    @Test func aDraggedRowIsNotOfferedAsText() async throws {
+        let provider = NSItemProvider()
+        provider.register(ItemRowDrag(profile: "work", item: "a"))
+        #expect(!provider.registeredContentTypes.isEmpty)
+        #expect(!provider.hasItemConformingToTypeIdentifier("public.plain-text"))
+        #expect(!provider.canLoadObject(ofClass: NSString.self))
     }
 
     @Test func aDropOntoAnItemTakesItsPlaceAndNamesIt() {
