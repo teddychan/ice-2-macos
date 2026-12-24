@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = SettingsModel()
     private lazy var menuBar = MenuBarController(model: model)
     private lazy var profiles = ProfileController(model: model)
+    private lazy var spacers = MenuBarSpacerController(model: model)
     private let updates = UpdatesManager()
     private let selection = SettingsSelection()
     private var statusItem: NSStatusItem?
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private lazy var settingsController = DragonSettingsWindowController(
         title: String(format: L("app.settings.windowTitle"), Constants.displayName),
+        defaultSize: NSSize(width: 880, height: 560),
         rootView: SettingsRoot(
             panes: { [model, menuBar, profiles, updates, selection] in
                 SettingsPanes.panes(
@@ -71,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.reconcileLoginItem()
         updates.showUpdatesPane = { [weak self] in self?.showSettings(pane: "updates") }
         updates.performSetup()
+        spacers.start()
         installStatusItem()
         menuBar.isIceBarOpen = { [weak self] in self?.iceBar.isVisible ?? false }
         model.watchLaunches()
@@ -92,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         // Quitting must never leave items hidden with no Ice to show them again.
+        spacers.stop()
         profiles.stop()
         menuBar.quit()
     }
@@ -111,12 +115,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // Per-bundle-id autosave name, so the release and debug builds keep separate slots.
-        item.autosaveName = "IceIcon-\(Constants.bundleIdentifier)"
+        item.autosaveName = Constants.iceIconIdentifier
         if let button = item.button {
             let image = NSImage(named: "DotFill")
             image?.isTemplate = true
             image?.accessibilityDescription = Constants.displayName
             button.image = image
+            button.setAccessibilityIdentifier(Constants.iceIconIdentifier)
             button.target = self
             button.action = #selector(iconClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])

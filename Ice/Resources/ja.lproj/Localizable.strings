@@ -32,6 +32,14 @@
 "app.general.items.hiddenByMacOS" = "macOS はこのアプリを検証できないため（公証されていないなど）、Ice 2 が何かを非表示にしている間はこのアプリのアイコンを消します。";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2 が項目を非表示にしている間、macOS は集中モード、オーディオとビデオのコントロール、その他一部のコントロールセンターのアイコンを非表示にします。";
 "app.general.items.note" = "非表示の項目は Ice Bar にまとまります。Ice アイコンをクリックすると開きます。ドラッグで順番を変更できます。不可視の項目はメニューバーと Ice Bar から非表示になります。ヒント：非表示のアプリを command キーを押しながらメニューバーの Ice アイコンの隣にドラッグすると、そのメニューが近くに開きます。";
+"app.general.spacers" = "スペーサー";
+"app.general.spacers.add" = "スペーサーを追加";
+"app.general.spacers.empty" = "スペーサーはまだありません。";
+"app.general.spacers.hint" = "メニューバーの項目の間に余白を追加します。";
+"app.general.spacers.name" = "スペーサー %d";
+"app.general.spacers.note" = "メニューバーのスペーサーをドラッグして移動します。";
+"app.general.spacers.width" = "%d pt";
+"app.general.spacers.off" = "オフ";
 "app.system.battery" = "バッテリー";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "ディスプレイ";
@@ -46,6 +54,7 @@
 "app.backup.contents.hidden" = "表示するメニューバー項目と非表示にする項目";
 "app.backup.contents.invisible" = "不可視にするメニューバー項目";
 "app.backup.contents.order" = "Ice Bar の項目の順番";
+"app.backup.contents.spacers" = "スペーサー";
 "app.whatsNew.fixed1" = "複数のディスプレイやフルスクリーンの操作スペースを使っていても、非表示の機能と設定が正しく動作します。";
 "app.whatsNew.fixed2" = "macOS が一時的に混み合って Ice 2 に応答できないときや、メニューバーのアプリが終了したときに、非表示の項目が一瞬表示されることがなくなりました。";
 "app.whatsNew.fixed3" = "Ice Bar が開いているときに Ice アイコンをクリックすると、Ice Bar が閉じ、閉じたままになります。";
@@ -84,6 +93,8 @@
 "app.backup.contents.addedApps" = "「メニューバー項目」で追加したアプリ";
 
 "app.nav.profiles" = "プロファイル";
+"app.nav.spacers" = "スペーサー";
+"app.spacers.name" = "名前";
 "app.general.profiles" = "プロファイル";
 "app.general.profiles.automatic" = "自動";
 "app.general.profiles.manage" = "プロファイルを管理…";

@@ -151,7 +151,8 @@ final class MenuBarController {
     @ObservationIgnored private var arrangeGeneration = 0
     @ObservationIgnored private var isArranging = false
     @ObservationIgnored private var hiddenOverride: Set<String>?
-    private static let iceItemID = "ice"
+    static let iceItemID = "ice"
+    static let spacerFramePrefix = MenuBarSpacer.itemIDPrefix
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
     /// After ``quit()``: for good.
@@ -301,10 +302,10 @@ final class MenuBarController {
             return
         }
         let current = frames.sorted { $0.value.minX < $1.value.minX }.map(\.key)
-        var desired = change.order.filter { frames[$0] != nil }
-        var seen = Set(desired)
-        desired += current.filter { seen.insert($0).inserted }
-        let moves = MenuBarOrderPlan.moves(current: current, desired: desired, anchors: anchors)
+        let spacers = Set(current.filter { $0.hasPrefix(Self.spacerFramePrefix) })
+        let fixedSpacers = spacers.subtracting(change.order)
+        let desired = Self.desiredOrder(current: current, order: change.order, spacers: fixedSpacers)
+        let moves = MenuBarOrderPlan.moves(current: current, desired: desired, anchors: anchors.union(fixedSpacers))
         guard !moves.isEmpty else {
             return
         }
@@ -382,24 +383,56 @@ final class MenuBarController {
         }
     }
 
+    /// The order to move towards: `order`'s items on screen, then the rest in their current
+    /// order. `spacers` are spacers `order` does not place: they keep their slots, and the
+    /// other items fill the rest.
+    static func desiredOrder(current: [String], order: [String], spacers: Set<String>) -> [String] {
+        let onScreen = Set(current)
+        var desired = order.filter { onScreen.contains($0) }
+        var seen = Set(desired)
+        desired += current.filter { seen.insert($0).inserted }
+        guard !spacers.isEmpty else {
+            return desired
+        }
+        var movable = desired.filter { !spacers.contains($0) }.makeIterator()
+        return current.compactMap { spacers.contains($0) ? $0 : movable.next() }
+    }
+
     private func currentFrames() async -> (frames: [String: CGRect], anchors: Set<String>) {
         let deadline = ContinuousClock.now + client.readWindow
         let snapshot = await Task.detached(priority: .utility) { [client] in client.snapshot(deadline) }.value
         guard snapshot.isComplete else {
             return ([:], [])
         }
-        let main = CGDisplayBounds(CGMainDisplayID())
+        return Self.frames(from: snapshot.rows, hasSpacers: !model.settings.spacers.isEmpty)
+    }
+
+    /// The items on the main display, keyed by item id, with Ice's icon as ``iceItemID`` and
+    /// each spacer as `spacer:<uuid>`. `hasSpacers` is the fallback for a read that names no
+    /// Ice item: unreachable once the bridge identifies Ice's own items.
+    static func frames(
+        from rows: [[String: String]],
+        hasSpacers: Bool,
+        main: CGRect = CGDisplayBounds(CGMainDisplayID())
+    ) -> (frames: [String: CGRect], anchors: Set<String>) {
         var frames: [String: CGRect] = [:]
         var anchors = Set<String>()
-        for row in snapshot.rows {
-            guard let frame = Self.frame(from: row["frame"]) else {
+        for row in rows {
+            guard let frame = frame(from: row["frame"]) else {
                 continue
             }
             guard frame.midX > main.minX, frame.midX < main.maxX, frame.minY < 40 else {
                 continue
             }
             if let bundle = row["bundle"], Constants.isIceBundleID(bundle) {
-                frames[Self.iceItemID] = frame
+                if row["identifier"] == Constants.iceIconIdentifier {
+                    frames[iceItemID] = frame
+                } else if let identifier = row["identifier"], identifier.hasPrefix(MenuBarSpacer.autosaveNamePrefix) {
+                    let id = String(identifier.dropFirst(MenuBarSpacer.autosaveNamePrefix.count))
+                    frames[spacerFramePrefix + id] = frame
+                } else if row["identifier"] == nil, !hasSpacers {
+                    frames[iceItemID] = frame
+                }
                 continue
             }
             guard let item = MenuBarItem(

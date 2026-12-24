@@ -165,7 +165,10 @@ private struct ProfileRow: View {
 
     private var summary: String {
         let hidden = profile.hidden.subtracting(profile.invisible).count
-        let layout = String(format: L("app.profiles.summary.layout"), hidden, profile.invisible.count)
+            + profile.spacers.filter { $0.visibility == .hide }.count
+        let invisible = profile.invisible.count
+            + profile.spacers.filter { $0.visibility == .invisible }.count
+        let layout = String(format: L("app.profiles.summary.layout"), hidden, invisible)
         let triggerCount = model.triggers(for: profile.id).count
         guard triggerCount > 0 else {
             return layout
@@ -222,6 +225,18 @@ private struct ProfileDragPreview: View {
     }
 }
 
+private enum ProfileLayoutRow: Identifiable {
+    case item(MenuBarItem)
+    case spacer(ProfileSpacer, MenuBarSpacer)
+
+    var id: String {
+        switch self {
+        case .item(let item): item.id
+        case .spacer(_, let spacer): spacer.itemID
+        }
+    }
+}
+
 private struct ProfileEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: IceProfile
@@ -255,10 +270,30 @@ private struct ProfileEditor: View {
                 }
 
                 DragonSection {
-                    Text(L("app.general.items"))
+                    HStack {
+                        Text(L("app.general.items"))
+                        Spacer()
+                        Menu {
+                            ForEach(availableSpacers) { spacer in
+                                Button(spacer.name) {
+                                    addSpacer(spacer)
+                                }
+                            }
+                        } label: {
+                            Label(L("app.general.spacers.add"), systemImage: "plus")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .disabled(availableSpacers.isEmpty)
+                    }
                 } content: {
-                    ForEach(allItems) { item in
-                        ProfileItemRow(item: item, draft: $draft)
+                    ForEach(allRows) { row in
+                        switch row {
+                        case .item(let item):
+                            ProfileItemRow(item: item, draft: $draft)
+                        case .spacer(let entry, let spacer):
+                            ProfileSpacerRow(spacerID: entry.id, definition: spacer, draft: $draft)
+                        }
                     }
                 } footer: {
                     Text(L("app.profiles.items.hint"))
@@ -270,7 +305,10 @@ private struct ProfileEditor: View {
                 Button(L("DragonKit.cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(L("app.profiles.save")) {
-                    draft.order = allItems.map(\.id)
+                    let known = Set(model.spacers.map(\.id))
+                    draft.spacers.removeAll { !known.contains($0.id) }
+                    draft.order = allRows.map(\.id)
+                    draft.managesSpacers = true
                     model.updateProfile(draft)
                     dismiss()
                 }
@@ -279,12 +317,18 @@ private struct ProfileEditor: View {
             }
             .padding()
         }
-        .frame(width: 580, height: 720)
+        .frame(width: 640, height: 720)
         .dismissFocusOnClick()
         .onAppear {
+            if !draft.managesSpacers {
+                draft.spacers = model.spacers.map {
+                    ProfileSpacer(id: $0.id, visibility: $0.visibility)
+                }
+                draft.managesSpacers = true
+            }
             syncOrder()
         }
-        .onChange(of: allItems.map(\.id)) { _, _ in
+        .onChange(of: allRows.map(\.id)) { _, _ in
             syncOrder()
         }
     }
@@ -292,28 +336,62 @@ private struct ProfileEditor: View {
     private func syncOrder() {
         var order = draft.order
         var seen = Set(order)
-        for item in allItems where seen.insert(item.id).inserted {
-            order.append(item.id)
+        for id in allRows.map(\.id) where seen.insert(id).inserted {
+            order.append(id)
         }
         if order != draft.order {
             draft.order = order
         }
     }
 
-    private var allItems: [MenuBarItem] {
+    private var availableSpacers: [MenuBarSpacer] {
+        let added = Set(draft.spacers.map(\.id))
+        return model.spacers.filter { !added.contains($0.id) }
+    }
+
+    private func addSpacer(_ spacer: MenuBarSpacer) {
+        guard !draft.spacers.contains(where: { $0.id == spacer.id }) else {
+            return
+        }
+        draft.spacers.append(ProfileSpacer(id: spacer.id, visibility: .show))
+        if !draft.order.contains(spacer.itemID) {
+            draft.order.append(spacer.itemID)
+        }
+    }
+
+    private var allRows: [ProfileLayoutRow] {
         let listed = model.listedItems
-        let byID = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var seen = Set<String>()
-        var items: [MenuBarItem] = []
-        for id in draft.order where seen.insert(id).inserted {
-            if let item = byID[id] {
-                items.append(item)
+        let itemsByID = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var spacersByID: [String: (ProfileSpacer, MenuBarSpacer)] = [:]
+        for entry in draft.spacers {
+            if let definition = model.spacers.first(where: { $0.id == entry.id }) {
+                spacersByID[definition.itemID] = (entry, definition)
             }
         }
-        for item in listed where seen.insert(item.id).inserted {
-            items.append(item)
+        var seen = Set<String>()
+        var rows: [ProfileLayoutRow] = []
+        func append(_ id: String) {
+            guard seen.insert(id).inserted else {
+                return
+            }
+            if let item = itemsByID[id] {
+                rows.append(.item(item))
+            } else if let (entry, definition) = spacersByID[id] {
+                rows.append(.spacer(entry, definition))
+            }
         }
-        return items
+        for id in draft.order {
+            append(id)
+        }
+        for item in listed {
+            append(item.id)
+        }
+        for entry in draft.spacers {
+            if let definition = model.spacers.first(where: { $0.id == entry.id }) {
+                append(definition.itemID)
+            }
+        }
+        return rows
     }
 }
 
@@ -386,6 +464,103 @@ private struct ProfileItemDragPreview: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(width: 520, alignment: .leading)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(.quaternary, lineWidth: 0.5)
+        }
+        .shadow(radius: 4, y: 2)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct ProfileSpacerRow: View {
+    let spacerID: UUID
+    let definition: MenuBarSpacer
+    @Binding var draft: IceProfile
+
+    var body: some View {
+        if let entry = current {
+            HStack(spacing: 10) {
+                Image(systemName: "line.3.horizontal")
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+                Image(systemName: "arrow.left.and.right")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+                Text(definition.name)
+                Text(String(format: L("app.general.spacers.width"), Int(definition.width)))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Spacer()
+                VisibilityPicker(visibility: visibility)
+                Button {
+                    remove()
+                } label: {
+                    Image(systemName: "minus.circle")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text(L("app.general.items.remove")))
+            }
+            .contentShape(Rectangle())
+            .draggable(definition.itemID) {
+                ProfileSpacerDragPreview(definition: definition, visibility: entry.visibility)
+            }
+            .dropDestination(for: String.self) { ids, _ in
+                guard let id = ids.first, id != definition.itemID else {
+                    return false
+                }
+                draft.moveItem(id, onto: definition.itemID)
+                return true
+            }
+        }
+    }
+
+    private var current: ProfileSpacer? {
+        draft.spacers.first { $0.id == spacerID }
+    }
+
+    private var visibility: Binding<ItemVisibility> {
+        Binding(
+            get: { current?.visibility ?? .show },
+            set: { visibility in
+                guard let index = draft.spacers.firstIndex(where: { $0.id == spacerID }) else {
+                    return
+                }
+                draft.spacers[index].visibility = visibility
+            }
+        )
+    }
+
+    private func remove() {
+        draft.spacers.removeAll { $0.id == spacerID }
+        draft.order.removeAll { $0 == definition.itemID }
+    }
+}
+
+private struct ProfileSpacerDragPreview: View {
+    let definition: MenuBarSpacer
+    let visibility: ItemVisibility
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.tertiary)
+                .frame(width: 18, height: 24)
+            Image(systemName: "arrow.left.and.right")
+                .foregroundStyle(.secondary)
+                .frame(width: 20)
+            Text(definition.name)
+            Text(String(format: L("app.general.spacers.width"), Int(definition.width)))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            VisibilityPicker(visibility: .constant(visibility))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(width: 580, alignment: .leading)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
         .overlay {
             RoundedRectangle(cornerRadius: 8)

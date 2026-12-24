@@ -32,6 +32,7 @@ enum SettingsPanes {
                 profiles: profiles
             )),
             AnySettingsPane(ProfilesPane(model: model, profiles: profiles)),
+            AnySettingsPane(SpacersPane(model: model)),
             AnySettingsPane(TriggersPane(model: model, profiles: profiles)),
             AnySettingsPane(PermissionsSettingsPane(permissions: [
                 .accessibility(),

@@ -35,6 +35,8 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// One order of item ids, shared by the Ice Bar and the Settings list.
     var order: [String] = []
 
+    var spacers: [MenuBarSpacer] = []
+
     /// The apps added in Settings so they hide even before Ice sees them (see ``AddedApp``):
     /// bundle identifier → the app. An older 3.x build ignores it and still hides them, because
     /// their helpers' visibility is kept in ``hidden`` too.
@@ -228,7 +230,7 @@ extension IceSettings {
 }
 
 /// The three states Settings offers for one menu bar item.
-enum ItemVisibility: Hashable, Sendable {
+enum ItemVisibility: String, Codable, Hashable, Sendable {
     /// In the menu bar.
     case show
     /// Hidden from the menu bar and waiting in the Ice Bar.
@@ -285,6 +287,7 @@ extension IceSettings {
         ("hidden", "app.backup.contents.hidden"),
         ("invisible", "app.backup.contents.invisible"),
         ("order", "app.backup.contents.order"),
+        ("spacers", "app.backup.contents.spacers"),
         ("addedApps", "app.backup.contents.addedApps"),
         ("pausesHidingForAppsMacOSHides", "app.backup.contents.pausesHidingForAppsMacOSHides"),
         ("allowsMenuBarReordering", "app.backup.contents.reordering"),

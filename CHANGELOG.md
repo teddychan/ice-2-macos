@@ -14,6 +14,10 @@
   (off by default) moves menu bar icons into the applied profile's order with a synthetic
   Command-drag, briefly hiding the pointer. With it off, profiles never apply their order. Ice 2
   still can't move the clock or Control Center, which macOS fixes in place.
+- **Spacers.** A new Settings ▸ Spacers section creates, renames, deletes and resizes blank items
+  (Off at 0, up to 80 pt, in 5 pt steps) you can place between menu bar icons. Profiles can include existing spacers, set
+  each to Show, Hide or Invisible, and order them; applying a profile applies its spacers. Drag a
+  spacer in the menu bar to move it by hand. Spacers are included in backups.
 
 ## 3.3.1 - 2026-12-24
 

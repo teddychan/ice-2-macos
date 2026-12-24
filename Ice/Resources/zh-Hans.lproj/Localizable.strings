@@ -32,6 +32,14 @@
 "app.general.items.hiddenByMacOS" = "macOS 无法验证此 App（例如未经公证），所以只要 Ice 2 隐藏了任何项目，macOS 就会去掉它的图标。";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2 隐藏项目时，macOS 会隐藏“专注模式”、“音频和视频控制”及部分其他“控制中心”图标。";
 "app.general.items.note" = "隐藏的项目都放在 Ice Bar 里。点按 Ice 图标即可打开。拖移可更改顺序。不可见的项目会从菜单栏和 Ice Bar 中隐藏。提示：按住 Command 键把隐藏的 App 拖到菜单栏中 Ice 图标旁边，它们的菜单就会在附近打开。";
+"app.general.spacers" = "间隔";
+"app.general.spacers.add" = "添加间隔";
+"app.general.spacers.empty" = "还没有间隔。";
+"app.general.spacers.hint" = "在菜单栏项目之间添加空白间隔。";
+"app.general.spacers.name" = "间隔 %d";
+"app.general.spacers.note" = "在菜单栏中拖移间隔以移动它。";
+"app.general.spacers.width" = "%d pt";
+"app.general.spacers.off" = "关闭";
 "app.system.battery" = "电池";
 "app.system.bluetooth" = "蓝牙";
 "app.system.displays" = "显示器";
@@ -46,6 +54,7 @@
 "app.backup.contents.hidden" = "哪些菜单栏项目显示、哪些隐藏";
 "app.backup.contents.invisible" = "哪些菜单栏项目不可见";
 "app.backup.contents.order" = "Ice Bar 中项目的顺序";
+"app.backup.contents.spacers" = "间隔";
 "app.whatsNew.fixed1" = "使用多台显示器或全屏幕空间时，隐藏功能和设置都能继续正常工作。";
 "app.whatsNew.fixed2" = "当 macOS 短暂繁忙而无法回应 Ice 2，或菜单栏 App 退出时，隐藏的项目不会再闪现。";
 "app.whatsNew.fixed3" = "Ice Bar 打开时点按 Ice 图标，现在会将其关闭并保持关闭。";
@@ -84,6 +93,8 @@
 "app.backup.contents.addedApps" = "在“菜单栏项目”中添加的 App";
 
 "app.nav.profiles" = "配置";
+"app.nav.spacers" = "间隔";
+"app.spacers.name" = "名称";
 "app.general.profiles" = "配置";
 "app.general.profiles.automatic" = "自动";
 "app.general.profiles.manage" = "管理配置…";

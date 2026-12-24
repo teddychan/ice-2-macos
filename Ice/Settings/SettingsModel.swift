@@ -42,6 +42,9 @@ final class SettingsModel {
             if settings.showInMenuBar != oldValue.showInMenuBar {
                 onShowInMenuBarChange()
             }
+            if settings.spacers != oldValue.spacers {
+                onSpacersChange()
+            }
             if settings.profiles != oldValue.profiles
                 || settings.triggers != oldValue.triggers
                 || settings.defaultProfileID != oldValue.defaultProfileID
@@ -89,6 +92,8 @@ final class SettingsModel {
 
     /// Called when an applied profile changes the item order, so the menu bar follows.
     @ObservationIgnored var onProfileOrderChange: (ProfileOrderChange) -> Void = { _ in }
+
+    @ObservationIgnored var onSpacersChange: () -> Void = {}
 
     @ObservationIgnored var onAutomationChange: () -> Void = {}
 
@@ -369,9 +374,22 @@ final class SettingsModel {
             next.hidden = profile.hidden
             next.invisible = profile.invisible.intersection(profile.hidden)
         }
+        if profile.managesSpacers {
+            let visibility = Dictionary(uniqueKeysWithValues: profile.spacers.map { ($0.id, $0.visibility) })
+            for index in next.spacers.indices {
+                next.spacers[index].visibility = visibility[next.spacers[index].id] ?? .hide
+            }
+        }
         if settings.allowsMenuBarReordering, !profile.order.isEmpty {
             let ordered = Set(profile.order)
             next.order = profile.order + next.order.filter { !ordered.contains($0) }
+        }
+        if profile.managesSpacers {
+            let known = Set(next.spacers.map(\.itemID))
+            next.order.removeAll { $0.hasPrefix(MenuBarSpacer.itemIDPrefix) && !known.contains($0) }
+            for spacer in next.spacers where !next.order.contains(spacer.itemID) {
+                next.order.append(spacer.itemID)
+            }
         }
         let orderChanged = next.order != settings.order
         let isNewProfile = activeProfileID != profile.id
@@ -437,6 +455,71 @@ final class SettingsModel {
         settings.allowsMenuBarReordering = allows
     }
 
+    var spacers: [MenuBarSpacer] {
+        settings.spacers
+    }
+
+    func addSpacer() {
+        let spacer = Self.makeSpacer(existing: settings.spacers)
+        settings.spacers.append(spacer)
+        if !settings.order.contains(spacer.itemID) {
+            settings.order.append(spacer.itemID)
+        }
+    }
+
+    static func makeSpacer(existing: [MenuBarSpacer]) -> MenuBarSpacer {
+        var number = existing.count + 1
+        let names = Set(existing.map(\.name))
+        while names.contains(String(format: L("app.general.spacers.name"), number)) {
+            number += 1
+        }
+        return MenuBarSpacer(
+            id: UUID(),
+            name: String(format: L("app.general.spacers.name"), number),
+            width: 25
+        )
+    }
+
+    func deleteSpacer(_ spacer: MenuBarSpacer) {
+        settings.spacers.removeAll { $0.id == spacer.id }
+        settings.order.removeAll { $0 == spacer.itemID }
+        for index in settings.profiles.indices {
+            settings.profiles[index].spacers.removeAll { $0.id == spacer.id }
+            settings.profiles[index].order.removeAll { $0 == spacer.itemID }
+        }
+    }
+
+    func setSpacerName(_ name: String, for spacer: MenuBarSpacer) {
+        guard let index = settings.spacers.firstIndex(where: { $0.id == spacer.id }) else {
+            return
+        }
+        guard settings.spacers[index].name != name else {
+            return
+        }
+        settings.spacers[index].name = name
+    }
+
+    func setSpacerWidth(_ width: Double, for spacer: MenuBarSpacer) {
+        guard let index = settings.spacers.firstIndex(where: { $0.id == spacer.id }) else {
+            return
+        }
+        let clamped = min(max((width / 5).rounded() * 5, 0), 80)
+        guard settings.spacers[index].width != clamped else {
+            return
+        }
+        settings.spacers[index].width = clamped
+    }
+
+    func setSpacerVisibility(_ visibility: ItemVisibility, for spacer: MenuBarSpacer) {
+        guard let index = settings.spacers.firstIndex(where: { $0.id == spacer.id }) else {
+            return
+        }
+        guard settings.spacers[index].visibility != visibility else {
+            return
+        }
+        settings.spacers[index].visibility = visibility
+    }
+
     func setDefaultProfile(_ id: UUID?) {
         settings.defaultProfileID = id
     }
@@ -499,11 +582,16 @@ final class SettingsModel {
     }
 
     func newProfile() -> IceProfile {
-        IceProfile(
+        var order = profileItemIDs
+        for spacer in settings.spacers where !order.contains(spacer.itemID) {
+            order.append(spacer.itemID)
+        }
+        return IceProfile(
             name: String(format: L("app.profiles.defaultName"), settings.profiles.count + 1),
             hidden: settings.hidden,
             invisible: settings.invisible,
-            order: profileItemIDs
+            order: order,
+            spacers: settings.spacers.map { ProfileSpacer(id: $0.id, visibility: $0.visibility) }
         )
     }
 

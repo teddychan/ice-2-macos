@@ -32,6 +32,14 @@
 "app.general.items.hiddenByMacOS" = "macOS убирает значок этого приложения, как только Ice 2 что-либо скрывает, потому что не может проверить приложение (например, оно не прошло нотаризацию).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS скрывает «Фокусирование», элементы управления аудио и видео и некоторые другие значки Пункта управления, пока Ice 2 скрывает объекты.";
 "app.general.items.note" = "Скрытые объекты ждут в Ice Bar. Нажмите значок Ice, чтобы открыть её. Перетаскивайте, чтобы изменить порядок. Невидимые объекты скрыты и в строке меню, и в Ice Bar. Совет: перетащите скрытые приложения с нажатой клавишей Command к значку Ice в строке меню, чтобы их меню открывались рядом.";
+"app.general.spacers" = "Разделители";
+"app.general.spacers.add" = "Добавить разделитель";
+"app.general.spacers.empty" = "Разделителей пока нет.";
+"app.general.spacers.hint" = "Добавьте свободное пространство между элементами строки меню.";
+"app.general.spacers.name" = "Разделитель %d";
+"app.general.spacers.note" = "Перетащите разделитель в строке меню, чтобы переместить его.";
+"app.general.spacers.width" = "%d пт";
+"app.general.spacers.off" = "Выкл.";
 "app.system.battery" = "Аккумулятор";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "Мониторы";
@@ -46,6 +54,7 @@
 "app.backup.contents.hidden" = "Какие объекты строки меню показаны, а какие скрыты";
 "app.backup.contents.invisible" = "Какие объекты строки меню невидимы";
 "app.backup.contents.order" = "Порядок объектов в Ice Bar";
+"app.backup.contents.spacers" = "Разделители";
 "app.whatsNew.fixed1" = "Скрытие объектов и Настройки продолжают работать с несколькими дисплеями и полноэкранными пространствами.";
 "app.whatsNew.fixed2" = "Скрытые объекты больше не появляются на мгновение, когда macOS ненадолго занята и не отвечает Ice 2 или когда завершается приложение из строки меню.";
 "app.whatsNew.fixed3" = "Нажатие на значок Ice при открытой Ice Bar теперь закрывает её, и она остаётся закрытой.";
@@ -84,6 +93,8 @@
 "app.backup.contents.addedApps" = "Приложения, добавленные в «Объекты строки меню»";
 
 "app.nav.profiles" = "Профили";
+"app.nav.spacers" = "Разделители";
+"app.spacers.name" = "Имя";
 "app.general.profiles" = "Профили";
 "app.general.profiles.automatic" = "Автоматически";
 "app.general.profiles.manage" = "Управление профилями…";

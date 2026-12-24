@@ -10,6 +10,7 @@
 #import <os/log.h>
 #import <objc/message.h>
 #import <stdio.h>
+#import <unistd.h>
 
 // Runtime selectors and AX tree shape verified by our standalone prototype on
 // 27.0 (26A428). Research: https://github.com/fif7y/pelmet (GPL-3.0).
@@ -298,6 +299,22 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth, CGRe
         NSString *bundle = app[@"bundle"];
         if (bundle) {
             NSString *name = app[@"name"] ?: bundle;
+            // Ice's own status items (its icon and each spacer) share its bundle: keep one
+            // row per item, keyed by its accessibility identifier, so the app can tell them
+            // apart.
+            if (pid == getpid()) {
+                NSString *identifier = ICEStructuralAttribute(element, kAXIdentifierAttribute);
+                if ([identifier isKindOfClass:NSString.class] && identifier.length) {
+                    NSMutableDictionary *row = [items[identifier] mutableCopy] ?: [NSMutableDictionary dictionary];
+                    ICESetFrame(row, frame, hasFrame);
+                    row[@"bundle"] = bundle;
+                    row[@"name"] = name;
+                    row[@"pid"] = [NSString stringWithFormat:@"%d", pid];
+                    row[@"identifier"] = identifier;
+                    items[identifier] = row;
+                    return;
+                }
+            }
             // SystemUIServer hosts several unrelated extras (VPN, …): name the item after
             // the extras it shows, joined, since they can only be hidden together.
             if ([bundle isEqualToString:@"com.apple.systemuiserver"]) {

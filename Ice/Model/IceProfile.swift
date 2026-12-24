@@ -1,24 +1,59 @@
 import Foundation
 
+struct ProfileSpacer: Identifiable, Codable, Equatable, Sendable {
+    var id: UUID
+    var visibility: ItemVisibility = .show
+
+    init(id: UUID, visibility: ItemVisibility = .show) {
+        self.id = id
+        self.visibility = visibility
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case visibility
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        visibility = try container.decodeIfPresent(ItemVisibility.self, forKey: .visibility) ?? .show
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(visibility, forKey: .visibility)
+    }
+}
+
 struct IceProfile: Identifiable, Codable, Equatable, Sendable {
     var id = UUID()
     var name: String
     var hidden: Set<String> = []
     var invisible: Set<String> = []
     var order: [String] = []
+    var spacers: [ProfileSpacer] = []
+    /// Whether `spacers` is part of this profile. False for profiles saved before
+    /// profiles carried spacers, so applying one leaves the current spacers alone.
+    var managesSpacers = true
 
     init(
         id: UUID = UUID(),
         name: String,
         hidden: Set<String> = [],
         invisible: Set<String> = [],
-        order: [String] = []
+        order: [String] = [],
+        spacers: [ProfileSpacer] = [],
+        managesSpacers: Bool = true
     ) {
         self.id = id
         self.name = name
         self.hidden = hidden
         self.invisible = invisible
         self.order = order
+        self.spacers = spacers
+        self.managesSpacers = managesSpacers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -27,6 +62,7 @@ struct IceProfile: Identifiable, Codable, Equatable, Sendable {
         case hidden
         case invisible
         case order
+        case spacers
     }
 
     init(from decoder: Decoder) throws {
@@ -36,6 +72,9 @@ struct IceProfile: Identifiable, Codable, Equatable, Sendable {
         hidden = try container.decodeIfPresent(Set<String>.self, forKey: .hidden) ?? []
         invisible = try container.decodeIfPresent(Set<String>.self, forKey: .invisible) ?? []
         order = try container.decodeIfPresent([String].self, forKey: .order) ?? []
+        let decodedSpacers = try container.decodeIfPresent([ProfileSpacer].self, forKey: .spacers)
+        spacers = decodedSpacers ?? []
+        managesSpacers = decodedSpacers != nil
     }
 
     func encode(to encoder: Encoder) throws {
@@ -45,6 +84,9 @@ struct IceProfile: Identifiable, Codable, Equatable, Sendable {
         try container.encode(hidden, forKey: .hidden)
         try container.encode(invisible, forKey: .invisible)
         try container.encode(order, forKey: .order)
+        if managesSpacers {
+            try container.encode(spacers, forKey: .spacers)
+        }
     }
 
     mutating func moveItem(_ id: String, onto target: String) {
@@ -96,6 +138,7 @@ struct ProfileCondition: Identifiable, Codable, Equatable, Sendable {
         case appRunning(bundleIdentifier: String)
         case appFocused(bundleIdentifier: String, delaySeconds: Int)
     }
+
 
     func matches(now: Date, inside: Set<UUID>, power: PowerState, apps: AppState = .empty, calendar: Calendar) -> Bool {
         switch kind {
@@ -250,4 +293,145 @@ enum NoMatchBehavior: String, CaseIterable, Identifiable, Codable, Sendable, Has
 
     var id: String { rawValue }
     var labelKey: String { "app.profiles.fallback.\(rawValue)" }
+}
+
+extension ProfileCondition.Kind {
+    private enum CodingKeys: String, CodingKey {
+        case location
+        case schedule
+        case batteryLevel
+        case powerSource
+        case wifi
+        case appRunning
+        case appFocused
+        case batteryBelow
+        case batteryAbove
+        case powerConnected
+        case powerDisconnected
+    }
+
+    private enum ValueKey: String, CodingKey {
+        case value = "_0"
+    }
+
+    private enum BatteryKeys: String, CodingKey {
+        case comparison = "_0"
+        case level = "_1"
+    }
+
+    private enum WiFiKeys: String, CodingKey {
+        case ssid
+    }
+
+    private enum AppRunningKeys: String, CodingKey {
+        case bundleIdentifier
+    }
+
+    private enum AppFocusedKeys: String, CodingKey {
+        case bundleIdentifier
+        case delaySeconds
+    }
+
+    private struct WiFi: Decodable {
+        let ssid: String
+    }
+
+    private struct AppRunning: Decodable {
+        let bundleIdentifier: String
+    }
+
+    private struct AppFocused: Decodable {
+        let bundleIdentifier: String
+        let delaySeconds: Int
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if container.contains(.location) {
+            let nested = try container.nestedContainer(keyedBy: ValueKey.self, forKey: .location)
+            self = .location(try nested.decode(ProfileLocation.self, forKey: .value))
+            return
+        }
+        if container.contains(.schedule) {
+            let nested = try container.nestedContainer(keyedBy: ValueKey.self, forKey: .schedule)
+            self = .schedule(try nested.decode(WeeklySchedule.self, forKey: .value))
+            return
+        }
+        if container.contains(.batteryLevel) {
+            let nested = try container.nestedContainer(keyedBy: BatteryKeys.self, forKey: .batteryLevel)
+            let comparison = try nested.decode(BatteryComparison.self, forKey: .comparison)
+            let level = try nested.decode(Int.self, forKey: .level)
+            self = .batteryLevel(comparison, level)
+            return
+        }
+        if container.contains(.batteryBelow) {
+            let nested = try container.nestedContainer(keyedBy: ValueKey.self, forKey: .batteryBelow)
+            self = .batteryLevel(.below, try nested.decode(Int.self, forKey: .value))
+            return
+        }
+        if container.contains(.batteryAbove) {
+            let nested = try container.nestedContainer(keyedBy: ValueKey.self, forKey: .batteryAbove)
+            self = .batteryLevel(.above, try nested.decode(Int.self, forKey: .value))
+            return
+        }
+        if container.contains(.powerSource) {
+            let nested = try container.nestedContainer(keyedBy: ValueKey.self, forKey: .powerSource)
+            self = .powerSource(try nested.decode(PowerSourceKind.self, forKey: .value))
+            return
+        }
+        if container.contains(.powerConnected) {
+            self = .powerSource(.wall)
+            return
+        }
+        if container.contains(.powerDisconnected) {
+            self = .powerSource(.battery)
+            return
+        }
+        if container.contains(.wifi) {
+            self = .wifi(ssid: try container.decode(WiFi.self, forKey: .wifi).ssid)
+            return
+        }
+        if container.contains(.appRunning) {
+            self = .appRunning(bundleIdentifier: try container.decode(AppRunning.self, forKey: .appRunning).bundleIdentifier)
+            return
+        }
+        if container.contains(.appFocused) {
+            let value = try container.decode(AppFocused.self, forKey: .appFocused)
+            self = .appFocused(bundleIdentifier: value.bundleIdentifier, delaySeconds: value.delaySeconds)
+            return
+        }
+        throw DecodingError.dataCorrupted(.init(
+            codingPath: decoder.codingPath,
+            debugDescription: "Unknown profile condition"
+        ))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .location(let value):
+            var nested = container.nestedContainer(keyedBy: ValueKey.self, forKey: .location)
+            try nested.encode(value, forKey: .value)
+        case .schedule(let value):
+            var nested = container.nestedContainer(keyedBy: ValueKey.self, forKey: .schedule)
+            try nested.encode(value, forKey: .value)
+        case .batteryLevel(let comparison, let level):
+            var nested = container.nestedContainer(keyedBy: BatteryKeys.self, forKey: .batteryLevel)
+            try nested.encode(comparison, forKey: .comparison)
+            try nested.encode(level, forKey: .level)
+        case .powerSource(let source):
+            var nested = container.nestedContainer(keyedBy: ValueKey.self, forKey: .powerSource)
+            try nested.encode(source, forKey: .value)
+        case .wifi(let ssid):
+            var nested = container.nestedContainer(keyedBy: WiFiKeys.self, forKey: .wifi)
+            try nested.encode(ssid, forKey: .ssid)
+        case .appRunning(let bundle):
+            var nested = container.nestedContainer(keyedBy: AppRunningKeys.self, forKey: .appRunning)
+            try nested.encode(bundle, forKey: .bundleIdentifier)
+        case .appFocused(let bundle, let delay):
+            var nested = container.nestedContainer(keyedBy: AppFocusedKeys.self, forKey: .appFocused)
+            try nested.encode(bundle, forKey: .bundleIdentifier)
+            try nested.encode(delay, forKey: .delaySeconds)
+        }
+    }
 }

@@ -32,6 +32,14 @@
 "app.general.items.hiddenByMacOS" = "macOS가 이 앱을 확인할 수 없어서(예: 공증되지 않음) Ice 2가 무언가를 숨기는 동안 이 앱의 아이콘을 없앱니다.";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2가 항목을 숨기는 동안 macOS가 집중 모드, 오디오 및 비디오 제어기와 일부 다른 제어 센터 아이콘을 숨깁니다.";
 "app.general.items.note" = "숨긴 항목은 Ice Bar에 모입니다. Ice 아이콘을 클릭해 여세요. 드래그해서 순서를 바꿀 수 있습니다. 보이지 않음으로 설정한 항목은 메뉴 막대와 Ice Bar에서 숨겨집니다. 팁: 숨긴 앱을 Command 키를 누른 채 메뉴 막대의 Ice 아이콘 옆으로 드래그하면 메뉴가 가까이에서 열립니다.";
+"app.general.spacers" = "스페이서";
+"app.general.spacers.add" = "스페이서 추가";
+"app.general.spacers.empty" = "아직 스페이서가 없습니다.";
+"app.general.spacers.hint" = "메뉴 막대 항목 사이에 여유 공간을 추가합니다.";
+"app.general.spacers.name" = "스페이서 %d";
+"app.general.spacers.note" = "메뉴 막대에서 스페이서를 드래그하여 이동합니다.";
+"app.general.spacers.width" = "%d pt";
+"app.general.spacers.off" = "끔";
 "app.system.battery" = "배터리";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "디스플레이";
@@ -46,6 +54,7 @@
 "app.backup.contents.hidden" = "표시하는 메뉴 막대 항목과 숨기는 항목";
 "app.backup.contents.invisible" = "보이지 않음으로 설정한 메뉴 막대 항목";
 "app.backup.contents.order" = "Ice Bar의 항목 순서";
+"app.backup.contents.spacers" = "스페이서";
 "app.whatsNew.fixed1" = "여러 디스플레이나 전체 화면 Space를 사용해도 숨기기와 설정이 계속 작동합니다.";
 "app.whatsNew.fixed2" = "macOS가 잠시 바빠서 Ice 2에 응답하지 못하거나 메뉴 막대 앱이 종료될 때 숨긴 항목이 잠깐 나타나지 않습니다.";
 "app.whatsNew.fixed3" = "Ice Bar가 열려 있을 때 Ice 아이콘을 클릭하면 이제 Ice Bar가 닫히고 닫힌 상태로 유지됩니다.";
@@ -84,6 +93,8 @@
 "app.backup.contents.addedApps" = "'메뉴 막대 항목'에서 추가한 앱";
 
 "app.nav.profiles" = "프로파일";
+"app.nav.spacers" = "스페이서";
+"app.spacers.name" = "이름";
 "app.general.profiles" = "프로파일";
 "app.general.profiles.automatic" = "자동";
 "app.general.profiles.manage" = "프로파일 관리…";
