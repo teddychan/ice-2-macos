@@ -383,6 +383,7 @@ extension ProfileBook {
 // holds what 3.4.0 wrote. Data is read as untrusted, because a backup can hold anything: a part
 // that can't be used is left out, and only a book that isn't one at all is refused. A change that
 // an older version must not read as this format needs a new format number.
+// So does a later field that must survive a visit to 3.4.0, which drops fields it doesn't know.
 
 extension ProfileBook {
     /// What stored data turned out to be.
