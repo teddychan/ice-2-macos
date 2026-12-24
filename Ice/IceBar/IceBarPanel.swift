@@ -188,6 +188,35 @@ final class IceBarPanel: NSPanel {
     }
 }
 
+/// The items the Ice Bar shows and the profile they are for, as they are when it is drawn. A drop
+/// is for these, even when another profile was turned on, or the items changed, just before it
+/// landed.
+@MainActor
+struct IceBarRows {
+    let profile: Profile.ID
+    let items: [MenuBarItem]
+    private let model: SettingsModel
+
+    init(of model: SettingsModel) {
+        profile = model.book.active
+        items = model.hiddenItems
+        self.model = model
+    }
+
+    /// Drops the item with this id onto `target`, whose place it takes. False when the Ice Bar
+    /// didn't show it.
+    func drop(_ id: String, onto target: MenuBarItem) -> Bool {
+        let ids = items.map(\.id)
+        guard ids.contains(id) else {
+            return false
+        }
+        if let move = ProfileMove(dropping: id, onto: target.id, rows: ids, profile: profile) {
+            model.moveInIceBar(move)
+        }
+        return true
+    }
+}
+
 /// The Ice Bar's content: the hidden items in order. Click one to open its menu, drag one onto
 /// another to reorder.
 struct IceBarView: View {
@@ -196,14 +225,15 @@ struct IceBarView: View {
     var onDrop: () -> Void = {}
 
     var body: some View {
+        let shown = IceBarRows(of: model)
         HStack(alignment: .top, spacing: 2) {
-            if model.hiddenItems.isEmpty {
+            if shown.items.isEmpty {
                 Text(L("app.iceBar.empty"))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .frame(height: 28)
             }
-            ForEach(model.hiddenItems) { item in
+            ForEach(shown.items) { item in
                 Button {
                     onPress(item)
                 } label: {
@@ -231,13 +261,9 @@ struct IceBarView: View {
                 .accessibilityHint(model.isKeyedByName(item) ? L("app.iceBar.keyedByName") : "")
                 .draggable(item.id)
                 .dropDestination(for: String.self) { ids, _ in
-                    guard
-                        let id = ids.first,
-                        let dragged = model.hiddenItems.first(where: { $0.id == id })
-                    else {
+                    guard let id = ids.first, shown.drop(id, onto: item) else {
                         return false
                     }
-                    model.move(dragged, onto: item)
                     onDrop()
                     return true
                 }
