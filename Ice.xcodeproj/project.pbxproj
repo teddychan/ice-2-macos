@@ -20,6 +20,7 @@
 		58AB34D95A7DF7474565BA28 /* AcknowledgementsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C0D62701AD4D98A47CC601 /* AcknowledgementsTests.swift */; };
 		602A9379E55ADEB13F3A7AF6 /* LegacyMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E042EC71E414A58DCEBC7D34 /* LegacyMigrationTests.swift */; };
 		628E474B5FF6CA4F4A98B826 /* LanguageSettingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5485178B72D9086FBAD6D55F /* LanguageSettingTests.swift */; };
+		64700097BF4A3144D1297F81 /* ProfileItemsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD023FA64B2308496F642C3F /* ProfileItemsTests.swift */; };
 		7AB33E96631A748937632561 /* ProfileBookTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AD680DAAF6A011F266280E1 /* ProfileBookTests.swift */; };
 		7B0577A143810DB51B3007CF /* Settings332FixtureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D760FC732464255ACA0AC734 /* Settings332FixtureTests.swift */; };
 		7C1B5E2A9D3F4A6088B1C0D2 /* MissionControlCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1B5E2A9D3F4A6088B1C0D3 /* MissionControlCheckTests.swift */; };
@@ -80,6 +81,7 @@
 		D760FC732464255ACA0AC734 /* Settings332FixtureTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Settings332FixtureTests.swift; sourceTree = "<group>"; };
 		E042EC71E414A58DCEBC7D34 /* LegacyMigrationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LegacyMigrationTests.swift; sourceTree = "<group>"; };
 		F108128ABD05723C38392B75 /* Settings332Fixture.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Settings332Fixture.swift; sourceTree = "<group>"; };
+		FD023FA64B2308496F642C3F /* ProfileItemsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProfileItemsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -193,6 +195,7 @@
 				D760FC732464255ACA0AC734 /* Settings332FixtureTests.swift */,
 				ACFFE94CE6E43D0D661EDE71 /* ProfileBookCodingTests.swift */,
 				0AD680DAAF6A011F266280E1 /* ProfileBookTests.swift */,
+				FD023FA64B2308496F642C3F /* ProfileItemsTests.swift */,
 			);
 			name = IceTests;
 			path = IceTests;
@@ -362,6 +365,7 @@
 				7B0577A143810DB51B3007CF /* Settings332FixtureTests.swift in Sources */,
 				8F3C8985695440B1B1269C83 /* ProfileBookCodingTests.swift in Sources */,
 				7AB33E96631A748937632561 /* ProfileBookTests.swift in Sources */,
+				64700097BF4A3144D1297F81 /* ProfileItemsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
