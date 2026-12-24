@@ -46,6 +46,7 @@
 		D1EB06A7C3F24E5B9A1C7E01 /* DebugLaunchRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1EB06A7C3F24E5B9A1C7E02 /* DebugLaunchRouteTests.swift */; };
 		DA6DC1703A2B3C4D5E6F7083 /* DragonKit in Frameworks */ = {isa = PBXBuildFile; productRef = DA6DC1702A2B3C4D5E6F7082 /* DragonKit */; };
 		DA6DC1713A2B3C4D5E6F7085 /* DragonKitUpdates in Frameworks */ = {isa = PBXBuildFile; productRef = DA6DC1712A2B3C4D5E6F7084 /* DragonKitUpdates */; };
+		E2570F7B9B5EF02AA427C330 /* ProfileMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02A237156965388994541899 /* ProfileMenuTests.swift */; };
 		ED2C71A45B90F3186AC4D027 /* UninstallConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E01B7739AD62F08C15D4B3 /* UninstallConfigTests.swift */; };
 		F26B31B3E94F23FD047B6895 /* BackupContentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ADDC28CFE64F8D2F7A9D79B /* BackupContentsTests.swift */; };
 /* End PBXBuildFile section */
@@ -61,6 +62,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		02A237156965388994541899 /* ProfileMenuTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProfileMenuTests.swift; sourceTree = "<group>"; };
 		0AD680DAAF6A011F266280E1 /* ProfileBookTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProfileBookTests.swift; sourceTree = "<group>"; };
 		0F0D02813F8B7617FB9EAD59 /* IceBarClickCloseTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IceBarClickCloseTests.swift; sourceTree = "<group>"; };
 		19C0D62701AD4D98A47CC601 /* AcknowledgementsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AcknowledgementsTests.swift; sourceTree = "<group>"; };
@@ -226,6 +228,7 @@
 				6286A78BCB652928798A114B /* ProfileEditRoutingTests.swift */,
 				BFA05F3AAEE7259B43216D40 /* SettingsModelTestSupport.swift */,
 				BE478D99E817692E236E37F7 /* ProfilesPaneTests.swift */,
+				02A237156965388994541899 /* ProfileMenuTests.swift */,
 			);
 			name = IceTests;
 			path = IceTests;
@@ -406,6 +409,7 @@
 				17B4E9A68C362B932340CFA7 /* ProfileEditRoutingTests.swift in Sources */,
 				89370DA085412C8E5A42FA2F /* SettingsModelTestSupport.swift in Sources */,
 				48CF8EF970507E0A4F68F49A /* ProfilesPaneTests.swift in Sources */,
+				E2570F7B9B5EF02AA427C330 /* ProfileMenuTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
