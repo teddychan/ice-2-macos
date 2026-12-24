@@ -144,9 +144,17 @@ extension ProfileBook {
     /// apps: shows each app of `former` (the added apps before ``takeIn(olderSave:)``) and each
     /// helper that isn't part of an added app any more. The profile that is on holds the older
     /// version's own choices, and keeps them.
+    ///
+    /// In every profile, a helper that has a row of its own from then on gets a place, as in
+    /// ``removeAddedApp(_:discovered:hiddenByMacOS:settings:)``. Nothing was read yet at launch,
+    /// so those are the remembered apps.
     mutating func showApps(removedSince former: [String: AddedApp], settings: inout IceSettings) {
         let active = active
+        let withRow = Self.idsWithRow(discovered: [], hiddenByMacOS: [], settings: settings)
         updateEveryProfile(&settings) { live, profile in
+            for (bundle, app) in former {
+                live.placeFreed(app.helpers, after: [bundle], withRow: withRow)
+            }
             guard profile != active else {
                 return
             }

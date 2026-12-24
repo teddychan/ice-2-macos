@@ -208,6 +208,47 @@ final class ProfileUpgradeTests {
         #expect(launch().book == model.book)
     }
 
+    /// Ice learned the helper in this version, which gives an added app's helper no place. Once
+    /// 3.3.2 removed the app, the helper is a row of its own.
+    @Test(arguments: [true, false])
+    func aLearnedHelperOfAnAppVersion332RemovedHasAPlaceInEveryProfile(inTheProfileThatIsOn isOn: Bool) throws {
+        let before = try upgradedWithWorkOn()
+        let helper = try #require(MenuBarItem(id: "bundle:com.example.studio.agent", name: ""))
+        before.recordAppsMacOSHides(learned: ["com.example.studio.agent": "1"], forgotten: [])
+        save332 {
+            $0.addedApps["com.example.studio"] = nil
+            $0.hidden.subtract([studioID] + studioHelperIDs)
+        }
+
+        let model = launch()
+
+        let profile = isOn ? model.book.active : normal
+        #expect(model.book.active != normal)
+        func rows() -> [String] { model.listedItems(in: profile).map(\.id) }
+        func hiddenWithoutRow() -> Set<String>? {
+            // An added app's helpers follow its row.
+            set(profile, in: model)?.hidden
+                .subtracting(rows())
+                .subtracting(model.settings.helperOwners.keys.map { "bundle:\($0)" })
+        }
+        let order = try #require(set(profile, in: model)?.order)
+        let app = try #require(order.firstIndex(of: studioID))
+        #expect(order.dropFirst(app + 1).first == helper.id, "right after its app")
+        #expect(set(profile, in: model)?.visibility(of: helper.id) == .show)
+        #expect(hiddenWithoutRow() == [])
+
+        let listed = rows()
+        #expect(listed.contains(helper.id))
+        let last = try #require(listed.last)
+        model.move(ProfileMove(profile: profile, item: last, place: .before(listed[0])))
+        #expect(rows() == [last] + listed.dropLast())
+
+        model.setVisibility(.hide, for: helper, in: profile)
+        model.forgetAppMacOSHides("com.example.studio.agent")
+        #expect(hiddenWithoutRow() == [], "nothing could show it again")
+        #expect(launch().book == model.book)
+    }
+
     /// 3.2.0 and older have no field for the added apps, so their save says nothing about them.
     @Test func aSaveWithoutAddedAppsRemovesNone() throws {
         let before = try upgradedWithWorkOn()
