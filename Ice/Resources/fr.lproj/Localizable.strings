@@ -32,6 +32,14 @@
 "app.general.items.hiddenByMacOS" = "macOS retire l’icône de cette app dès qu’Ice 2 masque quelque chose, car il ne peut pas vérifier l’app (par exemple, elle n’est pas notariée).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS masque Concentration, les commandes audio et vidéo et d’autres icônes du Centre de contrôle pendant qu’Ice 2 masque des éléments.";
 "app.general.items.note" = "Les éléments masqués attendent dans la Ice Bar. Cliquez sur l’icône d’Ice pour l’ouvrir. Faites glisser pour changer l’ordre. Les éléments invisibles sont masqués dans la barre des menus et dans la Ice Bar. Astuce : faites glisser les apps masquées avec Commande à côté de l’icône d’Ice dans la barre des menus pour que leurs menus s’ouvrent tout près.";
+"app.general.spacers" = "Espacements";
+"app.general.spacers.add" = "Ajouter un espacement";
+"app.general.spacers.empty" = "Aucun espacement pour l'instant.";
+"app.general.spacers.hint" = "Ajoutez un espace flexible entre les éléments de la barre des menus.";
+"app.general.spacers.name" = "Espacement %d";
+"app.general.spacers.note" = "Faites glisser un espacement dans la barre des menus pour le déplacer.";
+"app.general.spacers.width" = "%d pt";
+"app.general.spacers.off" = "Désactivé";
 "app.system.battery" = "Batterie";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "Moniteurs";
@@ -50,6 +58,7 @@
 "app.whatsNew.fixed2" = "Si macOS ne répond pas lorsque vous ouvrez un élément depuis la Ice Bar, Ice 2 le masque à nouveau au bout d’environ deux secondes.";
 "app.whatsNew.fixed3" = "Lorsque « Suspendre le masquage pendant qu’une app que macOS ne peut pas afficher est ouverte » est activé, une app que macOS ne peut pas vérifier retrouve son icône quand vous la passez de Masquer à Afficher, et sa ligne dans les réglages correspond toujours à ce qu’Ice 2 a retenu à son sujet.";
 "app.whatsNew.fixed4" = "La Ice Bar se ferme à l’ouverture de Mission Control ou d’App Exposé, et reste fermée jusqu’à ce que vous l’ouvriez à nouveau.";
+"app.backup.contents.spacers" = "Espacements";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
 "app.general.language" = "Langue";
@@ -85,6 +94,8 @@
 "app.backup.contents.addedApps" = "Apps ajoutées dans Éléments de la barre des menus";
 
 "app.nav.profiles" = "Profils";
+"app.nav.spacers" = "Espacements";
+"app.spacers.name" = "Nom";
 "app.general.profiles" = "Profils";
 "app.general.profiles.automatic" = "Automatique";
 "app.general.profiles.manage" = "Gérer les profils…";

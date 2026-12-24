@@ -85,6 +85,6 @@ struct BackupContentsTests {
     }
 
     @Test func linesFollowTheSettingsOrder() {
-        #expect(IceSettings.backupContentKeys.map(\.property) == ["launchAtLogin", "language", "showInMenuBar", "hideNewItems", "hidden", "invisible", "order", "addedApps", "pausesHidingForAppsMacOSHides", "allowsMenuBarReordering", "profiles", "triggers", "defaultProfileID", "triggerCheckInterval", "fallbackBehavior"])
+        #expect(IceSettings.backupContentKeys.map(\.property) == ["launchAtLogin", "language", "showInMenuBar", "hideNewItems", "hidden", "invisible", "order", "spacers", "addedApps", "pausesHidingForAppsMacOSHides", "allowsMenuBarReordering", "profiles", "triggers", "defaultProfileID", "triggerCheckInterval", "fallbackBehavior"])
     }
 }

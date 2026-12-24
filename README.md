@@ -85,6 +85,8 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
   hand. Triggers apply a profile automatically when a location, schedule, battery level, power
   source, Wi-Fi network, or app running/focused condition matches. An optional **Allow
   reordering** switch (off by default) also moves the menu bar icons into the profile's order.
+- Spacer items: manage blank spaces in Settings ▸ Spacers, and include them in profiles with
+  Show, Hide or Invisible states and their own order.
 - Launch at login, Settings in eight languages, and a switch to hide the Ice icon from the
   menu bar.
 - Updates through [Sparkle](https://sparkle-project.org).

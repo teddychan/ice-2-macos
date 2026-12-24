@@ -32,6 +32,14 @@
 "app.general.items.hiddenByMacOS" = "macOS quita el icono de esta app siempre que Ice 2 oculta algo, porque no puede verificar la app (por ejemplo, no está notarizada).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS oculta Concentración, los controles de audio y vídeo y otros iconos del Centro de control mientras Ice 2 oculta elementos.";
 "app.general.items.note" = "Los elementos ocultos esperan en la Ice Bar. Haz clic en el icono de Ice para abrirla. Arrastra para cambiar el orden. Los elementos invisibles se ocultan en la barra de menús y en la Ice Bar. Consejo: arrastra con Comando las apps ocultas junto al icono de Ice en la barra de menús para que sus menús se abran cerca.";
+"app.general.spacers" = "Espaciadores";
+"app.general.spacers.add" = "Añadir espaciador";
+"app.general.spacers.empty" = "Aún no hay espaciadores.";
+"app.general.spacers.hint" = "Añade espacio flexible entre los elementos de la barra de menús.";
+"app.general.spacers.name" = "Espaciador %d";
+"app.general.spacers.note" = "Arrastra un espaciador en la barra de menús para moverlo.";
+"app.general.spacers.width" = "%d pt";
+"app.general.spacers.off" = "Desactivado";
 "app.system.battery" = "Batería";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "Pantallas";
@@ -50,6 +58,7 @@
 "app.whatsNew.fixed2" = "Si macOS no responde cuando abres un elemento desde la Ice Bar, Ice 2 vuelve a ocultarlo al cabo de unos dos segundos.";
 "app.whatsNew.fixed3" = "Con «Pausar la ocultación mientras se ejecuta una app que macOS no puede mostrar» activado, una app que macOS no puede verificar recupera su icono cuando la cambias de Ocultar a Mostrar, y su fila en Ajustes siempre coincide con lo que Ice 2 recuerda de ella.";
 "app.whatsNew.fixed4" = "La Ice Bar se cierra cuando se abre Mission Control o App Exposé, y permanece cerrada hasta que vuelves a abrirla.";
+"app.backup.contents.spacers" = "Espaciadores";
 "app.system.inputMenu" = "Menú de teclado";
 "app.system.screenSharing" = "Compartir pantalla";
 "app.general.language" = "Idioma";
@@ -85,6 +94,8 @@
 "app.backup.contents.addedApps" = "Apps añadidas en Elementos de la barra de menús";
 
 "app.nav.profiles" = "Perfiles";
+"app.nav.spacers" = "Espaciadores";
+"app.spacers.name" = "Nombre";
 "app.general.profiles" = "Perfiles";
 "app.general.profiles.automatic" = "Automático";
 "app.general.profiles.manage" = "Gestionar perfiles…";

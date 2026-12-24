@@ -995,6 +995,33 @@ struct MenuBarAgentWalkTests {
         })
     }
 
+    @Test func ownStatusItemsKeepTheirIdentifiersAndFrames() {
+
+        let ownPid = ProcessInfo.processInfo.processIdentifier
+        let ownApps: [NSNumber: [AnyHashable: Any]] = [
+            NSNumber(value: ownPid): ["bundle": "com.dragonapp.ice", "name": "Ice 2"],
+        ]
+        let icon: [String: Any] = ["pid": ownPid, "AXIdentifier": "IceIcon-com.dragonapp.ice"]
+        let spacer: [String: Any] = ["pid": ownPid, "AXIdentifier": "Ice.Spacer.ABC"]
+        let iconGroup: [String: Any] = [
+            "AXFrame": NSValue(rect: CGRect(x: 10, y: 0, width: 20, height: 24)),
+            "AXChildren": [icon],
+        ]
+        let spacerGroup: [String: Any] = [
+            "AXFrame": NSValue(rect: CGRect(x: 40, y: 0, width: 24, height: 24)),
+            "AXChildren": [spacer],
+        ]
+        var complete: ObjCBool = false
+        let rows = ICEMenuBarAgentSnapshotOfFakeTree(
+            ["AXChildren": [window([iconGroup, spacerGroup])]],
+            ownApps, 1, &complete, nil, nil
+        )
+        #expect(complete.boolValue)
+        #expect(rows.count == 2)
+        #expect(rows.contains { $0["identifier"] == "IceIcon-com.dragonapp.ice" && $0["frame"] == "10.00,0.00,20.00,24.00" })
+        #expect(rows.contains { $0["identifier"] == "Ice.Spacer.ABC" && $0["frame"] == "40.00,0.00,24.00,24.00" })
+    }
+
     @Test func aFailedRoleReadIsIncomplete() {
         let unreadable: [String: Any] = ["errors": ["AXRole": failure(.cannotComplete)], "AXChildren": [app]]
         #expect(!walk([unreadable, window([["AXChildren": [clock]]])]).complete)

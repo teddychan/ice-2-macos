@@ -15,6 +15,12 @@ enum Constants {
         Bundle.main.bundleIdentifier ?? releaseBundleIdentifier
     }
 
+    /// The Ice icon's autosave name and accessibility identifier. Per bundle id, so the
+    /// release and debug builds stay apart.
+    static var iceIconIdentifier: String {
+        "IceIcon-\(bundleIdentifier)"
+    }
+
     /// The app's display name: "Ice 2", or "Ice 2 Debug" for a local build.
     static var displayName: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String

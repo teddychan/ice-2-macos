@@ -32,6 +32,14 @@
 "app.general.items.hiddenByMacOS" = "macOS removes this app's icon whenever Ice 2 hides anything, because it can't verify the app (for example, it isn't notarized).";
 "app.general.items.controlCenterHiddenByMacOS" = "macOS hides Focus, Audio and Video Controls and some other Control Center icons while Ice 2 is hiding items.";
 "app.general.items.note" = "Hidden items wait in the Ice Bar. Click the Ice icon to open it. Drag to change the order. Invisible items are hidden from the menu bar and from the Ice Bar. Tip: Command-drag hidden apps next to the Ice icon in the menu bar so their menus open close by.";
+"app.general.spacers" = "Spacers";
+"app.general.spacers.add" = "Add Spacer";
+"app.general.spacers.empty" = "No spacers yet.";
+"app.general.spacers.hint" = "Add flexible space between menu bar items.";
+"app.general.spacers.name" = "Spacer %d";
+"app.general.spacers.note" = "Drag a spacer in the menu bar to move it.";
+"app.general.spacers.width" = "%d pt";
+"app.general.spacers.off" = "Off";
 "app.system.battery" = "Battery";
 "app.system.bluetooth" = "Bluetooth";
 "app.system.displays" = "Displays";
@@ -50,6 +58,7 @@
 "app.whatsNew.fixed2" = "If macOS doesn't answer when you open an item from the Ice Bar, Ice 2 hides the item again after about two seconds.";
 "app.whatsNew.fixed3" = "With “Pause hiding while an app macOS can't show is running” on, an app that macOS can't verify gets its icon back when you set it from Hide to Show, and its row in Settings always matches what Ice 2 remembers about it.";
 "app.whatsNew.fixed4" = "The Ice Bar closes when Mission Control or App Exposé opens, and stays closed until you open it again.";
+"app.backup.contents.spacers" = "Spacers";
 "app.system.inputMenu" = "Input Menu";
 "app.system.screenSharing" = "Screen Sharing";
 "app.general.language" = "Language";
@@ -85,6 +94,8 @@
 "app.backup.contents.addedApps" = "Apps added in Menu Bar Items";
 
 "app.nav.profiles" = "Profiles";
+"app.nav.spacers" = "Spacers";
+"app.spacers.name" = "Name";
 "app.general.profiles" = "Profiles";
 "app.general.profiles.automatic" = "Automatic";
 "app.general.profiles.manage" = "Manage Profiles…";

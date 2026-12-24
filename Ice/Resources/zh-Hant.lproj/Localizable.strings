@@ -32,6 +32,14 @@
 "app.general.items.hiddenByMacOS" = "macOS 無法驗證此 App（例如未經公證），所以只要 Ice 2 隱藏了任何項目，macOS 就會移除它的圖示。";
 "app.general.items.controlCenterHiddenByMacOS" = "Ice 2 隱藏項目時，macOS 會隱藏「專注模式」、「音訊和視訊控制項目」及部分其他「控制中心」圖示。";
 "app.general.items.note" = "隱藏的項目都放在 Ice Bar 裡。按一下 Ice 圖示即可打開。拖移可更改順序。不可見的項目會從選單列和 Ice Bar 中隱藏。提示：按住 Command 鍵把隱藏的 App 拖到選單列中 Ice 圖示旁邊，它們的選單就會在附近打開。";
+"app.general.spacers" = "間隔";
+"app.general.spacers.add" = "加入間隔";
+"app.general.spacers.empty" = "還沒有間隔。";
+"app.general.spacers.hint" = "在選單列項目之間加入空白間隔。";
+"app.general.spacers.name" = "間隔 %d";
+"app.general.spacers.note" = "在選單列中拖移間隔以移動它。";
+"app.general.spacers.width" = "%d pt";
+"app.general.spacers.off" = "關閉";
 "app.system.battery" = "電池";
 "app.system.bluetooth" = "藍牙";
 "app.system.displays" = "顯示器";
@@ -50,6 +58,7 @@
 "app.whatsNew.fixed2" = "從 Ice Bar 打開項目時，如果 macOS 沒有回應，Ice 2 會在大約兩秒後重新隱藏該項目。";
 "app.whatsNew.fixed3" = "開啟「執行 macOS 無法顯示的 App 時暫停隱藏」後，將 macOS 無法驗證的 App 從「隱藏」改為「顯示」，它的圖示會重新出現，它在設定中的那一列也始終與 Ice 2 記住的情況一致。";
 "app.whatsNew.fixed4" = "打開「指揮中心」或 App Exposé 時，Ice Bar 會關閉，並保持關閉，直到你再次打開它。";
+"app.backup.contents.spacers" = "間隔";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";
 "app.general.language" = "語言";
@@ -85,6 +94,8 @@
 "app.backup.contents.addedApps" = "在「選單列項目」中加入的 App";
 
 "app.nav.profiles" = "設定檔";
+"app.nav.spacers" = "間隔";
+"app.spacers.name" = "名稱";
 "app.general.profiles" = "設定檔";
 "app.general.profiles.automatic" = "自動";
 "app.general.profiles.manage" = "管理設定檔…";

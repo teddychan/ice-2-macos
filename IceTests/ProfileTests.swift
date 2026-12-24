@@ -349,6 +349,72 @@ struct ProfileApplyTests {
         #expect(changes > 0)
     }
 
+    @Test func applyingAProfileAppliesItsSpacers() {
+        let (_, suite) = ScratchDefaults.make(label: "Profiles")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        model.addSpacer()
+        model.addSpacer()
+        let visible = model.spacers[0]
+        let hidden = model.spacers[1]
+        model.setSpacerWidth(50, for: visible)
+        let profile = IceProfile(
+            name: "Office",
+            spacers: [ProfileSpacer(id: visible.id, visibility: .invisible)]
+        )
+        model.apply(profile)
+        #expect(model.spacers[0].width == 50)
+        #expect(model.spacers[0].name == visible.name)
+        #expect(model.spacers[0].visibility == .invisible)
+        #expect(model.spacers[1].visibility == .hide)
+        #expect(model.spacers[1].name == hidden.name)
+    }
+
+    @Test func aLegacyProfileLeavesCurrentSpacersAlone() throws {
+        let (_, suite) = ScratchDefaults.make(label: "Profiles")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        model.addSpacer()
+        let spacer = model.spacers[0]
+        let legacy = try JSONDecoder().decode(IceProfile.self, from: Data(#"{"name":"Old"}"#.utf8))
+
+        model.apply(legacy)
+
+        #expect(model.spacers == [spacer])
+    }
+
+    @Test func applyingAProfileAppliesItsSpacerOrder() {
+        let (_, suite) = ScratchDefaults.make(label: "Profiles")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        let item = MenuBarItem(id: "bundle:com.example.item", name: "Item")!
+        model.update(discovered: [item])
+        model.addSpacer()
+        let spacer = model.spacers[0]
+        model.setAllowsMenuBarReordering(true)
+
+        let profile = IceProfile(
+            name: "Ordered",
+            order: [spacer.itemID, item.id],
+            spacers: [ProfileSpacer(id: spacer.id, visibility: .show)]
+        )
+        model.apply(profile)
+
+        #expect(model.settings.order == [spacer.itemID, item.id])
+    }
+
+    @Test func newProfileCapturesCurrentSpacers() {
+        let (_, suite) = ScratchDefaults.make(label: "Profiles")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        model.addSpacer()
+
+        let profile = model.newProfile()
+
+        #expect(profile.spacers == [ProfileSpacer(id: model.spacers[0].id, visibility: .show)])
+        #expect(profile.order.contains(model.spacers[0].itemID))
+    }
+
     @Test func applyingAProfileAppliesItsOrder() {
         let (_, suite) = ScratchDefaults.make(label: "Profiles")
         defer { ScratchDefaults.destroy(suite) }
@@ -546,5 +612,230 @@ struct IceProfileCodableTests {
         #expect(profile.id == id)
         #expect(profile.name == "Old")
         #expect(profile.order.isEmpty)
+        #expect(!profile.managesSpacers)
+    }
+
+    @Test func profileSpacersRoundTrip() throws {
+        let spacerID = UUID()
+        let entry = ProfileSpacer(id: spacerID, visibility: .invisible)
+        let profile = IceProfile(
+            name: "With Spacer",
+            order: [MenuBarSpacer.itemIDPrefix + spacerID.uuidString],
+            spacers: [entry]
+        )
+        let data = try JSONEncoder().encode(profile)
+        let decoded = try JSONDecoder().decode(IceProfile.self, from: data)
+        #expect(decoded == profile)
+        #expect(decoded.managesSpacers)
+        #expect(decoded.spacers == [entry])
+    }
+
+    @Test func oldSpacerWithoutVisibilityShows() throws {
+        let id = UUID()
+        let json = """
+        {"id":"\(id.uuidString)","name":"Spacer 1","width":30}
+        """
+        let spacer = try JSONDecoder().decode(MenuBarSpacer.self, from: Data(json.utf8))
+        #expect(spacer.id == id)
+        #expect(spacer.width == 30)
+        #expect(spacer.visibility == .show)
+    }
+
+    @Test func oldBatteryConditionsDecode() throws {
+        let below = """
+        {"id":"\(UUID().uuidString)","kind":{"batteryBelow":{"_0":20}}}
+        """
+        let above = """
+        {"id":"\(UUID().uuidString)","kind":{"batteryAbove":{"_0":80}}}
+        """
+        let belowCondition = try JSONDecoder().decode(ProfileCondition.self, from: Data(below.utf8))
+        let aboveCondition = try JSONDecoder().decode(ProfileCondition.self, from: Data(above.utf8))
+        #expect(belowCondition.kind == .batteryLevel(.below, 20))
+        #expect(aboveCondition.kind == .batteryLevel(.above, 80))
+    }
+
+    @Test func oldPowerConditionsDecode() throws {
+        let connected = """
+        {"id":"\(UUID().uuidString)","kind":{"powerConnected":{}}}
+        """
+        let disconnected = """
+        {"id":"\(UUID().uuidString)","kind":{"powerDisconnected":{}}}
+        """
+        let connectedCondition = try JSONDecoder().decode(ProfileCondition.self, from: Data(connected.utf8))
+        let disconnectedCondition = try JSONDecoder().decode(ProfileCondition.self, from: Data(disconnected.utf8))
+        #expect(connectedCondition.kind == .powerSource(.wall))
+        #expect(disconnectedCondition.kind == .powerSource(.battery))
+    }
+
+    @Test func conditionsRoundTrip() throws {
+        let conditions: [ProfileCondition] = [
+            ProfileCondition(kind: .location(ProfileLocation(latitude: 1, longitude: 2))),
+            ProfileCondition(kind: .schedule(WeeklySchedule())),
+            ProfileCondition(kind: .batteryLevel(.below, 20)),
+            ProfileCondition(kind: .powerSource(.wall)),
+            ProfileCondition(kind: .wifi(ssid: "Office")),
+            ProfileCondition(kind: .appRunning(bundleIdentifier: "com.example.App")),
+            ProfileCondition(kind: .appFocused(bundleIdentifier: "com.example.App", delaySeconds: 5)),
+        ]
+        let profile = IceProfile(name: "All", hidden: ["a"], invisible: ["a"], order: ["a"])
+        let trigger = ProfileTrigger(name: "Trigger", profileID: profile.id, conditions: conditions)
+        let data = try JSONEncoder().encode(trigger)
+        let decoded = try JSONDecoder().decode(ProfileTrigger.self, from: data)
+        #expect(decoded == trigger)
+    }
+}
+
+@MainActor
+struct MenuBarSpacerTests {
+    @Test func addingASpacerUsesTheNextNameAndDefaultWidth() {
+        withEnglish {
+            let (_, suite) = ScratchDefaults.make(label: "Spacers")
+            defer { ScratchDefaults.destroy(suite) }
+            let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+
+            model.addSpacer()
+            model.addSpacer()
+
+            #expect(model.spacers.count == 2)
+            #expect(model.spacers[0].name == "Spacer 1")
+            #expect(model.spacers[1].name == "Spacer 2")
+            #expect(model.spacers.allSatisfy { $0.width == 25 })
+            #expect(model.spacers.allSatisfy { $0.visibility == .show })
+            #expect(model.spacers.allSatisfy { $0.autosaveName.hasPrefix(MenuBarSpacer.autosaveNamePrefix) })
+        }
+    }
+
+    @Test func spacersSurviveAReload() {
+        let (_, suite) = ScratchDefaults.make(label: "Spacers")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        model.addSpacer()
+        model.setSpacerName("Gap", for: model.spacers[0])
+        model.setSpacerWidth(50, for: model.spacers[0])
+        model.setSpacerVisibility(.hide, for: model.spacers[0])
+        #expect(model.spacers[0].name == "Gap")
+        #expect(model.spacers[0].visibility == .hide)
+
+        let reloaded = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        #expect(reloaded.spacers == model.spacers)
+    }
+
+    @Test func deletingASpacerRemovesItFromProfiles() {
+        let (_, suite) = ScratchDefaults.make(label: "Spacers")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        model.addSpacer()
+        let spacer = model.spacers[0]
+        model.updateProfile(IceProfile(
+            name: "With Spacer",
+            order: [spacer.itemID],
+            spacers: [ProfileSpacer(id: spacer.id)]
+        ))
+
+        model.deleteSpacer(spacer)
+
+        #expect(model.spacers.isEmpty)
+        #expect(!model.settings.order.contains(spacer.itemID))
+        #expect(model.profiles[0].spacers.isEmpty)
+        #expect(!model.profiles[0].order.contains(spacer.itemID))
+    }
+
+    @Test func profileOrderKeepsSpacersInTheirSlots() {
+        let spacers: Set<String> = ["spacer:1", "spacer:2"]
+        let desired = MenuBarController.desiredOrder(
+            current: ["a", "spacer:1", "b", "spacer:2", "c"],
+            order: ["c", "b", "a"],
+            spacers: spacers
+        )
+        #expect(desired == ["c", "spacer:1", "b", "spacer:2", "a"])
+        #expect(MenuBarController.desiredOrder(
+            current: ["a", "ice"],
+            order: ["a"],
+            spacers: []
+        ) == ["a", "ice"])
+        #expect(MenuBarController.desiredOrder(
+            current: ["a", "spacer:1", "b"],
+            order: ["b", "spacer:1", "a"],
+            spacers: []
+        ) == ["b", "spacer:1", "a"])
+    }
+
+    @Test func spacerFramesAreTrackedApartFromTheIceIcon() {
+        let spacerID = UUID()
+        let rows = [
+            [
+                "bundle": Constants.releaseBundleIdentifier,
+                "identifier": Constants.iceIconIdentifier,
+                "name": "Ice 2",
+                "frame": "10.00,0.00,20.00,24.00",
+            ],
+            [
+                "bundle": Constants.releaseBundleIdentifier,
+                "identifier": MenuBarSpacer.autosaveNamePrefix + spacerID.uuidString,
+                "name": "Ice 2",
+                "frame": "40.00,0.00,24.00,24.00",
+            ],
+            [
+                "bundle": "com.example.app",
+                "name": "Example",
+                "frame": "80.00,0.00,20.00,24.00",
+                "count": "1",
+            ],
+        ]
+        let result = MenuBarController.frames(
+            from: rows,
+            hasSpacers: true,
+            main: CGRect(x: 0, y: 0, width: 1000, height: 40)
+        )
+        #expect(result.frames[MenuBarController.iceItemID]?.midX == 20)
+        #expect(result.frames[MenuBarController.spacerFramePrefix + spacerID.uuidString]?.midX == 52)
+        #expect(result.frames["bundle:com.example.app"]?.midX == 90)
+        #expect(result.anchors.isEmpty)
+    }
+
+    @Test func spacerWidthIsClamped() {
+        let (_, suite) = ScratchDefaults.make(label: "Spacers")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        model.addSpacer()
+        let spacer = model.spacers[0]
+
+        model.setSpacerWidth(0, for: spacer)
+        #expect(model.spacers[0].width == 0)
+        model.setSpacerWidth(4, for: spacer)
+        #expect(model.spacers[0].width == 5)
+        model.setSpacerWidth(120, for: spacer)
+        #expect(model.spacers[0].width == 80)
+        model.setSpacerWidth(32, for: spacer)
+        #expect(model.spacers[0].width == 30)
+    }
+
+    @Test func deletingASpacerRemovesIt() {
+        let (_, suite) = ScratchDefaults.make(label: "Spacers")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        model.addSpacer()
+        model.addSpacer()
+        let first = model.spacers[0]
+
+        model.deleteSpacer(first)
+
+        #expect(model.spacers.count == 1)
+        #expect(model.spacers[0].name == "Spacer 2")
+    }
+
+    @Test func spacerChangesNotify() {
+        let (_, suite) = ScratchDefaults.make(label: "Spacers")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+        var changes = 0
+        model.onSpacersChange = { changes += 1 }
+
+        model.addSpacer()
+        #expect(changes == 1)
+        model.setSpacerWidth(40, for: model.spacers[0])
+        #expect(changes == 2)
+        model.deleteSpacer(model.spacers[0])
+        #expect(changes == 3)
     }
 }
