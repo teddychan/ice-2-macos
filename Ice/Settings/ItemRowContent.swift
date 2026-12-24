@@ -118,7 +118,9 @@ struct ItemRowContent<Accessories: View>: View {
                 Button(L("app.general.items.remove"), action: onRemove)
             }
         }
-        .focusable()
+        // An ordinary row takes the focus only from people who move it with the keyboard. An added
+        // app's row also takes it on a click, for the Delete key.
+        .focusable(interactions: onRemove == nil ? .activate : .automatic)
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
             guard let direction = RowMoves.Direction(key: press.key, modifiers: press.modifiers), moves[direction] != nil else {
                 return .ignored

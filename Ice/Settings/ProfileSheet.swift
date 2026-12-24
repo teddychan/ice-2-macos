@@ -14,6 +14,7 @@ struct ProfileSheet: View {
     let onDelete: (ProfileDraft) -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isNameFocused: Bool
+    @State private var hasFocusedName = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -32,6 +33,14 @@ struct ProfileSheet: View {
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
                                 .focused($isNameFocused)
+                                // `defaultFocus` doesn't reach a field in a form. Once only: the
+                                // field appears again when it is scrolled back in.
+                                .onAppear {
+                                    if !hasFocusedName {
+                                        hasFocusedName = true
+                                        isNameFocused = true
+                                    }
+                                }
                         }
                     }
                 }
@@ -70,7 +79,6 @@ struct ProfileSheet: View {
         }
         // Fits the Settings window at its smallest, 800 by 560.
         .frame(width: 500, height: 500)
-        .defaultFocus($isNameFocused, true)
         .dragonLocalized()
     }
 
