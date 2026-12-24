@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Caches and support files";
 "app.settings.windowTitle" = "%@ Settings";
 "app.general.startup" = "Startup";
-"app.whatsNew.summary" = "Hidden menu bar items stay hidden more reliably, and a second click on the Ice icon closes the Ice Bar.";
+"app.whatsNew.summary" = "The Ice Bar opens in the right place while macOS is showing the desktop, and an item you open from it no longer stays in the menu bar when macOS doesn't answer.";
 "app.menuBar.unavailable" = "Hiding isn't available on this version of macOS. Everything is shown.";
 "app.menuBar.needsAccessibility" = "Ice 2 needs Accessibility permission to hide menu bar items. Everything is shown until you allow it.";
 "app.menuBar.timeout" = "macOS didn't confirm hiding, so everything is shown. Ice 2 will try again.";
@@ -46,9 +46,10 @@
 "app.backup.contents.hidden" = "Which menu bar items are shown and which are hidden";
 "app.backup.contents.invisible" = "Which menu bar items are invisible";
 "app.backup.contents.order" = "The order of items in the Ice Bar";
-"app.whatsNew.fixed1" = "Hiding and Settings keep working with several displays or full-screen Spaces.";
-"app.whatsNew.fixed2" = "Hidden items no longer flash into view when macOS is briefly too busy to answer Ice 2, or when a menu bar app quits.";
-"app.whatsNew.fixed3" = "Clicking the Ice icon while the Ice Bar is open now closes it and leaves it closed.";
+"app.whatsNew.fixed1" = "The Ice Bar opens under the menu bar while macOS is showing the desktop, even if it was open when you clicked the wallpaper.";
+"app.whatsNew.fixed2" = "If macOS doesn't answer when you open an item from the Ice Bar, Ice 2 hides the item again after about two seconds.";
+"app.whatsNew.fixed3" = "With “Pause hiding while an app macOS can't show is running” on, an app that macOS can't verify gets its icon back when you set it from Hide to Show, and its row in Settings always matches what Ice 2 remembers about it.";
+"app.whatsNew.fixed4" = "The Ice Bar closes when Mission Control or App Exposé opens, and stays closed until you open it again.";
 "app.system.inputMenu" = "Input Menu";
 "app.system.screenSharing" = "Screen Sharing";
 "app.general.language" = "Language";

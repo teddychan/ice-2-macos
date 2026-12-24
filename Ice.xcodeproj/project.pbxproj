@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		1B8351CC0D124C9F10C178D1 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76B9EDF33EEA9E254E354B9C /* SmokeTests.swift */; };
+		7C1B5E2A9D3F4A6088B1C0D2 /* MissionControlCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1B5E2A9D3F4A6088B1C0D3 /* MissionControlCheckTests.swift */; };
 		1EA93C3C0BCED0002DB69ADC /* NewItemVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35038232EB0C65D73C3EF063 /* NewItemVisibilityTests.swift */; };
 		2E8D6345D0178821F9F2B5D0 /* InputSourceAppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 840A40A67B608FE27A82FD63 /* InputSourceAppearanceTests.swift */; };
 		34E7F72DD27944FF36E960F5 /* IceBarClickCloseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F0D02813F8B7617FB9EAD59 /* IceBarClickCloseTests.swift */; };
@@ -49,6 +50,7 @@
 /* Begin PBXFileReference section */
 		0F0D02813F8B7617FB9EAD59 /* IceBarClickCloseTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IceBarClickCloseTests.swift; sourceTree = "<group>"; };
 		190AAB6EE830AF250820190B /* MenuBarOrderPlanTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MenuBarOrderPlanTests.swift; sourceTree = "<group>"; };
+		7C1B5E2A9D3F4A6088B1C0D3 /* MissionControlCheckTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MissionControlCheckTests.swift; sourceTree = "<group>"; };
 		19C0D62701AD4D98A47CC601 /* AcknowledgementsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AcknowledgementsTests.swift; sourceTree = "<group>"; };
 		1ADDC28CFE64F8D2F7A9D79B /* BackupContentsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BackupContentsTests.swift; sourceTree = "<group>"; };
 		2BBCFC42ECCDAB530F03FA7A /* ItemListTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ItemListTests.swift; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 				5485178B72D9086FBAD6D55F /* LanguageSettingTests.swift */,
 				63BE643AD416CF5C1037621D /* MinimumSystemVersionTests.swift */,
 				0F0D02813F8B7617FB9EAD59 /* IceBarClickCloseTests.swift */,
+				7C1B5E2A9D3F4A6088B1C0D3 /* MissionControlCheckTests.swift */,
 				840A40A67B608FE27A82FD63 /* InputSourceAppearanceTests.swift */,
 				35038232EB0C65D73C3EF063 /* NewItemVisibilityTests.swift */,
 				A195AD0A3B1C4E2F8A6D9002 /* AddedAppsTests.swift */,
@@ -343,6 +346,7 @@
 				628E474B5FF6CA4F4A98B826 /* LanguageSettingTests.swift in Sources */,
 				49E75059CABB1F25D54C87E2 /* MinimumSystemVersionTests.swift in Sources */,
 				34E7F72DD27944FF36E960F5 /* IceBarClickCloseTests.swift in Sources */,
+				7C1B5E2A9D3F4A6088B1C0D2 /* MissionControlCheckTests.swift in Sources */,
 				2E8D6345D0178821F9F2B5D0 /* InputSourceAppearanceTests.swift in Sources */,
 				1EA93C3C0BCED0002DB69ADC /* NewItemVisibilityTests.swift in Sources */,
 				A195AD0A3B1C4E2F8A6D9001 /* AddedAppsTests.swift in Sources */,
@@ -567,7 +571,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.3.1;
+				MARKETING_VERSION = 3.3.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dragonapp.ice.debug;
 				PRODUCT_MODULE_NAME = Ice_2;
 				PRODUCT_NAME = "Ice 2 Debug";
@@ -605,7 +609,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.3.1;
+				MARKETING_VERSION = 3.3.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dragonapp.ice;
 				PRODUCT_NAME = "Ice 2";
 				SWIFT_EMIT_LOC_STRINGS = YES;

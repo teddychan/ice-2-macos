@@ -3,6 +3,7 @@
 //  IceTests
 //
 
+import AppKit
 import ApplicationServices
 import CoreMediaIO
 import DragonKit
@@ -197,6 +198,7 @@ struct PauseForAppsMacOSHidesTests {
         hiding: MacOSHiddenApps.Hiding,
         isComplete: Bool = true,
         runningAfter: [String: Int32]? = nil,
+        hidden: Set<String> = ["bundle:com.getdropbox.dropbox"],
         learned: Set<String> = []
     ) -> MacOSHiddenApps.Observation {
         MacOSHiddenApps.Observation(
@@ -205,7 +207,7 @@ struct PauseForAppsMacOSHidesTests {
             hiding: hiding,
             runningBefore: running.mapValues(proc),
             runningAfter: (runningAfter ?? running).mapValues(proc),
-            hidden: ["bundle:\(dropbox)"],
+            hidden: hidden,
             learned: learned,
             settled: Set(running.values.map(proc))
         )
@@ -298,6 +300,47 @@ struct PauseForAppsMacOSHidesTests {
         _ = apps.record(observation(onScreen: [unverified: pid, stats: 700], hiding: .nothing))
         _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
         #expect(apps.suspects.isEmpty, "a cleared process is never suspected again")
+    }
+
+    /// Set to Hide while its check waits, the app can't be checked: that says nothing about it, so
+    /// the next Show starts over (issue 276).
+    @Test func aSuspectSetToHideBeforeItsCheckIsLearnedAtTheNextShow() {
+        var apps = MacOSHiddenApps()
+        let everything = [unverified: pid, stats: 700, dropbox: 600]
+        _ = apps.record(observation(onScreen: everything, hiding: .nothing))
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
+        #expect(apps.suspects == [unverified: proc(pid)])
+
+        // Hide: Ice hides again, so no recheck sees the app without an assertion.
+        _ = apps.record(observation(
+            onScreen: [stats: 700],
+            hiding: .confirmed(allowed: [stats]),
+            hidden: ["bundle:\(dropbox)", "bundle:\(unverified)"]
+        ))
+        apps.dropSuspects()
+
+        // Show.
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
+        #expect(apps.suspects == [unverified: proc(pid)], "so hiding pauses for it")
+        let after = apps.record(observation(onScreen: everything, hiding: .nothing))
+        #expect(after.learn == [unverified: proc(pid)])
+    }
+
+    /// With the pause off no check can run either, so turning it on later still learns the app.
+    @Test func anAppMissingWhileThePauseIsOffIsLearnedOnceItIsOn() {
+        var apps = MacOSHiddenApps()
+        let everything = [unverified: pid, stats: 700, dropbox: 600]
+        _ = apps.record(observation(onScreen: everything, hiding: .nothing))
+        var off = observation(onScreen: [stats: 700], hiding: allowed)
+        off.pausesForSuspects = false
+        _ = apps.record(off)
+        #expect(apps.suspects.isEmpty, "nothing to recheck")
+        #expect(apps.bundles == [unverified], "its row stays listed")
+        apps.dropSuspects()
+
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
+        #expect(apps.suspects == [unverified: proc(pid)])
+        #expect(apps.record(observation(onScreen: everything, hiding: .nothing)).learn == [unverified: proc(pid)])
     }
 
     @Test func incompleteOrUnsettledReadsAreNoEvidence() {
@@ -402,6 +445,424 @@ struct PauseForAppsMacOSHidesTests {
 
         settings.recordAppsMacOSHides(learned: [:], forgotten: [unverified])
         #expect(settings.appsMacOSHides.isEmpty)
+    }
+}
+
+/// An app whose icon macOS removes, through the controller and the settings (issue 276). The Dock
+/// stands in for it: a real running app, which macOS 27's rules for the icon don't touch.
+@MainActor
+struct MenuBarControllerAppMacOSHidesTests {
+    private let bundle = "com.apple.dock"
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// Bluetooth is set to Hide. The app's icon is on screen only while Ice holds no assertion.
+    private func make(
+        _ suite: String,
+        settle: Duration = .zero,
+        otherIcons: @escaping @Sendable (_ hasHidden: Bool) -> [[String: String]] = { _ in [] },
+        adjust: (inout MenuBarAgentClient) -> Void = { _ in }
+    ) throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, MenuBarItem) {
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        var client = agent.client(settle: settle, recheck: .milliseconds(150))
+        let app = try #require(client.runningApps().first { $0.bundleIdentifier == bundle })
+        let clock = FakeMenuBarAgent.complete.rows
+        let icon = ["bundle": bundle, "pid": String(app.processIdentifier), "name": "Unverified"]
+        client.snapshot = { _ in
+            let shown = agent.isShowingEverything ? [icon] : []
+            return MenuBarAgentClient.Snapshot(
+                rows: clock + shown + otherIcons(agent.count("activate") > 0), isComplete: true
+            )
+        }
+        adjust(&client)
+        return (
+            MenuBarController(model: model, client: client), agent, model,
+            try #require(MenuBarItem(id: "bundle:\(bundle)", name: "Unverified"))
+        )
+    }
+
+    @Test func showBringsBackAnAppThatWasHiddenDuringItsCheck() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, item) = try make(suite)
+        model.setVisibility(.hide, for: item)
+        controller.start()
+        defer { controller.quit() }
+        await waitUntil { agent.isHiding }
+
+        // Show, and Hide again while hiding is paused to check the app.
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.pausedFor == [bundle] }
+        #expect(model.pausedFor == [bundle])
+        model.setVisibility(.hide, for: item)
+        await waitUntil { agent.isHiding }
+        // Past every recheck of the check that Hide cut short.
+        try await Task.sleep(for: .milliseconds(150) * (MenuBarController.maxRechecks + 3))
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
+
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+
+        #expect(model.settings.appsMacOSHides[bundle] != nil)
+        #expect(agent.isShowingEverything, "its icon is back")
+        #expect(model.isHiddenByMacOS(item))
+    }
+
+    /// After a launch, Ice reads once the first assertion has settled: the app is missing only for
+    /// that long, not until the 15 s timer's read.
+    @Test func anAppMissingOnceHidingStartsIsLearnedWithoutWaitingForTheTimer() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, item) = try make(suite, settle: .milliseconds(500))
+        controller.start()
+        defer { controller.quit() }
+
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+
+        #expect(model.settings.appsMacOSHides[bundle] != nil)
+        #expect(agent.isShowingEverything)
+        #expect(model.listedItems.contains { $0.id == item.id })
+    }
+
+    /// Hide and Show again (or the pause off and on) before every recheck: each read is unsettled,
+    /// and none sees the app hidden. That must not use up the check's tries.
+    @Test(arguments: [true, false])
+    func clickingFasterThanTheRechecksDoesNotRuleTheAppOut(hides: Bool) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, item) = try make(suite, settle: .milliseconds(400))
+        model.setVisibility(.hide, for: item)
+        controller.start()
+        defer { controller.quit() }
+        await waitUntil { agent.isHiding }
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.pausedFor == [bundle] }
+        #expect(model.pausedFor == [bundle])
+
+        // One click per try, each well inside the settle time, and more of them than tries.
+        for _ in 0..<(MenuBarController.maxRechecks + 3) {
+            if hides {
+                model.setVisibility(.hide, for: item)
+                model.setVisibility(.show, for: item)
+            } else {
+                model.pausesHidingForAppsMacOSHides = false
+                model.pausesHidingForAppsMacOSHides = true
+            }
+            try await Task.sleep(for: .milliseconds(150))
+        }
+
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+        #expect(model.settings.appsMacOSHides[bundle] != nil)
+        #expect(agent.isShowingEverything, "its icon is back")
+    }
+
+    /// The order most people meet: Ice hides, then the app starts, so macOS never shows its icon
+    /// until the newcomer check looks without hiding. `refresh()` stands in for the 15 s timer.
+    @Test(arguments: [true, false])
+    func anAppStartedWhileHidingIsLearnedAfterHideAndShow(isSeenFirst: Bool) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let started = OSAllocatedUnfairLock(initialState: false)
+        let app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first)
+        let newcomer = MenuBarAgentClient.BackgroundApp(
+            bundle: bundle, process: .init(pid: app.processIdentifier, launched: app.launchDate)
+        )
+        let (controller, agent, model, item) = try make(suite, adjust: { [bundle] client in
+            let icons = client.snapshot
+            let running = client.runningApps
+            client.snapshot = { deadline in
+                var snapshot = icons(deadline)
+                if !started.withLock({ $0 }) {
+                    snapshot.rows.removeAll { $0["bundle"] == bundle }
+                }
+                return snapshot
+            }
+            client.runningApps = {
+                running().filter { $0.bundleIdentifier != bundle || started.withLock { $0 } }
+            }
+            client.appsWithoutDockIcon = { started.withLock { $0 } ? [newcomer] : [] }
+        })
+        controller.start()
+        defer { controller.quit() }
+        await waitUntil { agent.isHiding }
+        // Past the reads after a launch.
+        try await Task.sleep(for: .milliseconds(600))
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
+
+        started.withLock { $0 = true }
+        controller.synchronize()
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        if isSeenFirst {
+            await controller.refresh()
+            await waitUntil { model.settings.order.contains(item.id) && agent.isHiding }
+            #expect(model.settings.order.contains(item.id))
+        }
+        model.setVisibility(.hide, for: item)
+        await waitUntil { agent.isHiding }
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+
+        #expect(model.settings.appsMacOSHides[bundle] != nil)
+        #expect(agent.isShowingEverything, "its icon is back")
+    }
+
+    /// Two apps under check at once: hiding one must not end the check of the other, or hiding
+    /// would stay paused for it with nothing left to end the pause.
+    @Test func hidingOneSuspectLeavesTheCheckOfTheOtherRunning() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let other = "com.apple.finder"
+        let finder = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: other).first)
+        let icon = ["bundle": other, "pid": String(finder.processIdentifier), "name": "Other"]
+        let (controller, agent, model, item) = try make(suite, settle: .milliseconds(400), otherIcons: { hasHidden in
+            // Its icon goes for good once Ice hides: the check finds nothing to bring back.
+            hasHidden ? [] : [icon]
+        })
+        controller.start()
+        defer { controller.quit() }
+        await waitUntil { model.pausedFor == [bundle, other] }
+        #expect(model.pausedFor == [bundle, other])
+
+        model.setVisibility(.hide, for: item)
+        await waitUntil { model.pausedFor.isEmpty && agent.isHiding }
+
+        #expect(model.pausedFor.isEmpty)
+        #expect(agent.isHiding, "the hidden items hide again")
+        #expect(model.settings.appsMacOSHides[other] == nil)
+    }
+
+    /// With the pause off nothing is learned, but the row still says why the icon is missing.
+    @Test func theRowGivesTheCauseWhileThePauseIsOff() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, item) = try make(suite)
+        model.pausesHidingForAppsMacOSHides = false
+        controller.start()
+        defer { controller.quit() }
+
+        await waitUntil { model.hiddenByMacOS == [item.id] && agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
+        #expect(model.settings.appsMacOSHides.isEmpty)
+        #expect(model.isHiddenByMacOS(item))
+
+        // On again: the note waits until the pause acts on the app.
+        model.pausesHidingForAppsMacOSHides = true
+        #expect(!model.isHiddenByMacOS(item))
+        model.setVisibility(.hide, for: item)
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+        #expect(model.isHiddenByMacOS(item))
+    }
+
+    /// With the pause on, the row's note and Forget come from the saved list, so the two never disagree.
+    @Test func theRowGivesTheCauseOnlyOnceTheAppIsRemembered() throws {
+        let (_, suite) = ScratchDefaults.make(label: "Settings")
+        defer { ScratchDefaults.destroy(suite) }
+        let (_, _, model, item) = try make(suite)
+
+        model.update(discovered: [], hiddenByMacOS: [item.id])
+        #expect(model.listedItems.contains { $0.id == item.id }, "the row stays, so it can be set")
+        #expect(!model.isHiddenByMacOS(item))
+
+        model.recordAppsMacOSHides(learned: [bundle: "1.0"], forgotten: [])
+        #expect(model.isHiddenByMacOS(item))
+        #expect(model.isAppMacOSHides(item))
+    }
+}
+
+/// Ice holds at most two assertions, the older one only until macOS answers for the newer, and
+/// lets go of both when nothing is to be hidden. One it lost track of would hide items for good.
+@MainActor
+struct MenuBarControllerAssertionTests {
+    /// Assertions numbered in the order taken, whose answers the test gives when and how it likes.
+    private final class LateAgent: @unchecked Sendable {
+        private final class Assertion {
+            let number: Int
+            init(_ number: Int) { self.number = number }
+        }
+
+        private struct State {
+            var held: Set<Int> = []
+            var taken = 0
+        }
+
+        private let state = OSAllocatedUnfairLock(initialState: State())
+        /// The answers not given yet, those of assertions replaced long ago included.
+        var answers: [(Error?) -> Void] = []
+
+        var held: Set<Int> { state.withLock { $0.held } }
+        var newest: Int { state.withLock { $0.taken } }
+
+        func attach(to client: inout MenuBarAgentClient) {
+            client.activate = { [self] _, _, answer in
+                answers.append(answer)
+                return Assertion(state.withLock {
+                    $0.taken += 1
+                    $0.held.insert($0.taken)
+                    return $0.taken
+                })
+            }
+            client.invalidate = { [self] assertion in
+                if let assertion = assertion as? Assertion {
+                    state.withLock { _ = $0.held.remove(assertion.number) }
+                }
+            }
+        }
+    }
+
+    /// SplitMix64: the same steps for the same seed, on every run.
+    private struct SeededGenerator: RandomNumberGenerator {
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    /// Lets the answers' tasks run.
+    private func settle() async {
+        for _ in 0..<12 {
+            await Task.yield()
+        }
+    }
+
+    /// Hide, Show, the pause, Forget, an app quitting and coming back, reads that fail, sleep and
+    /// wake, in a random order, while macOS answers late, out of order or with an error.
+    @Test(arguments: 1...40 as ClosedRange<UInt64>)
+    func theOlderAssertionIsAlwaysLetGo(seed: UInt64) async throws {
+        var random = SeededGenerator(state: seed)
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let dock = "com.apple.dock", finder = "com.apple.finder"
+        let items = try ["system:0", "system:1", "bundle:\(dock)", "bundle:\(finder)"].map {
+            try #require(MenuBarItem(id: $0, name: "Item"))
+        }
+        model.setHidden(true, for: items[1])
+
+        let agent = LateAgent()
+        let failsReads = OSAllocatedUnfairLock(initialState: false)
+        let finderRuns = OSAllocatedUnfairLock(initialState: true)
+        var client = FakeMenuBarAgent([FakeMenuBarAgent.complete]).client(recheck: .milliseconds(2), backoff: .milliseconds(1))
+        let apps = client.runningApps().filter { [dock, finder].contains($0.bundleIdentifier) }
+        let dockApp = try #require(apps.first { $0.bundleIdentifier == dock })
+        try #require(apps.contains { $0.bundleIdentifier == finder })
+        client.runningApps = { apps.filter { $0.bundleIdentifier == dock || finderRuns.withLock { $0 } } }
+        client.readRetryDelay = .milliseconds(1)
+        agent.attach(to: &client)
+        let icon = ["bundle": dock, "pid": String(dockApp.processIdentifier), "name": "Dock"]
+        client.snapshot = { _ in
+            guard !failsReads.withLock({ $0 }) else {
+                return FakeMenuBarAgent.incomplete
+            }
+            let rows = FakeMenuBarAgent.complete.rows + (agent.held.isEmpty ? [icon] : [])
+            return MenuBarAgentClient.Snapshot(rows: rows, isComplete: true)
+        }
+        let controller = MenuBarController(model: model, client: client)
+        controller.start()
+        defer { controller.quit() }
+
+        for step in 0..<80 {
+            switch Int.random(in: 0..<14, using: &random) {
+            case 0, 1:
+                model.setVisibility(.hide, for: items[Int.random(in: 0..<items.count, using: &random)])
+            case 2, 3:
+                model.setVisibility(.show, for: items[Int.random(in: 0..<items.count, using: &random)])
+            case 4:
+                model.pausesHidingForAppsMacOSHides.toggle()
+            case 5:
+                controller.forget(items[2])
+            case 6:
+                finderRuns.withLock { $0.toggle() }
+                controller.synchronize()
+            case 7:
+                await controller.refresh()
+            case 8:
+                failsReads.withLock { $0 = true }
+                await controller.refresh()
+                failsReads.withLock { $0 = false }
+            case 9:
+                controller.sleep()
+                #expect(agent.held.isEmpty, "asleep, at step \(step)")
+                controller.wake()
+            case 10, 11, 12:
+                if !agent.answers.isEmpty {
+                    let answer = agent.answers.remove(at: Int.random(in: 0..<agent.answers.count, using: &random))
+                    answer(Int.random(in: 0..<6, using: &random) == 0 ? CocoaError(.featureUnsupported) : nil)
+                }
+            default:
+                try await Task.sleep(for: .milliseconds(3))
+            }
+            let held = agent.held
+            #expect(held.count <= 2, "at step \(step)")
+            #expect(held.count < 2 || held.contains(agent.newest), "at step \(step)")
+            if Bool.random(using: &random) {
+                await settle()
+            }
+        }
+
+        // Every answer comes in the end, in any order. One may lead to another assertion.
+        for _ in 0..<200 where !agent.answers.isEmpty {
+            agent.answers.remove(at: Int.random(in: 0..<agent.answers.count, using: &random))(nil)
+            await settle()
+        }
+        #expect(agent.held.isSubset(of: [agent.newest]), "the newest at most")
+
+        for item in items {
+            model.setVisibility(.show, for: item)
+        }
+        #expect(agent.held.isEmpty, "Show All")
+        model.setVisibility(.hide, for: items[1])
+        controller.quit()
+        #expect(agent.held.isEmpty, "quit")
+        agent.answers.forEach { $0(nil) }
+        await settle()
+        #expect(agent.held.isEmpty, "a late answer takes nothing back")
+    }
+
+    /// macOS never answers for the replacement: both go after 5 seconds, and everything shows.
+    @Test func anAssertionMacOSNeverAnswersForIsGivenUpWithTheOlderOne() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        let agent = LateAgent()
+        var client = FakeMenuBarAgent([FakeMenuBarAgent.complete]).client()
+        agent.attach(to: &client)
+        let controller = MenuBarController(model: model, client: client)
+        defer { controller.quit() }
+        await controller.refresh()
+        try #require(agent.answers.count == 1)
+        agent.answers.removeFirst()(nil)
+        await settle()
+
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:0", name: "")))
+        controller.synchronize()
+        #expect(agent.held == [1, 2], "the older one hides until the newer one does")
+
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !agent.held.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(agent.held.isEmpty)
+        #expect(controller.errorMessage != nil)
+        agent.answers.forEach { $0(nil) }
+        await settle()
+        #expect(agent.held.isEmpty, "a late answer takes nothing back")
     }
 }
 
@@ -659,6 +1120,11 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
     private let gate = NSCondition()
     private var readsHeld = false
     private var readsBeforeHold = 0
+    private var readsWaiting = 0
+
+    var hasReadsWaiting: Bool {
+        gate.withLock { readsWaiting > 0 }
+    }
 
     /// `after` lets that many reads through first.
     func holdReads(after count: Int = 0) {
@@ -685,9 +1151,11 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
                 readsBeforeHold -= 1
                 return
             }
+            readsWaiting += 1
             while readsHeld {
                 gate.wait()
             }
+            readsWaiting -= 1
         }
         return snapshot
     }
@@ -731,8 +1199,11 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         client.readWindow = .seconds(30)
         client.installsEventTap = false
         client.camera = camera.hardware
-        // The test Mac's own apps never take part.
+        // The test Mac's own apps never take part, and one that starts or quits during a test must
+        // not make the controller replace its assertion.
         client.appsWithoutDockIcon = { appsWithoutDockIcon }
+        let runningApps = NSWorkspace.shared.runningApplications
+        client.runningApps = { runningApps }
         return client
     }
 
@@ -885,7 +1356,14 @@ struct MenuBarControllerLifecycleTests {
         let readsBefore = agent.count("read")
         agent.holdReads()
         defer { agent.releaseReads() }
-        let slow = Task { await controller.refresh() }
+        let slow = Task {
+            // The controller's own read may still be under way, which makes a refresh do nothing.
+            while agent.count("read") == readsBefore, !Task.isCancelled {
+                await controller.refresh()
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        defer { slow.cancel() }
         await waitUntil { agent.count("read") > readsBefore }
         #expect(agent.count("read") > readsBefore, "the slow read has taken its snapshot")
 
@@ -1345,7 +1823,10 @@ struct MenuBarControllerReadRetryTests {
             await controller.refresh()
             #expect(agent.count("read") == reads + 2)
             #expect(!agent.wasEverReleased, "nothing flashed")
-            #expect(agent.isHiding)
+            // Not isHiding yet: an app that launches or quits takes a second assertion for a moment.
+            #expect(!agent.isShowingEverything)
+            await waitUntil { agent.isHiding }
+            #expect(agent.isHiding, "settled, exactly one is held")
         }
         controller.quit()
     }
@@ -1430,6 +1911,74 @@ struct MenuBarControllerReadRetryTests {
         controller.quit()
     }
 
+    /// The timeout runs on the main actor. While that is busy, a read that ends after the deadline
+    /// answers first, and still must not count.
+    @Test func aReadThatEndsLateFailsEvenWhenTheTimeoutIsDelayed() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let isSlow = OSAllocatedUnfairLock(initialState: false)
+        let isNearDeadline = OSAllocatedUnfairLock(initialState: false)
+        let ended = DispatchSemaphore(value: 0)
+        let (controller, agent, _, _) = try await hiding(suite) {
+            $0.readWindow = .milliseconds(300)
+            $0.snapshot = { deadline in
+                if isSlow.withLock({ $0 }) {
+                    while ContinuousClock.now < deadline - .milliseconds(50) {
+                        usleep(2000)
+                    }
+                    isNearDeadline.withLock { $0 = true }
+                    while ContinuousClock.now < deadline + .milliseconds(5) {
+                        usleep(1000)
+                    }
+                    ended.signal()
+                }
+                return FakeMenuBarAgent.complete
+            }
+        }
+        isSlow.withLock { $0 = true }
+        let refresh = Task { await controller.refresh() }
+        await waitUntil { isNearDeadline.withLock { $0 } }
+        // Keeps the main actor busy until the late answer is in, and no longer: other tests share it.
+        blockMainThread(until: ended)
+        isSlow.withLock { $0 = false }
+        await refresh.value
+        #expect(agent.wasEverReleased, "the late read failed open")
+        controller.quit()
+    }
+
+    private func blockMainThread(until semaphore: DispatchSemaphore) {
+        #expect(semaphore.wait(timeout: .now() + 5) == .success)
+        usleep(10_000)
+    }
+
+    /// A menu bar that stays stuck must not collect one more waiting read per try.
+    @Test func atMostTwoHungReadsWaitAtOnceAndFurtherTriesFailOpen() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, _, _) = try await hiding(suite) { $0.readWindow = .milliseconds(200) }
+        let reads = agent.count("read")
+        agent.holdReads()
+        defer { agent.releaseReads() }
+        // The controller's own rechecks count among the tries.
+        for _ in 0..<6 {
+            await controller.refresh()
+            #expect(agent.isShowingEverything)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(agent.count("read") == reads + 2)
+
+        // Once they end, reading and hiding work again.
+        agent.releaseReads()
+        await waitUntil { !agent.hasReadsWaiting }
+        for _ in 0..<20 where !agent.isHiding {
+            await controller.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(agent.isHiding)
+        #expect(agent.count("read") > reads + 2)
+        controller.quit()
+    }
+
     @Test func theReadGetsTheDeadlineTheControllerKeeps() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
@@ -1475,7 +2024,8 @@ struct MenuBarControllerReadRetryTests {
             // The first read has to answer too, for the pause to begin.
             try await Task.sleep(for: .milliseconds(200))
         }
-        #expect(agent.isHiding, "still hiding when the ending comes")
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled, "still hiding when the ending comes")
 
         switch ending {
         case .sleep:
@@ -1492,7 +2042,45 @@ struct MenuBarControllerReadRetryTests {
         try await Task.sleep(for: .milliseconds(150))
         #expect(agent.isShowingEverything)
         #expect(agent.count("activate") == activations, "nothing hides")
-        #expect(agent.count("read") == started, "nothing reads again")
+        // On a busy main actor, Show All can come before the first failed read is handled. No retry
+        // begins then: it is an ordinary failed read, which rightly reads again for a new baseline
+        // and, with nothing set to Hide, can hide nothing.
+        if ending != .showAll || duringRead {
+            #expect(agent.count("read") == started, "nothing reads again")
+        }
+        controller.quit()
+    }
+
+    /// `inPause`: Show All comes in the pause before the retry, else before the first failed read is
+    /// handled. The recheck waits here, so any further read would be a retry.
+    @Test(arguments: [true, false])
+    func showAllEndsTheRetries(inPause: Bool) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, bluetooth) = try await hiding(suite) {
+            $0.recheckDelay = .seconds(60)
+            $0.readRetryDelay = inPause ? .seconds(1) : .milliseconds(1)
+        }
+        let reads = agent.count("read")
+        let activations = agent.count("activate")
+        agent.setSnapshots([FakeMenuBarAgent.transient])
+        if !inPause {
+            agent.holdReads()
+        }
+        defer { agent.releaseReads() }
+        let refresh = Task { await controller.refresh() }
+        await waitUntil { agent.count("read") == reads + 1 }
+        if inPause {
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        model.setHidden(false, for: bluetooth)
+        controller.synchronize()
+        agent.releaseReads()
+        await refresh.value
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(agent.count("read") == reads + 1, "no retry")
+        #expect(agent.count("activate") == activations)
+        #expect(agent.isShowingEverything)
         controller.quit()
     }
 
@@ -1672,6 +2260,26 @@ struct MenuBarAgentFailedReadTests {
         }
     }
 
+    /// The last read has no later one to notice that time ran out during it.
+    @Test func aWalkWhoseLastReadEndsLateIsIncomplete() {
+        // Two reads, the identifier and the title: 1.2 s.
+        let tree: [String: Any] = ["AXChildren": [Self.window([Self.clock.merging(["seconds": 0.6]) { $1 }])]]
+        #expect(Self.walk(tree, timeLimit: 2).isComplete)
+        let late = Self.walk(tree, timeLimit: 1)
+        #expect(!late.isComplete)
+        #expect(late.reason == "walk out of time")
+        #expect(late.mayBeTransient)
+    }
+
+    @Test func theLookupOfMenuBarAgentCountsTowardTheWalksTimeLimit() {
+        let tree = ["AXChildren": [Self.good], "lookupSeconds": 1.1] as [String: Any]
+        #expect(Self.walk(tree, timeLimit: 2).isComplete)
+        let late = Self.walk(tree, timeLimit: 1)
+        #expect(!late.isComplete)
+        #expect(late.reason == "walk out of time")
+        #expect(late.mayBeTransient)
+    }
+
     /// A controller that hides Bluetooth and whose reads walk `tree`.
     @MainActor
     private func readsWhileHiding(_ suite: String, tree: [String: Any]) async throws -> (reads: Int, released: Bool) {
@@ -1726,11 +2334,14 @@ struct MenuBarAgentPressTests {
     private func press(
         seconds: Double = 0,
         padding: [[String: Any]] = [],
+        lookupSeconds: Double = 0,
         isCancelled: (NSMutableArray) -> Bool = { _ in false }
     ) -> (pid: pid_t, reads: [String]) {
         let reads = NSMutableArray()
         let clock: [String: Any] = ["AXIdentifier": "com.apple.menuextra.clock", "seconds": seconds, "reads": reads]
-        let root: [String: Any] = ["AXChildren": [["AXRole": "AXWindow", "AXChildren": padding + [clock]]]]
+        let root: [String: Any] = [
+            "AXChildren": [["AXRole": "AXWindow", "AXChildren": padding + [clock]]], "lookupSeconds": lookupSeconds,
+        ]
         let pid = ICEMenuBarAgentPressInFakeTree(root, apps, nil, ["com.apple.menuextra.clock"], 1) {
             isCancelled(reads)
         }
@@ -1755,6 +2366,63 @@ struct MenuBarAgentPressTests {
         let result = press(padding: [["seconds": 0.6], ["seconds": 0.6]])
         #expect(result.pid == 0)
         #expect(result.reads.isEmpty, "it didn't even reach the item")
+    }
+
+    /// Finding MenuBarAgent takes time too, and the caller's deadline doesn't move for it.
+    @Test func theLookupOfMenuBarAgentCountsTowardTheTimeLimit() {
+        #expect(press(seconds: 0.6, lookupSeconds: 0.3).pid == ICEFakeAgentPID)
+        let late = press(seconds: 0.6, lookupSeconds: 0.6)
+        #expect(late.pid == 0)
+        #expect(late.reads == ["AXIdentifier"])
+        #expect(press(lookupSeconds: 1.1).reads.isEmpty)
+    }
+
+    @Test func aDeadlineReachesTheBridgeUnmoved() {
+        let deadline = ContinuousClock.now + .seconds(1.5)
+        let given = MenuBarAgentClient.bridgeTime(deadline)
+        usleep(200_000)
+        let later = MenuBarAgentClient.bridgeTime(deadline)
+        let now = TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9
+        #expect(given <= now + 1.5)
+        #expect(given > now, "still ahead on the bridge's clock")
+        #expect(abs(later - given) < 0.1, "whenever it is converted, it is the same moment")
+    }
+
+    /// The app's own two calls, on a tree whose clock runs like the bridge's: each read takes
+    /// `seconds`, and so does finding MenuBarAgent.
+    private func liveCalls(seconds: Double) -> (snapshot: MenuBarAgentClient.Snapshot, pid: pid_t, reads: [String]) {
+        let reads = NSMutableArray()
+        let clock: [String: Any] = [
+            "AXIdentifier": "com.apple.menuextra.clock", "AXTitle": "Clock", "seconds": seconds, "reads": reads,
+        ]
+        let root: [String: Any] = [
+            "AXChildren": [["AXRole": "AXWindow", "AXChildren": [clock]]], "lookupSeconds": seconds,
+        ]
+        let client = MenuBarAgentClient.live
+        var snapshot = MenuBarAgentClient.Snapshot(rows: [], isComplete: false)
+        var pid: pid_t = -1
+        func onFakeTree(_ body: (ContinuousClock.Instant) -> Void) {
+            let deadline = ContinuousClock.now + .seconds(10)
+            let start = TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9
+            ICEMenuBarAgentWithFakeTree(root, apps, start) { body(deadline) }
+        }
+        onFakeTree { snapshot = client.snapshot($0) }
+        reads.removeAllObjects()
+        onFakeTree { pid = client.press(nil, ["com.apple.menuextra.clock"], $0) { false } }
+        return (snapshot, pid, reads.compactMap { $0 as? String })
+    }
+
+    @Test func bothLiveCallsPassTheirDeadlineOn() {
+        // Of 10 s, a read takes three steps (the lookup, two attributes) and a press two.
+        let inTime = liveCalls(seconds: 2.5)
+        #expect(inTime.snapshot.isComplete)
+        #expect(inTime.pid == ICEFakeAgentPID)
+        #expect(inTime.reads == ["AXIdentifier", "press"])
+        let late = liveCalls(seconds: 5.5)
+        #expect(!late.snapshot.isComplete)
+        #expect(late.snapshot.reason == "walk out of time")
+        #expect(late.pid == 0)
+        #expect(late.reads == ["AXIdentifier"])
     }
 
     @Test func aCanceledSearchStopsAndPressesNothing() {
@@ -2081,7 +2749,10 @@ struct MenuBarControllerNewcomerTests {
 
         await controller.refresh()
 
-        #expect(agent.isHiding, "no check: the helper is set to \(visibility) with its app")
+        // Hiding comes back by itself after a check, so holding one now isn't enough.
+        #expect(!agent.wasEverReleased, "no check: the helper is set to \(visibility) with its app")
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
         controller.quit()
     }
 
@@ -2094,7 +2765,10 @@ struct MenuBarControllerNewcomerTests {
         await waitUntil { agent.isHiding && controller.isHidingSettled }
 
         await controller.refresh()
-        #expect(agent.isHiding, "the other hidden item stays hidden while one is revealed")
+        // Not isHiding yet: an app that launches or quits takes a second assertion for a moment.
+        #expect(!agent.isShowingEverything, "the other hidden item stays hidden while one is revealed")
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding, "settled, exactly one assertion is held")
 
         controller.setRevealingForTesting(nil)
         await waitUntil { agent.isHiding && controller.isHidingSettled }
@@ -2111,7 +2785,9 @@ struct MenuBarControllerNewcomerTests {
         controller.isIceBarOpen = { isOpen }
 
         await controller.refresh()
-        #expect(agent.isHiding)
+        #expect(!agent.wasEverReleased, "no check while it is open")
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
 
         isOpen = false
         await controller.refresh()
@@ -2583,8 +3259,8 @@ struct MenuBarControllerRevealHoldTests {
         }
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
+    private func waitUntil(within limit: Duration = .seconds(3), _ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + limit
         while !condition(), ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -2670,6 +3346,7 @@ struct MenuBarControllerRevealHoldTests {
         let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
         model.setHidden(true, for: bluetooth)
         let (events, event) = AsyncStream.makeStream(of: String.self)
+        let canceled = DispatchSemaphore(value: 0)
         var client = FakeMenuBarAgent([FakeMenuBarAgent.complete]).client()
         let old = bluetooth.systemIdentifiers
         client.press = { _, identifiers, deadline, isCancelled in
@@ -2680,8 +3357,9 @@ struct MenuBarControllerRevealHoldTests {
             // Well past the reveal's own 1.5 s: only the cancellation can end it in time.
             let limit = ContinuousClock.now + .seconds(10)
             while !isCancelled(), ContinuousClock.now < limit {
-                usleep(5000)
+                usleep(1000)
             }
+            canceled.signal()
             event.yield(isCancelled() ? "canceled" : "never canceled")
             return 0
         }
@@ -2697,7 +3375,196 @@ struct MenuBarControllerRevealHoldTests {
         default:
             controller.reveal(battery)
         }
+        // Without giving up the main actor: the press must not get away while that is busy.
+        let isCanceledAtOnce = { canceled.wait(timeout: .now() + 1) == .success }
+        #expect(isCanceledAtOnce())
         #expect(await next.next() == "canceled")
+        controller.quit()
+    }
+
+    /// Presses of `identifiers` that never answer, not even to a cancellation, until released.
+    private final class HungPresses: @unchecked Sendable {
+        private let gate = NSCondition()
+        private var isHeld = true
+        private var started = 0
+        private var pressDeadline: ContinuousClock.Instant?
+        private var others = 0
+        /// For each press that ended, whether it was told not to press anything any more.
+        private var wereCanceled: [Bool] = []
+
+        var startedCount: Int {
+            gate.withLock { started }
+        }
+
+        var ended: [Bool] {
+            gate.withLock { wereCanceled }
+        }
+
+        var deadline: ContinuousClock.Instant? {
+            gate.withLock { pressDeadline }
+        }
+
+        /// Presses of other items, which don't hang.
+        var otherCount: Int {
+            gate.withLock { others }
+        }
+
+        func pressOther() {
+            gate.withLock { others += 1 }
+        }
+
+        func press(_ deadline: ContinuousClock.Instant, _ isCancelled: () -> Bool) {
+            gate.withLock {
+                started += 1
+                pressDeadline = deadline
+                let limit = Date(timeIntervalSinceNow: 10)
+                while isHeld, gate.wait(until: limit) {}
+                wereCanceled.append(isCancelled())
+            }
+        }
+
+        func release() {
+            gate.withLock {
+                isHeld = false
+                gate.broadcast()
+            }
+        }
+    }
+
+    /// A controller hiding Bluetooth whose presses of it hang; Battery's press is found at once.
+    private func hangingController(
+        _ suite: String
+    ) async throws -> (MenuBarController, FakeMenuBarAgent, Fake, HungPresses, bluetooth: MenuBarItem, battery: MenuBarItem) {
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        let battery = try #require(MenuBarItem(id: "system:0", name: ""))
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: bluetooth)
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        var client = agent.client()
+        let hung = HungPresses()
+        let slow = bluetooth.systemIdentifiers
+        client.press = { _, identifiers, deadline, isCancelled in
+            if identifiers == slow {
+                hung.press(deadline, isCancelled)
+            } else {
+                hung.pressOther()
+            }
+            return 4242
+        }
+        let controller = MenuBarController(model: model, client: client)
+        let fake = Fake()
+        fake.attach(to: controller)
+        controller.revealPress = nil
+        await controller.refresh()
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding)
+        return (controller, agent, fake, hung, bluetooth, battery)
+    }
+
+    @Test func aPressThatHangsEndsItsHoldAndItsLateAnswerIsDropped() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, fake, hung, bluetooth, _) = try await hangingController(suite)
+        defer { hung.release() }
+        controller.reveal(bluetooth)
+        await waitUntil { hung.startedCount == 1 }
+        #expect(controller.revealingForTesting == bluetooth.id)
+        await waitUntil(within: .seconds(8)) { controller.revealingForTesting == nil }
+        #expect(controller.revealingForTesting == nil, "the item hides again with the press still out")
+        #expect(MenuBarController.pressAnswerGrace == .milliseconds(500))
+        #expect(try #require(hung.deadline) + .milliseconds(500) <= .now, "but not before the grace time is over")
+        #expect(hung.ended.isEmpty)
+
+        hung.release()
+        await waitUntil { !hung.ended.isEmpty }
+        #expect(hung.ended == [true], "and that press may press nothing any more")
+        #expect(await pollingStopped(fake))
+        #expect(fake.polls == 0, "nobody waits for a menu it opened")
+        #expect(controller.revealingForTesting == nil)
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
+        controller.quit()
+    }
+
+    /// A press that began in time takes 0.25 s to return once the menu is open.
+    @Test func aPressThatAnswersWithinTheGraceTimeCounts() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let bluetooth = try #require(MenuBarItem(id: "system:1", name: ""))
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: bluetooth)
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        var client = agent.client()
+        client.press = { _, _, deadline, _ in
+            while ContinuousClock.now < deadline + .milliseconds(250) {
+                usleep(5000)
+            }
+            return 4242
+        }
+        let controller = MenuBarController(model: model, client: client)
+        let fake = Fake()
+        fake.attach(to: controller)
+        controller.revealPress = nil
+        await controller.refresh()
+        controller.reveal(bluetooth)
+        await waitUntil(within: .seconds(8)) { fake.polls > 0 }
+        #expect(fake.polls > 0, "its menu is waited for")
+        #expect(controller.revealingForTesting == bluetooth.id)
+        controller.quit()
+    }
+
+    /// Hung presses share a queue with the reads, so one over the limit isn't made.
+    @Test func aPressOverTheLimitPressesNothingAndFails() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, fake, hung, bluetooth, battery) = try await hangingController(suite)
+        defer { hung.release() }
+        for count in 1...4 {
+            controller.reveal(bluetooth)
+            await waitUntil { hung.startedCount == count }
+            try #require(hung.startedCount == count)
+        }
+        controller.reveal(battery)
+        #expect(controller.revealingForTesting == battery.id)
+        await waitUntil(within: .seconds(8)) { controller.revealingForTesting == nil }
+        #expect(controller.revealingForTesting == nil, "given up on")
+        #expect(hung.otherCount == 0, "and never pressed")
+        #expect(fake.polls == 0)
+        let reads = agent.count("read")
+        await controller.refresh()
+        #expect(agent.count("read") > reads, "reads go on")
+        await waitUntil { agent.isHiding }
+        #expect(agent.isHiding)
+
+        // Once they return, items can be pressed again.
+        hung.release()
+        await waitUntil { hung.ended.count == 4 }
+        controller.reveal(battery)
+        await waitUntil { fake.polls > 0 }
+        #expect(hung.otherCount == 1)
+        #expect(fake.polls > 0)
+        controller.quit()
+    }
+
+    /// One, and as many as may hang with a place left for the next.
+    @Test(arguments: [1, 3])
+    func hungPressesDoNotHoldUpTheNextReveal(_ presses: Int) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, _, fake, hung, bluetooth, battery) = try await hangingController(suite)
+        defer { hung.release() }
+        for count in 1...presses {
+            controller.reveal(bluetooth)
+            await waitUntil { hung.startedCount == count }
+            try #require(hung.startedCount == count)
+        }
+        controller.reveal(battery)
+        await waitUntil { fake.polls > 0 }
+        #expect(fake.polls > 0, "the next item was pressed, and its menu is waited for")
+        #expect(controller.revealingForTesting == battery.id)
+        #expect(hung.ended.isEmpty, "with the others still hung")
         controller.quit()
     }
 

@@ -245,11 +245,15 @@ final class SettingsModel {
             .union(pausedFor.map { "bundle:\($0)" })
     }
 
-    /// Whether `item`'s row gives the cause: macOS hides its icon now, or would if hiding weren't
-    /// paused for it, or Ice remembers that it does.
+    /// Whether `item`'s row gives the cause: Ice remembers that macOS removes its icon. While the
+    /// pause is on, only the saved list says so, so the row never claims what the pause doesn't act
+    /// on. While it is off nothing is learned, so what the last read saw counts too.
     func isHiddenByMacOS(_ item: MenuBarItem) -> Bool {
-        let ids = settings.bundles(of: item).map { "bundle:\($0)" }
-        return (macOSHidesItemIDs.contains(item.id) || !macOSHidesItemIDs.isDisjoint(with: ids)) && !isHidden(item)
+        guard !isHidden(item) else {
+            return false
+        }
+        return isAppMacOSHides(item) || !settings.pausesHidingForAppsMacOSHides
+            && settings.bundles(of: item).contains { hiddenByMacOS.contains("bundle:\($0)") }
     }
 
     func isHidden(_ item: MenuBarItem) -> Bool {

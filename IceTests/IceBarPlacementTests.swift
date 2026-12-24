@@ -3,7 +3,7 @@
 //  IceTests
 //
 
-import CoreGraphics
+import AppKit
 import Testing
 @testable import Ice_2
 
@@ -37,5 +37,15 @@ struct IceBarPlacementTests {
         let origin = IceBarPlacement.origin(anchorX: 3000, size: size, screen: second, visibleFrame: secondVisible)
         #expect(origin.x == 2900)
         #expect(origin.y == 1028) // menu bar bottom 1070, gap 6, height 36
+    }
+
+    /// When macOS shows the desktop it slides an open transient window off screen and keeps it
+    /// there, so the Ice Bar opened again couldn't be seen. A stationary one stays in place.
+    @Test @MainActor func staysInPlaceWhileMacOSShowsTheDesktop() {
+        let (legacy, suite) = ScratchDefaults.make(label: "IceBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let bar = IceBarPanel(model: SettingsModel(suiteName: suite, legacyDefaults: legacy), onPress: { _ in })
+        #expect(bar.collectionBehavior == [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary])
+        #expect(bar.level == .statusBar)
     }
 }

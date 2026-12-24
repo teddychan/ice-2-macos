@@ -18,6 +18,7 @@ final class IceBarPanel: NSPanel {
     private var monitors = [Any]()
     private var anchor: (x: CGFloat, screen: NSScreen)?
     private var closingClick = IceBarClickClose()
+    private let missionControl: MissionControlWatch
 
     /// Return true when the local monitor should consume this key.
     static func handleKeyDown(_ keyCode: UInt16, close: () -> Void) -> Bool {
@@ -26,8 +27,13 @@ final class IceBarPanel: NSPanel {
         return true
     }
 
-    init(model: SettingsModel, onPress: @escaping (MenuBarItem) -> Void) {
+    init(
+        model: SettingsModel,
+        missionControl: MissionControlWatch? = nil,
+        onPress: @escaping (MenuBarItem) -> Void
+    ) {
         self.model = model
+        self.missionControl = missionControl ?? MissionControlWatch()
         var close: () -> Void = {}
         self.hostingView = NSHostingView(rootView: IceBarView(
             model: model,
@@ -44,7 +50,10 @@ final class IceBarPanel: NSPanel {
         isOpaque = false
         hasShadow = true
         isReleasedWhenClosed = false
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        // Stationary, not transient: when macOS shows the desktop it moves an open transient window
+        // off screen, and keeps it there when it is closed and opened again. A stationary one also
+        // stays over Mission Control and App Exposé, so ``MissionControlWatch`` closes it there.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let glass = NSGlassEffectView()
         glass.cornerRadius = 14
         glass.contentView = hostingView
@@ -80,10 +89,12 @@ final class IceBarPanel: NSPanel {
         layOut()
         makeKeyAndOrderFront(nil)
         installMonitors()
+        missionControl.start(isOpen: { [weak self] in self?.isVisible ?? false }, close: { [weak self] in self?.hide() })
     }
 
     func hide() {
         closingClick.forget()
+        missionControl.stop()
         removeMonitors()
         orderOut(nil)
     }

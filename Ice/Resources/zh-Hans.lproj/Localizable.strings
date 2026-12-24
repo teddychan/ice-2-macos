@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "缓存和支持文件";
 "app.settings.windowTitle" = "%@ 设置";
 "app.general.startup" = "启动";
-"app.whatsNew.summary" = "隐藏的菜单栏项目会更可靠地保持隐藏，再次点按 Ice 图标即可关闭 Ice Bar。";
+"app.whatsNew.summary" = "macOS 显示桌面时，Ice Bar 会在正确的位置打开；从 Ice Bar 打开的项目也不会再因 macOS 没有回应而一直留在菜单栏中。";
 "app.menuBar.unavailable" = "此版本的 macOS 无法隐藏项目，已全部显示。";
 "app.menuBar.needsAccessibility" = "Ice 2 需要“辅助功能”权限才能隐藏菜单栏项目。在你允许之前，所有项目都会显示。";
 "app.menuBar.timeout" = "macOS 未确认隐藏，因此已全部显示。Ice 2 会再试一次。";
@@ -46,9 +46,10 @@
 "app.backup.contents.hidden" = "哪些菜单栏项目显示、哪些隐藏";
 "app.backup.contents.invisible" = "哪些菜单栏项目不可见";
 "app.backup.contents.order" = "Ice Bar 中项目的顺序";
-"app.whatsNew.fixed1" = "使用多台显示器或全屏幕空间时，隐藏功能和设置都能继续正常工作。";
-"app.whatsNew.fixed2" = "当 macOS 短暂繁忙而无法回应 Ice 2，或菜单栏 App 退出时，隐藏的项目不会再闪现。";
-"app.whatsNew.fixed3" = "Ice Bar 打开时点按 Ice 图标，现在会将其关闭并保持关闭。";
+"app.whatsNew.fixed1" = "macOS 显示桌面时，Ice Bar 会在菜单栏下方打开，即使你点按墙纸时 Ice Bar 正处于打开状态。";
+"app.whatsNew.fixed2" = "从 Ice Bar 打开项目时，如果 macOS 没有回应，Ice 2 会在大约两秒后重新隐藏该项目。";
+"app.whatsNew.fixed3" = "开启“运行 macOS 无法显示的 App 时暂停隐藏”后，将 macOS 无法验证的 App 从“隐藏”改为“显示”，它的图标会重新出现，它在设置中的那一行也始终与 Ice 2 记住的情况一致。";
+"app.whatsNew.fixed4" = "打开“调度中心”或 App Exposé 时，Ice Bar 会关闭，并保持关闭，直到你再次打开它。";
 "app.system.inputMenu" = "输入法菜单";
 "app.system.screenSharing" = "屏幕共享";
 "app.general.language" = "语言";

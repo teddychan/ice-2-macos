@@ -33,7 +33,7 @@ struct MenuBarAgentClient {
     var press: @Sendable (
         _ bundle: String?, _ identifiers: [String], _ deadline: ContinuousClock.Instant, _ isCancelled: () -> Bool
     ) -> pid_t = { bundle, identifiers, deadline, isCancelled in
-        ICEMenuBarAgentPress(bundle, identifiers, (deadline - .now) / .seconds(1), isCancelled)
+        ICEMenuBarAgentPress(bundle, identifiers, MenuBarAgentClient.bridgeTime(deadline), isCancelled)
     }
     /// How long items take to come and go after the assertion changes. They do within about
     /// 65 ms; a second leaves a wide margin.
@@ -54,11 +54,13 @@ struct MenuBarAgentClient {
     var installsEventTap = true
     /// The cameras (see ``CameraMonitor``).
     var camera: CameraHardware = .live
-    /// The running apps without a Dock icon, as menu bar apps and their helpers are: the
-    /// newcomers the check in ``MenuBarController/refresh()`` looks at.
+    /// The running apps.
+    var runningApps: @Sendable () -> [NSRunningApplication] = { NSWorkspace.shared.runningApplications }
+    /// The running apps without a Dock icon that aren't Apple's, as menu bar apps and their helpers
+    /// are: the newcomers the check in ``MenuBarController/refresh()`` looks at.
     var appsWithoutDockIcon: @Sendable () -> [BackgroundApp] = {
         NSWorkspace.shared.runningApplications.compactMap { app in
-            guard app.activationPolicy == .accessory, let bundle = app.bundleIdentifier else {
+            guard app.activationPolicy == .accessory, let bundle = app.bundleIdentifier, !bundle.hasPrefix("com.apple.") else {
                 return nil
             }
             return BackgroundApp(
@@ -73,6 +75,13 @@ struct MenuBarAgentClient {
         var process: MacOSHiddenApps.Process
     }
 
+    /// `instant` on the bridge's clock. That clock is read first, so a delay in between can only
+    /// make a deadline earlier.
+    static func bridgeTime(_ instant: ContinuousClock.Instant) -> TimeInterval {
+        let now = TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / TimeInterval(NSEC_PER_SEC)
+        return now + (instant - .now) / .seconds(1)
+    }
+
     static let live = MenuBarAgentClient(
         isAvailable: { ICEMenuBarAgentAvailable() },
         isTrusted: { AXIsProcessTrusted() },
@@ -80,7 +89,7 @@ struct MenuBarAgentClient {
             var isComplete: ObjCBool = false
             var mayBeTransient: ObjCBool = false
             var reason: NSString?
-            let rows = ICEMenuBarAgentSnapshot((deadline - .now) / .seconds(1), &isComplete, &mayBeTransient, &reason)
+            let rows = ICEMenuBarAgentSnapshot(bridgeTime(deadline), &isComplete, &mayBeTransient, &reason)
             return Snapshot(
                 rows: rows,
                 isComplete: isComplete.boolValue,
@@ -120,12 +129,26 @@ final class MenuBarController {
     static let maxRechecks = 4
     /// How many times a read that failed while Ice hid is tried again before hiding fails open.
     static let maxReadRetries = 3
+    /// How many reads may be under way at once: the current one, and one that hung before it.
+    static let maxReadsInFlight = 2
+    /// How many presses may be under way at once, hung ones included: they share a queue with the
+    /// reads and must leave it threads. More than for reads, so a few hung ones don't stop the next click.
+    static let maxPressesInFlight = 4
+    /// How long past its deadline a press may still answer. One that began in time takes 0.25 s to
+    /// return once the menu is open (see `ICERealPress`). This limits the wait, not the answer: while
+    /// the main actor is busy, one that comes later still counts, on purpose. The press began before
+    /// its deadline, so the item's menu may be open, and dropping the answer would hide the item
+    /// under it.
+    static let pressAnswerGrace: Duration = .milliseconds(500)
     @ObservationIgnored private var assertion: AnyObject?
     @ObservationIgnored private var pendingAssertion: AnyObject?
     @ObservationIgnored private var configuration: HidingPolicy.Configuration?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
+    /// Reads and presses that haven't returned yet, those given up on included.
+    @ObservationIgnored private let readsInFlight = InFlight(limit: maxReadsInFlight)
+    @ObservationIgnored private let pressesInFlight = InFlight(limit: maxPressesInFlight)
     /// The hidden item shown while what it opened is open, from the Ice Bar.
     @ObservationIgnored private var revealing: String?
     /// Whether the Ice Bar is open (set by the app delegate): a newcomer check waits until it
@@ -152,6 +175,10 @@ final class MenuBarController {
     @ObservationIgnored private var isArranging = false
     @ObservationIgnored private var hiddenOverride: Set<String>?
     private static let iceItemID = "ice"
+    @ObservationIgnored private var firstHidingReadTask: Task<Void, Never>?
+    /// From launch, a check cut short or a newcomer check, until a settled read has seen Ice hide
+    /// (see ``scheduleFirstHidingRead()``).
+    @ObservationIgnored private var needsFirstHidingRead = false
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
     /// After ``quit()``: for good.
@@ -183,6 +210,7 @@ final class MenuBarController {
             self?.synchronize()
             self?.scheduleShownRefresh()
         }
+        needsFirstHidingRead = true
         camera.onChange = { [weak self] in self?.synchronize() }
         camera.start()
         NSWorkspace.shared.publisher(for: \.runningApplications)
@@ -550,7 +578,7 @@ final class MenuBarController {
         }
         let snapshot = read.snapshot
         let hidingBefore = read.hidingBefore
-        let runningApps = NSWorkspace.shared.runningApplications
+        let runningApps = client.runningApps()
         // Only a read taken under one unchanged assertion state says what that state shows.
         let unchanged = read.stateBefore == assertionState
         let suspectsBefore = macOSHiddenApps.suspects
@@ -563,6 +591,7 @@ final class MenuBarController {
             runningAfter: Self.runningProcesses(runningApps),
             alive: Set(runningApps.map(Self.process)),
             hidden: model.settings.hidden,
+            pausesForSuspects: model.settings.pausesHidingForAppsMacOSHides,
             learned: Set(model.settings.rememberedAppsMacOSHides.keys),
             settled: Self.settledProcesses(runningApps)
         ))
@@ -583,6 +612,7 @@ final class MenuBarController {
         }
         failedReads = 0
         if unchanged, case .confirmed = hidingBefore {
+            needsFirstHidingRead = false
             // Hiding works again: the next failure counts as a one-off.
             failuresWhileHiding = 0
             hideNotBefore = nil
@@ -606,6 +636,8 @@ final class MenuBarController {
         if unchanged, case .confirmed = hidingBefore, revealing == nil, !isIceBarOpen(),
            macOSHiddenApps.checkNewcomers(newcomerCandidates(onScreen: Self.onScreenPIDs(snapshot.rows)), now: .now) {
             logger.notice("A menu bar app started while hiding: checking it without hiding")
+            // Once Ice hides again, a read tells whether macOS removes its icon.
+            needsFirstHidingRead = true
         }
         let discovered = snapshot.rows.compactMap { row in
             MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
@@ -646,34 +678,80 @@ final class MenuBarController {
         assertion != nil || pendingAssertion != nil
     }
 
+    /// Counts work that may hang, so that only so much of it is ever under way.
+    private struct InFlight: Sendable {
+        let limit: Int
+        private let count = OSAllocatedUnfairLock(initialState: 0)
+
+        init(limit: Int) {
+            self.limit = limit
+        }
+
+        /// Whether one more may start. If so, call ``end()`` when it returns.
+        func begin() -> Bool {
+            count.withLock { count in
+                guard count < limit else {
+                    return false
+                }
+                count += 1
+                return true
+            }
+        }
+
+        func end() {
+            count.withLock { $0 -= 1 }
+        }
+    }
+
     /// Reads once, incomplete at `deadline`: only the window list has a short timeout, so a read
-    /// can hang for longer. A late answer is dropped.
+    /// can hang for longer. Then, and while ``maxReadsInFlight`` earlier ones still hang, it is a
+    /// failed read.
     private func readOnce(by deadline: ContinuousClock.Instant) async -> Read {
         let hidingBefore = currentHiding
         let showMark = model.showMark
         let stateBefore = assertionState
-        let runningBefore = Self.runningProcesses(NSWorkspace.shared.runningApplications)
-        let late = MenuBarAgentClient.Snapshot(
-            rows: [], isComplete: false, reason: "no answer in time", mayBeTransient: true
-        )
-        let (answers, answer) = AsyncStream.makeStream(of: MenuBarAgentClient.Snapshot.self)
-        // The read blocks its thread, so it stays off Swift's few shared ones, and the deadline
-        // stays on the main actor: hung reads can't hold it up.
-        DispatchQueue.global(qos: .userInitiated).async { [client] in answer.yield(client.snapshot(deadline)) }
-        let timeout = Task {
-            try? await Task.sleep(until: deadline, clock: .continuous)
-            answer.yield(late)
+        let runningBefore = Self.runningProcesses(client.runningApps())
+        var snapshot: MenuBarAgentClient.Snapshot?
+        var reason = "no answer in time"
+        if readsInFlight.begin() {
+            let work: @Sendable () -> MenuBarAgentClient.Snapshot? = { [client, readsInFlight] in
+                let snapshot = client.snapshot(deadline)
+                readsInFlight.end()
+                // The timeout runs on the main actor, so while that is busy a late read answers first.
+                return ContinuousClock.now < deadline ? snapshot : nil
+            }
+            // A task of its own, so that canceling the caller (a shown row's follow-up) doesn't end the wait.
+            snapshot = await Task { await Self.answer(by: deadline, of: work) }.value
+        } else {
+            reason = "earlier reads still hang"
         }
-        defer { timeout.cancel() }
-        // A task of its own, so that canceling the caller (a shown row's follow-up) doesn't end the wait.
-        let snapshot = await Task { await answers.first { _ in true } }.value
         return Read(
-            snapshot: snapshot ?? late,
+            snapshot: snapshot ?? MenuBarAgentClient.Snapshot(
+                rows: [], isComplete: false, reason: reason, mayBeTransient: true
+            ),
             hidingBefore: hidingBefore,
             showMark: showMark,
             stateBefore: stateBefore,
             runningBefore: runningBefore
         )
+    }
+
+    /// Runs `work`, which may block, and waits for its answer until `deadline` or until the caller
+    /// is canceled: nil then, and a later answer is dropped.
+    private static func answer<Answer: Sendable>(
+        by deadline: ContinuousClock.Instant,
+        of work: @escaping @Sendable () -> Answer?
+    ) async -> Answer? {
+        let (answers, answer) = AsyncStream.makeStream(of: Answer?.self)
+        // Off Swift's few shared threads, and the deadline stays on the main actor: work that
+        // hangs can't hold up either.
+        DispatchQueue.global(qos: .userInitiated).async { answer.yield(work()) }
+        let timeout = Task {
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            answer.yield(nil)
+        }
+        defer { timeout.cancel() }
+        return await answers.first { _ in true } ?? nil
     }
 
     /// Reads again after `failed`, up to ``maxReadRetries`` times and until `deadline`, until a
@@ -697,6 +775,7 @@ final class MenuBarController {
 
     /// Brings the assertion in line with the hidden items.
     func synchronize(force: Bool = false) {
+        letGoOfUncheckableSuspects()
         // Notification Center is open; the bridge re-synchronizes when it closes. Asleep: wake
         // re-synchronizes through refresh().
         // Every early exit clears the pause notes: no pause is why items show then.
@@ -726,7 +805,7 @@ final class MenuBarController {
             apply(nil)
             return
         }
-        let runningApps = NSWorkspace.shared.runningApplications
+        let runningApps = client.runningApps()
         let running = Set(runningApps.compactMap(\.bundleIdentifier))
         let suspects = Set(macOSHiddenApps.suspects.keys)
         let builds = runningBuilds(
@@ -763,6 +842,24 @@ final class MenuBarController {
         )
         setPauses(decision)
         apply(decision.configuration)
+    }
+
+    /// Lets a suspect go the moment it is set to Hide or the pause is turned off: waiting for the
+    /// next read, a quick switch back would go unseen and use up the rechecks. With no suspect left,
+    /// a later check gets all its rechecks again. Hiding is read once it has settled.
+    private func letGoOfUncheckableSuspects() {
+        guard macOSHiddenApps.letGoOfSuspects(
+            hidden: model.settings.hidden,
+            pausesForSuspects: model.settings.pausesHidingForAppsMacOSHides
+        ) else {
+            return
+        }
+        // All suspects share the rechecks: they go on while one remains, to end its pause.
+        if macOSHiddenApps.suspects.isEmpty {
+            recheckTask?.cancel()
+            recheckTask = nil
+        }
+        needsFirstHidingRead = true
     }
 
     /// Shows why hiding is paused, from the decision that paused it.
@@ -906,7 +1003,30 @@ final class MenuBarController {
         }
     }
 
+    /// Once the first hiding after launch, a check cut short or a newcomer check has settled, reads:
+    /// an app whose icon macOS removes is missing from then on, and would stay so until the 15 s timer's
+    /// read. While another read is in flight, ``refresh()`` does nothing, so it is tried again, up to
+    /// ``maxRechecks`` times. A change meanwhile settles later, and its confirmation starts this over.
+    private func scheduleFirstHidingRead() {
+        guard needsFirstHidingRead, !isHalted else {
+            return
+        }
+        firstHidingReadTask?.cancel()
+        let delay = max(client.settleTime, .milliseconds(50))
+        firstHidingReadTask = Task { [weak self] in
+            for _ in 0..<Self.maxRechecks {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, self.needsFirstHidingRead, self.holdsAssertion else {
+                    return
+                }
+                await self.refresh()
+            }
+        }
+    }
+
     private func cancelRecheck() {
+        firstHidingReadTask?.cancel()
+        firstHidingReadTask = nil
         shownRefreshTask?.cancel()
         shownRefreshTask = nil
         recheckTask?.cancel()
@@ -950,7 +1070,7 @@ final class MenuBarController {
             let bundle = app.bundle
             let pid = app.process.pid
             guard
-                !bundle.hasPrefix("com.apple."), !MacOSHiddenApps.isIce(bundle, pid: pid), onScreen[bundle] != pid,
+                !MacOSHiddenApps.isIce(bundle, pid: pid), onScreen[bundle] != pid,
                 !model.settings.hidden.contains("bundle:\(bundle)"), learned[bundle] == nil,
                 Self.isSettled(launched: app.process.launched)
             else {
@@ -1087,17 +1207,19 @@ final class MenuBarController {
             spaceChanges = self.spaceChanges
             if let revealPress {
                 owner = revealPress(item)
-            } else {
-                // A detached task doesn't inherit cancellation: pass it on, so sleep, quit and the
-                // next reveal stop a search still under way before it presses.
-                let press = Task.detached(priority: .userInitiated) { [client] in
-                    client.press(bundle, identifiers, deadline) { Task.isCancelled }
-                }
+            } else if pressesInFlight.begin() {
+                // Once nobody waits for it, a search still under way must not press: sleep, quit and
+                // the next reveal say so at once, and so does giving up on one that hangs.
+                let isOver = OSAllocatedUnfairLock(initialState: false)
                 owner = await withTaskCancellationHandler {
-                    await press.value
+                    await Self.answer(by: deadline + Self.pressAnswerGrace) { [client, pressesInFlight] in
+                        defer { pressesInFlight.end() }
+                        return client.press(bundle, identifiers, deadline) { isOver.withLock { $0 } }
+                    } ?? 0
                 } onCancel: {
-                    press.cancel()
+                    isOver.withLock { $0 = true }
                 }
+                isOver.withLock { $0 = true }
             }
         }
         guard !Task.isCancelled else {
@@ -1248,6 +1370,7 @@ final class MenuBarController {
                     self.pendingAssertion = nil
                     self.errorMessage = nil
                     self.hidingChangedAt = .now
+                    self.scheduleFirstHidingRead()
                 }
             }
         }

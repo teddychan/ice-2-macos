@@ -29,7 +29,8 @@ import Foundation
 ///    others (the app becomes a suspect, and hiding pauses for it, in memory only);
 /// 3. after: its item is back once that pause has settled.
 /// The same process must be running before and after every read. A failed, empty or partial
-/// read is no evidence. A process that fails step 3 is never suspected again.
+/// read is no evidence. A process that fails step 3 is never suspected again. One set to Hide
+/// before step 3, when no pause can check it, starts over at its next Show.
 ///
 /// Hiding also waits for a baseline: a complete, settled read without an assertion (see
 /// ``hasBaseline``), at launch, after wake and after a failed read, so an affected app that
@@ -71,6 +72,9 @@ struct MacOSHiddenApps: Equatable {
         var alive: Set<Process>?
         /// The hidden item ids (see ``MenuBarItem/id``).
         var hidden: Set<String>
+        /// Whether hiding pauses for suspects (see ``IceSettings/pausesHidingForAppsMacOSHides``).
+        /// Without that pause nothing can be checked, so nothing is suspected.
+        var pausesForSuspects = true
         /// The apps already learned (see ``IceSettings/appsMacOSHides``).
         var learned: Set<String> = []
         /// The processes that have run long enough to have made their icon.
@@ -185,11 +189,20 @@ struct MacOSHiddenApps: Equatable {
         suspects = [:]
     }
 
+    /// Lets go of the suspects no pause can check: those set to Hide, or all while the pause is
+    /// off. They aren't cleared, so they can be suspected again. Returns whether it let any go.
+    mutating func letGoOfSuspects(hidden: Set<String>, pausesForSuspects: Bool) -> Bool {
+        let before = suspects.count
+        suspects = suspects.filter { pausesForSuspects && !hidden.contains("bundle:\($0.key)") }
+        return suspects.count != before
+    }
+
     /// Records one read and returns what it proves.
     mutating func record(_ observation: Observation) -> Verdict {
         // A process that quit or was replaced is no longer under suspicion, nor ruled out.
         let alive = observation.alive ?? Set(observation.runningAfter.values)
         suspects = suspects.filter { alive.contains($0.value) }
+        _ = letGoOfSuspects(hidden: observation.hidden, pausesForSuspects: observation.pausesForSuspects)
         cleared = cleared.intersection(alive)
         seenSettledWithoutAssertion = seenSettledWithoutAssertion.filter { alive.contains($0.key) }
         newcomerChecks = newcomerChecks.filter { alive.contains($0.key) }
@@ -262,8 +275,10 @@ struct MacOSHiddenApps: Equatable {
                 && observation.onScreen[bundle] == nil && !Self.isIce(bundle, pid: process.pid)
         }
         bundles = Set(missing.keys)
-        for (bundle, process) in missing where !cleared.contains(process) && !observation.learned.contains(bundle) {
-            suspects[bundle] = process
+        if observation.pausesForSuspects {
+            for (bundle, process) in missing where !cleared.contains(process) && !observation.learned.contains(bundle) {
+                suspects[bundle] = process
+            }
         }
         // Shown under an assertion: macOS matches this app now (a notarized update, say).
         var verdict = Verdict()

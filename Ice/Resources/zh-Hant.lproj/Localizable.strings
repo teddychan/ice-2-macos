@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "快取和支援檔案";
 "app.settings.windowTitle" = "%@ 設定";
 "app.general.startup" = "啟動";
-"app.whatsNew.summary" = "隱藏的選單列項目會更可靠地保持隱藏，再按一下 Ice 圖示即可關閉 Ice Bar。";
+"app.whatsNew.summary" = "macOS 顯示桌面時，Ice Bar 會在正確的位置打開；從 Ice Bar 打開的項目也不會再因 macOS 沒有回應而一直留在選單列中。";
 "app.menuBar.unavailable" = "此版本的 macOS 無法隱藏項目，已全部顯示。";
 "app.menuBar.needsAccessibility" = "Ice 2 需要「輔助使用」權限才能隱藏選單列項目。在你允許之前，所有項目都會顯示。";
 "app.menuBar.timeout" = "macOS 未確認隱藏，因此已全部顯示。Ice 2 會再試一次。";
@@ -46,9 +46,10 @@
 "app.backup.contents.hidden" = "哪些選單列項目顯示、哪些隱藏";
 "app.backup.contents.invisible" = "哪些選單列項目不可見";
 "app.backup.contents.order" = "Ice Bar 中項目的順序";
-"app.whatsNew.fixed1" = "使用多部顯示器或全螢幕空間時，隱藏功能和設定都能繼續正常運作。";
-"app.whatsNew.fixed2" = "當 macOS 短暫忙碌而無法回應 Ice 2，或選單列 App 結束時，隱藏的項目不會再閃現。";
-"app.whatsNew.fixed3" = "Ice Bar 打開時按一下 Ice 圖示，現在會將其關閉並保持關閉。";
+"app.whatsNew.fixed1" = "macOS 顯示桌面時，Ice Bar 會在選單列下方打開，即使你按一下背景圖片時 Ice Bar 正處於打開狀態。";
+"app.whatsNew.fixed2" = "從 Ice Bar 打開項目時，如果 macOS 沒有回應，Ice 2 會在大約兩秒後重新隱藏該項目。";
+"app.whatsNew.fixed3" = "開啟「執行 macOS 無法顯示的 App 時暫停隱藏」後，將 macOS 無法驗證的 App 從「隱藏」改為「顯示」，它的圖示會重新出現，它在設定中的那一列也始終與 Ice 2 記住的情況一致。";
+"app.whatsNew.fixed4" = "打開「指揮中心」或 App Exposé 時，Ice Bar 會關閉，並保持關閉，直到你再次打開它。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";
 "app.general.language" = "語言";
