@@ -48,6 +48,8 @@
 "app.backup.contents.order" = "Ice Bar의 항목 순서";
 "app.whatsNew.fixed1" = "macOS가 데스크탑을 표시하는 동안에도 Ice Bar가 메뉴 막대 아래에 열립니다. Ice Bar가 열린 상태에서 배경화면을 클릭한 경우에도 마찬가지입니다.";
 "app.whatsNew.fixed2" = "Ice Bar에서 항목을 열 때 macOS가 응답하지 않으면 Ice 2가 약 2초 후에 그 항목을 다시 숨깁니다.";
+"app.whatsNew.fixed3" = "macOS가 확인할 수 없는 앱을 숨기기에서 보기로 바꾸면 아이콘이 다시 나타나며, 설정의 해당 행은 Ice 2가 그 앱에 대해 기억하는 내용과 항상 일치합니다.";
+"app.whatsNew.fixed4" = "Mission Control이나 App Exposé가 열리면 Ice Bar가 닫히고, 다시 열 때까지 닫힌 상태로 유지됩니다.";
 "app.system.inputMenu" = "입력 메뉴";
 "app.system.screenSharing" = "화면 공유";
 "app.general.language" = "언어";

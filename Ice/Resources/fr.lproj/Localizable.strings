@@ -48,6 +48,8 @@
 "app.backup.contents.order" = "L’ordre des éléments dans la Ice Bar";
 "app.whatsNew.fixed1" = "La Ice Bar s’ouvre sous la barre des menus lorsque macOS affiche le bureau, même si elle était ouverte quand vous avez cliqué sur le fond d’écran.";
 "app.whatsNew.fixed2" = "Si macOS ne répond pas lorsque vous ouvrez un élément depuis la Ice Bar, Ice 2 le masque à nouveau au bout d’environ deux secondes.";
+"app.whatsNew.fixed3" = "Si vous passez de Masquer à Afficher une app que macOS ne peut pas vérifier, son icône réapparaît, et sa ligne dans les réglages correspond toujours à ce qu’Ice 2 a retenu à son sujet.";
+"app.whatsNew.fixed4" = "La Ice Bar se ferme à l’ouverture de Mission Control ou d’App Exposé, et reste fermée jusqu’à ce que vous l’ouvriez à nouveau.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
 "app.general.language" = "Langue";

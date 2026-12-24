@@ -48,6 +48,8 @@
 "app.backup.contents.order" = "Ice Bar の項目の順番";
 "app.whatsNew.fixed1" = "macOS がデスクトップを表示している間も、Ice Bar はメニューバーの下に開きます。Ice Bar を開いたまま壁紙をクリックした場合も同じです。";
 "app.whatsNew.fixed2" = "Ice Bar から項目を開くときに macOS の応答がない場合、Ice 2 は約 2 秒後にその項目を再び非表示にします。";
+"app.whatsNew.fixed3" = "macOS が検証できないアプリを「非表示」から「表示」に変更すると、アイコンが戻るようになりました。設定の行の表示も、Ice 2 がそのアプリについて記憶している内容と常に一致します。";
+"app.whatsNew.fixed4" = "Mission Control または App Exposé を開くと Ice Bar が閉じ、もう一度開くまで閉じたままになります。";
 "app.system.inputMenu" = "入力メニュー";
 "app.system.screenSharing" = "画面共有";
 "app.general.language" = "言語";

@@ -10,6 +10,16 @@
 - **An item you open from the Ice Bar no longer stays in the menu bar when macOS doesn't answer.**
   Ice 2 now gives up after about two seconds and hides the item again. Before, it waited for as
   long as macOS took.
+- **An app that macOS can't verify comes back when you set it from Hide to Show.** macOS removes the
+  icons of such apps, for example ones that aren't notarized, whenever Ice 2 hides anything, so
+  Ice 2 pauses hiding for them. If you switched one between Show and Hide quickly, that stopped
+  working and its icon stayed missing until you restarted Ice 2 or the app. This needs "Pause
+  hiding while an app macOS can't show is running", which is on by default. The app's row in
+  Settings now always matches what Ice 2 remembers about it, and after a launch Ice 2 looks for
+  such apps as soon as hiding starts instead of up to 15 seconds later
+  ([#276](https://github.com/teddychan/ice-2-macos/issues/276)).
+- **The Ice Bar closes when Mission Control or App Exposé opens.** It stays closed until you open it
+  again.
 
 ## 3.3.1 - 2026-12-24
 

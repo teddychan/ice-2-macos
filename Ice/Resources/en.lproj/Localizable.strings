@@ -48,6 +48,8 @@
 "app.backup.contents.order" = "The order of items in the Ice Bar";
 "app.whatsNew.fixed1" = "The Ice Bar opens under the menu bar while macOS is showing the desktop, even if it was open when you clicked the wallpaper.";
 "app.whatsNew.fixed2" = "If macOS doesn't answer when you open an item from the Ice Bar, Ice 2 hides the item again after about two seconds.";
+"app.whatsNew.fixed3" = "If you set an app that macOS can't verify from Hide to Show, its icon comes back, and its row in Settings always matches what Ice 2 remembers about it.";
+"app.whatsNew.fixed4" = "The Ice Bar closes when Mission Control or App Exposé opens, and stays closed until you open it again.";
 "app.system.inputMenu" = "Input Menu";
 "app.system.screenSharing" = "Screen Sharing";
 "app.general.language" = "Language";
