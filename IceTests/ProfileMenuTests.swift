@@ -43,6 +43,7 @@ final class ProfileMenuTests {
         ProfileStorage(suiteName: suite).save(book, settings: IceSettings())
         let model = SettingsModel(suiteName: suite, legacyDefaults: defaults)
         model.currentRunningApps = { [] }
+        model.onHandChoice = { [weak self] in self?.closedIceBar += 1 }
         return model
     }
 
@@ -50,9 +51,7 @@ final class ProfileMenuTests {
     private func menu(_ model: SettingsModel) -> NSMenu {
         withEnglish {
             let menu = NSMenu()
-            menu.items = IceMenu.items(model: model, standard: standard) { [weak self] in
-                self?.closedIceBar += 1
-            }
+            menu.items = IceMenu.items(model: model, standard: standard)
             return menu
         }
     }

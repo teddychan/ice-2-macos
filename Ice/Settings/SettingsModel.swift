@@ -88,6 +88,9 @@ final class SettingsModel {
     /// Called when "Show in menu bar" changes, so the Ice icon follows.
     @ObservationIgnored var onShowInMenuBarChange: () -> Void = {}
 
+    /// Called before a profile chosen by hand is turned on, so the Ice Bar closes (H6).
+    @ObservationIgnored var onHandChoice: () -> Void = {}
+
     /// - Parameter legacyDefaults: where 2.x kept its settings, read once on a first launch.
     init(suiteName: String = SettingsModel.openedSuiteName, legacyDefaults: UserDefaults = .standard) {
         let storage = ProfileStorage(suiteName: suiteName)
@@ -205,8 +208,13 @@ final class SettingsModel {
 
     // MARK: Profiles
 
-    /// Turns a profile on by hand.
+    /// Turns a profile on by hand. Every hand choice comes through here, and closes the Ice Bar.
+    /// Nothing happens when the profile is gone.
     func choose(_ profile: Profile.ID) {
+        guard book.profile(profile) != nil else {
+            return
+        }
+        onHandChoice()
         change { book, _ in book.choose(profile) }
     }
 

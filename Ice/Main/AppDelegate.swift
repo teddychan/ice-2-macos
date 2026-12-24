@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates.performSetup()
         installStatusItem()
         menuBar.isIceBarOpen = { [weak self] in self?.iceBar.isVisible ?? false }
+        model.onHandChoice = { [weak self] in self?.iceBar.hide() }
         model.watchLaunches()
         menuBar.start()
         if !AXIsProcessTrusted() {
@@ -150,9 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 : { [weak self] in self?.updates.checkForUpdates() }
         )
         let menu = NSMenu()
-        menu.items = IceMenu.items(model: model, standard: standard) { [weak self] in
-            self?.iceBar.hide()
-        }
+        menu.items = IceMenu.items(model: model, standard: standard)
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
@@ -176,19 +175,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 enum IceMenu {
     /// The profiles, if there are any, above the standard Dragon app items. Choosing a profile
-    /// turns it on by hand and closes the Ice Bar.
-    static func items(
-        model: SettingsModel,
-        standard: DragonAppMenu.Config,
-        closeIceBar: @escaping () -> Void
-    ) -> [NSMenuItem] {
+    /// turns it on by hand, which closes the Ice Bar.
+    static func items(model: SettingsModel, standard: DragonAppMenu.Config) -> [NSMenuItem] {
         let standardItems = DragonAppMenu.items(standard)
         guard let profiles = ProfileMenuModel(book: model.book) else {
             return standardItems
         }
         let profileItems = profiles.items.map { item in
             ProfileMenuItem(item) {
-                closeIceBar()
                 model.choose(item.id)
             }
         }

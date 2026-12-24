@@ -113,6 +113,24 @@ final class ProfileModelTests {
         #expect(model.settings.hidden == [bluetooth.id, wifi.id])
     }
 
+    /// The app closes the Ice Bar then. The Ice menu, and Use in the Profiles pane with VoiceOver or
+    /// without, both choose through this function.
+    @Test func h6AHandChoiceClosesTheIceBarBeforeItSwitches() {
+        let model = model()
+        var active: [Profile.ID] = []
+        model.onHandChoice = { active.append(model.book.active) }
+
+        model.choose("work")
+        #expect(active == [normal])
+        model.choose("work")
+        #expect(active == [normal, "work"], "also when the profile was on already")
+
+        model.choose("gone")
+        model.deleteProfile("travel")
+        model.setVisibility(.hide, for: battery)
+        #expect(active == [normal, "work"], "none of these is a choice")
+    }
+
     @Test func h1TheMenuBarHearsOfASwitchOnceAndFindsAllOfIt() {
         let model = model()
         var seen: [ProfileSet] = []
