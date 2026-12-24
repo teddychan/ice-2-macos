@@ -361,18 +361,18 @@ final class ProfileModelTests {
         #expect(model.listedItems(in: "gone").isEmpty)
     }
 
-    // MARK: Today's entry points, for the profile that is on
+    // MARK: Changes in the profile that is on
 
-    @Test func aChoiceOrMoveWithoutAProfileIsForTheOneThatIsOn() {
+    @Test func choicesAndMovesInTheProfileThatIsOnLeaveTheOthersAlone() {
         let model = model(on: "work")
         model.update(discovered: [battery, bluetooth, sound, wifi])
         let normalSet = set(normal, in: model)
 
         model.setVisibility(.hide, for: battery)
         model.setHidden(true, for: wifi)
-        model.moveListed(fromOffsets: [3], toOffset: 0)
+        model.move(ProfileMove(profile: "work", item: wifi.id, place: .before(battery.id)))
         #expect(set("work", in: model)?.order == [wifi.id, battery.id, bluetooth.id, sound.id])
-        model.move(wifi, onto: sound)
+        model.moveInIceBar(ProfileMove(profile: "work", item: wifi.id, place: .after(sound.id)))
 
         #expect(set("work", in: model)?.order == [battery.id, sound.id, bluetooth.id, wifi.id], "Bluetooth isn't in the Ice Bar")
         #expect(set("work", in: model)?.hidden == [battery.id, sound.id, wifi.id])

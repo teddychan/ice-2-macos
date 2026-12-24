@@ -382,11 +382,6 @@ final class SettingsModel {
         settings.isHidden(item.id)
     }
 
-    /// Sets Hide (`true`) or Show (`false`) in the profile that is on.
-    func setHidden(_ isHidden: Bool, for item: MenuBarItem) {
-        setVisibility(isHidden ? .hide : .show, for: item)
-    }
-
     func visibility(of item: MenuBarItem) -> ItemVisibility {
         settings.visibility(of: item.id)
     }
@@ -405,12 +400,6 @@ final class SettingsModel {
         }
     }
 
-    // Task G of 3.4.0 removes this: General then says which profile's rows it showed.
-    /// A choice for the profile that is on.
-    func setVisibility(_ visibility: ItemVisibility, for item: MenuBarItem) {
-        setVisibility(visibility, for: item, in: book.active)
-    }
-
     /// Applies a move in a profile's Settings list. Nothing changes when the profile, the item or
     /// its new neighbour is gone.
     func move(_ move: ProfileMove) {
@@ -423,15 +412,6 @@ final class SettingsModel {
     func moveInIceBar(_ move: ProfileMove) {
         let rows = iceBarItems(in: move.profile).map(\.id)
         change { book, _ in book.move(move, within: rows) }
-    }
-
-    // Task G of 3.4.0 removes this: General then hands in a ProfileMove.
-    /// Applies a drag in the Settings list of the profile that is on.
-    func moveListed(fromOffsets source: IndexSet, toOffset destination: Int) {
-        let rows = listedItems.map(\.id)
-        if let move = ProfileMove(dragging: source, to: destination, rows: rows, profile: book.active) {
-            self.move(move)
-        }
     }
 
     /// What the Ice Bar shows: the hidden items, in order, whose app is running.
@@ -453,15 +433,6 @@ final class SettingsModel {
     /// Whether macOS keys `item`'s app by name, so the Ice Bar can't show it and says so.
     func isKeyedByName(_ item: MenuBarItem) -> Bool {
         settings.isKeyedByName(item, runningBundles: Self.runningBundles())
-    }
-
-    // Task G of 3.4.0 removes this: the Ice Bar then hands in a ProfileMove.
-    /// Applies a drop in the Ice Bar: `item` takes `target`'s place.
-    func move(_ item: MenuBarItem, onto target: MenuBarItem) {
-        let rows = hiddenItems.map(\.id)
-        if let move = ProfileMove(dropping: item.id, onto: target.id, rows: rows, profile: book.active) {
-            moveInIceBar(move)
-        }
     }
 
     /// Brings DragonKit's language in line with the stored one. Called at launch, before any
