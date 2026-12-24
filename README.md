@@ -97,8 +97,8 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
   profiles once you have made one.
 - Choose Show or Hide for each item in **Settings ▸ General**. New apps start as Show.
 - Make a profile in **Settings ▸ Profiles**. It starts as a copy of the choices you have now. The
-  choices you already had are called Normal. While another profile is on, changes in General are
-  saved in that profile.
+  choices you already had are called Default. Click **Use this** next to a profile to turn it on.
+  While a profile other than Default is on, changes in General are saved in that profile.
 - Ice 2 can't change the order of the menu bar itself. **Command-drag** hidden apps next to the
   Ice icon so their menus open close by.
 - The clock and Control Center can't be hidden on macOS 27, so they aren't listed.

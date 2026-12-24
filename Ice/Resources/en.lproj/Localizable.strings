@@ -47,7 +47,7 @@
 "app.backup.contents.invisible" = "Which menu bar items are invisible";
 "app.backup.contents.order" = "The order of items in the Ice Bar";
 "app.whatsNew.added1" = "Make a profile in Settings, under Profiles. It starts as a copy of the choices you have now, and has its own Show, Hide and Invisible choices and its own order. The choices you already have are called Default.";
-"app.whatsNew.added2" = "Switch in Settings, or right-click the Ice icon and choose a profile. While a profile other than Default is on, General names it, and the changes you make there are saved in it.";
+"app.whatsNew.added2" = "Click “Use this” next to a profile in Settings, or right-click the Ice icon and choose one. While a profile other than Default is on, General names it, and the changes you make there are saved in it.";
 "app.whatsNew.added3" = "Move a row in the list of menu bar items with Option-Command-Up and Option-Command-Down, or with VoiceOver.";
 "app.system.inputMenu" = "Input Menu";
 "app.system.screenSharing" = "Screen Sharing";

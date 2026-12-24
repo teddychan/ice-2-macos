@@ -5,26 +5,27 @@
 Ice 2 can now keep several sets of choices for your menu bar items. If you never make a profile,
 your menu bar and the Ice icon's menu stay as they were in 3.3.2.
 
-Before you go back to an older version, choose Normal. An older version keeps only the choices of
+Before you go back to an older version, choose Default. An older version keeps only the choices of
 the profile that was on.
 
 ### Added
 
 - **Profiles: save your Show, Hide and Invisible choices under a name.** Each profile also has its
   own order for the Ice Bar and the list in Settings. The choices you already have are now called
-  Normal. To make another profile, open Settings ▸ Profiles and click New Profile…. It starts as a
+  Default. To make another profile, open Settings ▸ Profiles and click New Profile…. It starts as a
   copy of the choices you have now, and it turns on only when you choose it. You can edit and
-  delete your profiles there. You can edit Normal too, but not rename or delete it
+  delete your profiles there. You can edit Default too, but not rename or delete it
   ([#284](https://github.com/teddychan/ice-2-macos/issues/284)).
-- **Switch profiles in Settings or from the Ice icon.** Choose one in Settings ▸ Profiles, or
-  right-click the Ice icon. It stays on until you choose another, even after a restart.
-- **Settings ▸ General says which profile a change is saved in.** While a profile other than Normal
+- **Switch profiles in Settings or from the Ice icon.** Click “Use this” next to a profile in
+  Settings ▸ Profiles, or right-click the Ice icon and choose one. It stays on until you choose
+  another, even after a restart.
+- **Settings ▸ General says which profile a change is saved in.** While a profile other than Default
   is on, a notice above the items names it. Changes you make there are saved in that profile, and
-  Normal and your other profiles stay as they are.
+  Default and your other profiles stay as they are.
 - **Move items in the list without dragging.** Select a row in Settings ▸ General or in a profile,
   then press Option-Command-Up or Option-Command-Down. VoiceOver can move rows too.
 - **Backup & Restore includes your profiles.** A backup made before 3.4.0 has none, so restoring it
-  removes your profiles and its choices become Normal.
+  removes your profiles and its choices become Default.
 
 ## 3.3.2 - 2026-12-24
 

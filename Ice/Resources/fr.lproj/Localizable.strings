@@ -47,7 +47,7 @@
 "app.backup.contents.invisible" = "Les éléments de la barre des menus invisibles";
 "app.backup.contents.order" = "L’ordre des éléments dans la Ice Bar";
 "app.whatsNew.added1" = "Créez un profil dans les Réglages, sous Profils. Il commence par une copie de vos choix actuels et possède ses propres choix Afficher, Masquer et Invisible, ainsi que son propre ordre. Les choix que vous aviez déjà forment le profil « Par défaut ».";
-"app.whatsNew.added2" = "Changez de profil dans les Réglages, ou faites un clic droit sur l’icône d’Ice et choisissez-en un. Quand un autre profil que « Par défaut » est actif, Général indique lequel, et les modifications que vous y faites sont enregistrées dans ce profil.";
+"app.whatsNew.added2" = "Cliquez sur « Utiliser » à côté d’un profil dans les Réglages, ou faites un clic droit sur l’icône d’Ice et choisissez-en un. Quand un autre profil que « Par défaut » est actif, Général indique lequel, et les modifications que vous y faites sont enregistrées dans ce profil.";
 "app.whatsNew.added3" = "Déplacez une ligne de la liste des éléments de la barre des menus avec Option-Commande-Flèche vers le haut et Option-Commande-Flèche vers le bas, ou avec VoiceOver.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
