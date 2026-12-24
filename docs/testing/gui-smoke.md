@@ -124,8 +124,9 @@ only Normal hides, one only Work hides and one that both show.
    It should use Work's choices. Change one choice there and quit. In the new build Work should
    have that change, and Normal and the other profiles should be as they were. Repeat with Normal
    on.
-10. **Backup, restore and relaunch**. With Work on, back up to the empty folder. Change a choice in
-    Work, delete the second profile and turn Normal on. Restore the backup and let it relaunch
+10. **Backup, restore and relaunch**. Step 2 deleted the second profile, so make another. With Work
+    on, back up to the empty folder. Change a choice in Work, delete the second profile and turn
+    Normal on. Restore the backup and let it relaunch
     Debug once. Work should be on again, and every profile should have its backed-up name, choices
     and order. Then restore a backup made by the 3.3.2 Debug build. The pane should say “No
     profiles yet”, and General should show the choices from that backup.
