@@ -52,21 +52,9 @@ struct MenuBarItemTests {
         #expect(MenuBarItem(id: "unmanaged:x", name: "") == nil)
     }
 
-    /// macOS 27's `MBSystemItemIdentifier` has exactly 9 cases (0 battery … 8 Control Center).
-    /// Assessment mode allows nothing else by number, so all 9 are allowed and every listed
-    /// system item maps into them.
-    @Test func theAllowedSystemItemsAreAllNineMacOSKnows() {
-        #expect(HidingPolicy.allSystemItems == Array(0...8))
-        #expect(Set(MenuBarItem.systemKeys.keys).union([2, 8]) == Set(HidingPolicy.allSystemItems))
+    /// The clock (2) and Control Center (8) have no switch, and nothing maps to them.
+    @Test func everyMappedSystemItemIsOneIceKnows() {
+        #expect(Set(MenuBarItem.systemKeys.keys) == [0, 1, 3, 4, 5, 6, 7])
         #expect(Set(MenuBarItem.systemIdentifierSuffixes.values).isSubset(of: Set(MenuBarItem.systemKeys.keys)))
-    }
-
-    @Test func controlCenterIconsWithoutANumberAreHiddenByMacOSWhileHiding() {
-        #expect(MenuBarItem.isHiddenByMacOSWhileHiding(identifier: "com.apple.menuextra.focusmode"))
-        #expect(MenuBarItem.isHiddenByMacOSWhileHiding(identifier: "com.apple.menuextra.audiovideo"))
-        #expect(!MenuBarItem.isHiddenByMacOSWhileHiding(identifier: "com.apple.menuextra.wifi"))
-        #expect(!MenuBarItem.isHiddenByMacOSWhileHiding(identifier: "com.apple.menuextra.clock"))
-        #expect(!MenuBarItem.isHiddenByMacOSWhileHiding(identifier: "com.apple.menuextra.controlcenter"))
-        #expect(!MenuBarItem.isHiddenByMacOSWhileHiding(identifier: "com.apple.screensharing.menuextra"))
     }
 }

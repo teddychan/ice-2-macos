@@ -14,8 +14,9 @@ struct ProfilesPane: SettingsPane {
     let title = "app.profiles.title"
     let systemImage = "square.stack.3d.up"
     let model: SettingsModel
+    let menuBar: MenuBarController
 
-    var paneBody: some View { ProfilesPaneView(model: model) }
+    var paneBody: some View { ProfilesPaneView(model: model, menuBar: menuBar) }
 }
 
 private struct ProfilesPaneView: View {
@@ -34,10 +35,15 @@ private struct ProfilesPaneView: View {
     }
 
     let model: SettingsModel
+    let menuBar: MenuBarController
     @State private var sheet: Sheet?
 
     var body: some View {
-        let state = ProfilesPaneState(book: model.book, isIceIconShown: model.showInMenuBar) { model.listedItems(in: $0) }
+        let state = ProfilesPaneState(
+            book: model.book,
+            isIceIconShown: model.showInMenuBar,
+            groups: model.currentGroups()
+        ) { model.listedItems(in: $0) }
         DragonForm {
             profilesSection(state)
         }
@@ -45,7 +51,7 @@ private struct ProfilesPaneView: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case let .profile(draft):
-                ProfileSheet(model: model, draft: draft, onDelete: askToDelete)
+                ProfileSheet(model: model, menuBar: menuBar, draft: draft, onDelete: askToDelete)
             case let .delete(deletion, draft):
                 DeleteProfileSheet(model: model, profile: draft.id, deletion: deletion) {
                     self.sheet = .profile(draft)

@@ -1,0 +1,327 @@
+//
+//  OrderEngineTests.swift
+//  IceTests
+//
+
+import Foundation
+import Testing
+@testable import Ice_2
+
+/// One write and one look per action, and never a write without one (O5 to O13, "Going back").
+/// The file and the menu bar are made up; only the saved copy is a real file, in a temporary folder.
+@MainActor final class OrderEngineTests {
+    private static let own = "com.dragonapp.ice.debug"
+    private let home = FileManager.default.temporaryDirectory.appendingPathComponent("OrderEngineTests-\(UUID().uuidString)")
+    private var folder: URL { home.appendingPathComponent("Support") }
+
+    // The Mac.
+    private var table: Any = [
+        "module:Clock": 0, "status:com.a::Item-0": 400, "status:com.b::Item-0": 300,
+        "status:com.c::Item-0": 200, "status:com.h::Item-0": 100,
+    ]
+    private var inFile: Any?
+    private var fileOpens = true
+    private var isOrdinary = true
+    private var hasBookmark = true
+    private var bookmarkOpens = true
+    private var follows = true
+    private var writes = 0
+    private var onWrite: () -> Void = {}
+    private var bar: [String]? = ["bundle:com.a", "bundle:com.b", "bundle:com.c"]
+    private var reads = 0
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    deinit { try? FileManager.default.removeItem(at: home) }
+
+    private let abc = ["bundle:com.a", "bundle:com.b", "bundle:com.c"]
+    private let bca = ["bundle:com.b", "bundle:com.c", "bundle:com.a"]
+
+    private func order() -> MenuBarOrder {
+        var store = MacFileStore(home: home.path, bookmarks: folder)
+        store.read = { [unowned self] _ in fileOpens ? table : nil }
+        store.write = { [unowned self] value, file in
+            #expect(file == .order)
+            writes += 1
+            table = value
+            if follows { redraw() }
+            onWrite()
+        }
+        store.bytes = { [unowned self] file in
+            guard fileOpens else { throw CocoaError(.fileReadNoPermission) }
+            return try PropertyListSerialization.data(fromPropertyList: [file.key: inFile ?? table], format: .binary, options: 0)
+        }
+        store.isOrdinaryFile = { [unowned self] _ in isOrdinary }
+        store.isOrdinaryFolder = { _ in true }
+        store.hasBookmark = { [unowned self] _ in hasBookmark }
+        store.saveBookmark = { [unowned self] _ in hasBookmark = true }
+        store.resolveBookmark = { [unowned self] _ in bookmarkOpens }
+        store.removeBookmark = { [unowned self] _ in hasBookmark = false }
+        store.pause = { [unowned self] in clock += $0 }
+        store.readSetting = { _ in Issue.record("a setting was read"); return nil }
+        store.writeSetting = { _, _ in Issue.record("a setting was written") }
+        return MenuBarOrder(store: store, folder: folder, ownBundle: Self.own, now: { [unowned self] in clock },
+                            sleep: { [unowned self] in clock += $0; await Task.yield() })
+    }
+
+    /// Draws the icons that are in the menu bar by their numbers.
+    private func redraw() {
+        guard let shown = bar else { return }
+        let numbers = OrderTable(table)!.numbers
+        bar = shown.sorted { numbers["status:\($0.dropFirst(7))::Item-0"] ?? 0 > numbers["status:\($1.dropFirst(7))::Item-0"] ?? 0 }
+    }
+
+    private func read() async -> [String]? {
+        reads += 1
+        return bar
+    }
+
+    private func number(_ letter: String) -> Double? { OrderTable(table)?.numbers["status:com.\(letter)::Item-0"] }
+
+    private func apply(_ order: MenuBarOrder, _ ids: [String]) async {
+        await order.apply(order: ids, shown: Set(ids), read: read)
+    }
+
+    // MARK: Applying
+
+    @Test func aMoveIsOneWriteAndOneLook() async {
+        let order = order()
+        #expect(order.state == .idle && writes == 0 && order.savedAt == nil)
+        await order.apply(order: bca + ["bundle:com.h"], shown: Set(bca), read: read)
+        #expect(order.state == .idle)
+        #expect(writes == 1 && reads == 1)
+        #expect(order.realOrder == bca)
+        #expect(number("b") == 300 && number("c") == 200 && number("h") == 100)
+    }
+
+    @Test func anIconThatDidNotFollowIsMarkedAndNothingIsTriedAgain() async {
+        follows = false
+        let order = order()
+        let start = clock
+        await apply(order, bca)
+        #expect(order.state == .didNotMove(["bundle:com.a": nil]))
+        #expect(writes == 1)
+        #expect((2...2.2).contains(clock.timeIntervalSince(start)))
+        for _ in 0..<5 { order.observe(realOrder: abc, wanted: bca, isFull: false) }
+        #expect(order.state == .didNotMove(["bundle:com.a": nil]))
+        #expect(writes == 1)
+        // "Try Again" is a new action: one more write, with other numbers.
+        let old = number("a")
+        follows = true
+        await apply(order, bca)
+        #expect(order.state == .idle && writes == 2 && number("a") != old)
+    }
+
+    @Test func aMenuBarThatCannotBeReadIsNeverReportedAsDone() async {
+        bar = nil
+        let order = order()
+        await apply(order, bca)
+        #expect(order.state == .cannotCheck && writes == 1)
+        order.observe(realOrder: bca, wanted: bca, isFull: true)
+        #expect(order.state == .cannotCheck)
+        order.observe(realOrder: nil, wanted: bca, isFull: false)
+        #expect(order.state == .cannotCheck)
+        order.observe(realOrder: bca, wanted: bca, isFull: false)
+        #expect(order.state == .idle && writes == 1)
+    }
+
+    @Test func aHiddenIconGetsItsNumberBeforeItIsSwitchedOn() async {
+        let order = order()
+        var switchedOn = 0
+        let wanted = ["bundle:com.h"] + abc
+        await order.apply(order: wanted, shown: Set(wanted), arriving: ["bundle:com.h"], thenSwitchOn: {
+            switchedOn += 1
+            #expect(writes == 1 && number("h")! > 400)
+            bar = abc + ["bundle:com.h"]
+            redraw()
+        }, read: read)
+        #expect(switchedOn == 1 && order.state == .idle && order.realOrder == wanted)
+    }
+
+    @Test func aNewerActionReplacesTheLook() async {
+        follows = false
+        let order = order()
+        async let first: Void = apply(order, bca)
+        while writes == 0 { await Task.yield() }
+        follows = true
+        await apply(order, abc)
+        await first
+        #expect(order.state == .idle && writes == 2 && order.realOrder == abc)
+    }
+
+    @Test func anIconWithoutACertainNameIsReportedAndDoesNotCount() async {
+        bar = ["bundle:com.x"] + abc
+        let order = order()
+        await apply(order, bca + ["bundle:com.x"])
+        #expect(order.unmatched == ["bundle:com.x"] && order.state == .idle)
+    }
+
+    // MARK: Not now
+
+    @Test func anOpenItemMakesTheOrderWait() async {
+        let order = order()
+        order.itemIsOpen = true
+        async let done: Void = apply(order, bca)
+        while order.state != .waitingForItem { await Task.yield() }
+        #expect(writes == 0)
+        order.itemIsOpen = false
+        await done
+        #expect(writes == 1 && order.state == .idle && order.realOrder == bca)
+    }
+
+    @Test func nothingIsWrittenWithoutTheIceIcon() async {
+        let order = order()
+        order.iceIconIsOn = false
+        var switchedOn = false
+        await order.apply(order: bca, shown: Set(bca), thenSwitchOn: { switchedOn = true }, read: read)
+        #expect(order.state == .iceIconOff && writes == 0 && switchedOn)
+        order.observe(realOrder: abc, wanted: bca, isFull: false)
+        #expect(order.state == .iceIconOff)
+        order.iceIconIsOn = true
+        #expect(order.state == .idle)
+    }
+
+    // MARK: Moved elsewhere
+
+    @Test func anotherOrderLaterIsReportedAndNeverWritten() async {
+        let order = order()
+        order.observe(realOrder: abc, wanted: bca, isFull: false)
+        #expect(order.state == .movedElsewhere)
+        order.observe(realOrder: abc, wanted: abc, isFull: false)
+        #expect(order.state == .idle && writes == 0)
+    }
+
+    @Test func markedIconsAreNoNewsButOthersAre() async {
+        follows = false
+        let order = order()
+        await apply(order, bca)
+        order.observe(realOrder: ["bundle:com.c", "bundle:com.a", "bundle:com.b"], wanted: bca, isFull: false)
+        #expect(order.state == .movedElsewhere && writes == 1)
+    }
+
+    // MARK: Contents and access
+
+    @Test func unknownContentsAreNeverWritten() async {
+        table = ["a", "list"]
+        let order = order()
+        #expect(order.state == .unknownContents)
+        await apply(order, bca)
+        #expect(order.state == .unknownContents && writes == 0 && order.savedAt == nil)
+    }
+
+    @Test func contentsThatBecomeUnknownAreNeverWritten() async {
+        let order = order()
+        table = "text"
+        await apply(order, bca)
+        #expect(order.state == .unknownContents && writes == 0)
+    }
+
+    @Test func nothingIsWrittenWhileTheFileSaysSomethingElse() async {
+        inFile = ["status:com.a::Item-0": 1]
+        let order = order()
+        await apply(order, bca)
+        #expect(writes == 0 && order.state == .didNotMove(["bundle:com.a": nil]))
+    }
+
+    @Test func aRefusedWriteIsNotReportedAsDone() async {
+        inFile = table
+        follows = false
+        let order = order()
+        await apply(order, bca)
+        #expect(writes == 1 && order.state == .didNotMove(["bundle:com.a": nil]))
+    }
+
+    @Test func anotherChangeWithTheWriteStopsAllWrites() async {
+        onWrite = { [unowned self] in
+            var changed = table as! [String: Any]
+            changed["status:com.h::Item-0"] = 7
+            table = changed
+        }
+        let order = order()
+        await apply(order, bca)
+        #expect(order.state == .unknownContents && writes == 1)
+        await apply(order, abc)
+        #expect(!order.putBack() && writes == 1)
+    }
+
+    @Test func onlyTheExpectedPlaceIsAccepted() async {
+        hasBookmark = false
+        let order = order()
+        #expect(order.state == .locked)
+        await apply(order, bca)
+        #expect(order.state == .locked && writes == 0)
+        let right = MacFile.order.url(home: home.path).deletingLastPathComponent()
+        #expect(!order.choose(home) && !order.choose(MacFile.switches.url(home: home.path).deletingLastPathComponent()))
+        #expect(!hasBookmark)
+        isOrdinary = false
+        #expect(!order.choose(right) && !hasBookmark)
+        isOrdinary = true
+        #expect(order.choose(right) && hasBookmark && order.state == .idle && writes == 0)
+    }
+
+    @Test func lostAccessIsSaidAndCanBeGivenAgain() async {
+        bookmarkOpens = false
+        let first = order()
+        #expect(first.state == .lost)
+        #expect(first.choose(MacFile.order.url(home: home.path).deletingLastPathComponent()) && first.state == .idle)
+        fileOpens = false
+        await apply(first, bca)
+        #expect(first.state == .lost && writes == 0)
+    }
+
+    // MARK: Going back
+
+    @Test func puttingBackRestoresTheFirstNumbersAndLocksTheOrder() async throws {
+        let before = table as! [String: Any]
+        let order = order()
+        await apply(order, bca)
+        let saved = try #require(order.savedAt)
+        clock += 100
+        await apply(order, ["bundle:com.c", "bundle:com.a", "bundle:com.b"])
+        #expect(order.savedAt == saved)
+        let file = folder.appendingPathComponent(OrderCopy.fileName)
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber
+        #expect(mode?.intValue == 0o600)
+
+        // c is gone and n is new since; the clock's number is macOS's own business.
+        var now = table as! [String: Any]
+        now["status:com.c::Item-0"] = nil
+        now["status:com.n::Item-0"] = 77
+        now["module:Clock"] = 3
+        table = now
+        let count = writes
+        #expect(self.order().savedAt == saved)
+        #expect(order.putBack())
+        var wanted = before
+        wanted["status:com.c::Item-0"] = nil
+        wanted["status:com.n::Item-0"] = 77
+        wanted["module:Clock"] = 3
+        #expect((table as! NSDictionary).isEqual(wanted))
+        #expect(writes == count + 1 && order.state == .locked && order.savedAt == nil && !hasBookmark)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        await apply(order, bca)
+        #expect(writes == count + 1)
+    }
+
+    @Test func aFailedPutBackKeepsTheCopyAndTheAccess() async {
+        let order = order()
+        await apply(order, bca)
+        inFile = table
+        #expect(!order.putBack())
+        #expect(order.savedAt != nil && hasBookmark && OrderCopy(in: folder) != nil)
+    }
+
+    @Test func aDamagedCopyIsNotPutBack() async throws {
+        let order = order()
+        await apply(order, bca)
+        try Data("damaged".utf8).write(to: folder.appendingPathComponent(OrderCopy.fileName))
+        #expect(!order.putBack() && writes == 1)
+    }
+
+    @Test func withoutACopyNothingIsWritten() async throws {
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data().write(to: folder)
+        let order = order()
+        await apply(order, bca)
+        #expect(writes == 0 && order.savedAt == nil)
+    }
+}

@@ -17,37 +17,11 @@ struct GeneralPane: SettingsPane {
     let menuBar: MenuBarController
     /// Opens the Profiles pane.
     var onShowProfiles: () -> Void = {}
+    /// Allow…: opens the sheet about the folders.
+    var onAllow: () -> Void = {}
 
     var paneBody: some View {
-        GeneralPaneView(model: model, menuBar: menuBar, onShowProfiles: onShowProfiles)
-    }
-}
-
-/// The item rows General shows and the profile they are for, as they are when the rows are drawn.
-/// A click or a drag is for these, even when another profile was turned on, or the list changed,
-/// just before it landed.
-@MainActor
-struct GeneralRows {
-    let profile: Profile.ID
-    let items: [MenuBarItem]
-    private let model: SettingsModel
-
-    init(of model: SettingsModel) {
-        profile = model.book.active
-        items = model.listedItems
-        self.model = model
-    }
-
-    var ids: [String] { items.map(\.id) }
-
-    func choose(_ visibility: ItemVisibility, for item: MenuBarItem) {
-        model.setVisibility(visibility, for: item, in: profile)
-    }
-
-    /// Applies a move and returns the ids of the profile's rows as they are then.
-    func move(_ move: ProfileMove) -> [String] {
-        model.move(move)
-        return model.listedItems(in: move.profile).map(\.id)
+        GeneralPaneView(model: model, menuBar: menuBar, onShowProfiles: onShowProfiles, onAllow: onAllow)
     }
 }
 
@@ -71,10 +45,10 @@ private struct GeneralPaneView: View {
     @Bindable var model: SettingsModel
     let menuBar: MenuBarController
     let onShowProfiles: () -> Void
+    let onAllow: () -> Void
     @State private var isAddingApp = false
 
     var body: some View {
-        let rows = GeneralRows(of: model)
         DragonForm {
             DragonSection {
                 Text(L("app.general.startup"))
@@ -102,14 +76,14 @@ private struct GeneralPaneView: View {
             // The note is the section's footer: wrapping the section in a modifier hides it from
             // the Form, which then draws the header inside the box.
             DragonSection {
-                Text(L("app.general.items"))
+                MenuBarStripsHeader()
             } content: {
                 if let message = menuBar.errorMessage {
                     Label(message, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.secondary)
-                } else if menuBar.isPausedForCamera {
-                    Label(L("app.menuBar.pausedForCamera"), systemImage: "video")
-                        .foregroundStyle(.secondary)
+                }
+                ForEach(hidingNotices, id: \.self) { notice in
+                    HidingNoticeRow(notice: notice) { act(on: notice) }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
@@ -127,28 +101,14 @@ private struct GeneralPaneView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if model.offersPauseForAppsMacOSHides {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Toggle(L("app.general.items.pauseForAppsMacOSHides"), isOn: $model.pausesHidingForAppsMacOSHides)
-                        Text(L("app.general.items.pauseForAppsMacOSHidesHint"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if !model.pausedFor.isEmpty {
-                    Label(L("app.general.items.pausedForAppsMacOSHides"), systemImage: "pause.circle")
-                        .foregroundStyle(.secondary)
-                }
                 if let notice = ProfileNotice(for: model.book) {
                     ProfileNoticeRow(notice: notice, onShowProfiles: onShowProfiles)
                 }
-                if rows.items.isEmpty {
+                if model.listedItems.isEmpty {
                     Text(L("app.general.items.empty"))
                         .foregroundStyle(.secondary)
                 }
-                ForEach(rows.items) { item in
-                    ItemRow(item: item, rows: rows, model: model, menuBar: menuBar)
-                }
+                MenuBarStripsView(content: strips, actions: actions)
                 Button {
                     isAddingApp = true
                 } label: {
@@ -156,12 +116,7 @@ private struct GeneralPaneView: View {
                 }
                 .buttonStyle(.borderless)
             } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("app.general.items.note"))
-                    if model.controlCenterIconsHiddenByMacOS {
-                        Text(L("app.general.items.controlCenterHiddenByMacOS"))
-                    }
-                }
+                Text(L("app.general.items.note"))
             }
         }
         // On the form, not the Add App button: the form builds rows only as they scroll in.
@@ -173,6 +128,72 @@ private struct GeneralPaneView: View {
         .onAppear(perform: takeDebugAddAppRequest)
         .onChange(of: DebugAddAppRequests.shared.opensAddApp) { takeDebugAddAppRequest() }
         #endif
+    }
+
+    private var hidingNotices: [HidingNotice] {
+        let switches = menuBar.switches
+        return HidingNotice.all(
+            access: switches.access,
+            recordNeedsAnswer: switches.recordNeedsAnswer,
+            otherCopyRunning: switches.otherCopyRunning,
+            menuBarIsStuck: switches.menuBarIsStuck
+        )
+    }
+
+    private func act(on notice: HidingNotice) {
+        switch notice {
+        case .notChosen, .accessLost: onAllow()
+        case .recordLost: menuBar.turnOnUnknown()
+        case .menuBarStuck: menuBar.switches.refreshMenuBar()
+        case .otherCopy, .unknownContents: break
+        }
+    }
+
+    private var strips: StripsContent {
+        let order = menuBar.order
+        return model.generalStrips(
+            order: StripsOrder(order, hasIceIcon: model.showInMenuBar),
+            notice: StripsNotice(state: order.state, isFull: order.isMenuBarFull, profile: model.activeProfileName)
+        )
+    }
+
+    private var actions: StripsActions {
+        StripsActions(
+            change: { model.apply($0) },
+            press: { press($0, $1) },
+            allow: onAllow,
+            tryAgain: { menuBar.applyOrder() },
+            keepNewOrder: { menuBar.keepNewOrder() },
+            useProfileOrder: { menuBar.applyOrder() }
+        )
+    }
+
+    /// A button of an item in the strips or the list.
+    private func press(_ button: String, _ id: String) {
+        guard let button = ItemButton(rawValue: button), let item = model.listedItems.first(where: { $0.id == id }) else {
+            return
+        }
+        switch button {
+        case .locate: locate(item)
+        case .remove: model.removeAddedApp(item)
+        case .hideAgain: menuBar.hideAgain(item)
+        case .turnOn: menuBar.turnOn(item)
+        }
+    }
+
+    /// Locate…: points the row at the app where it is now.
+    private func locate(_ item: MenuBarItem) {
+        guard let url = AddAppPanel.pick(), let claim = model.beginLocate(item) else {
+            return
+        }
+        Task {
+            // Applied only if no later Locate… or Remove changed the row meanwhile; the model
+            // also refuses an app that can't be added before it changes anything.
+            guard let app = await model.resolve(url) else {
+                return
+            }
+            model.finishLocate(claim, with: app)
+        }
     }
 
     #if DEBUG
@@ -205,72 +226,6 @@ private struct ProfileNoticeRow: View {
             Button(L("app.profiles.notice.show"), action: onShowProfiles)
         }
         .listRowBackground(Color.accentColor.opacity(0.12))
-    }
-}
-
-private struct ItemRow: View {
-    let item: MenuBarItem
-    let rows: GeneralRows
-    let model: SettingsModel
-    let menuBar: MenuBarController
-
-    var body: some View {
-        let status = model.addedAppStatus(item)
-        ItemRowContent(
-            item: item,
-            profile: rows.profile,
-            rows: rows.ids,
-            visibility: Binding(
-                get: { model.visibility(of: item) },
-                set: { rows.choose($0, for: item) }
-            ),
-            captions: [
-                model.isHiddenByMacOS(item) ? L("app.general.items.hiddenByMacOS") : nil,
-                status.map { L(Self.statusKey($0)) },
-            ].compactMap { $0 },
-            // The Delete key removes a selected added row.
-            onRemove: model.isAdded(item) ? { model.removeAddedApp(item) } : nil,
-            onMove: rows.move
-        ) {
-            if model.isAdded(item) {
-                if status == .notFound {
-                    Button(L("app.general.items.locate")) { locate() }
-                }
-                Button(L("app.general.items.remove")) { model.removeAddedApp(item) }
-            }
-            // Learning can be wrong; forgetting one app resumes hiding without turning the
-            // whole pause off.
-            if model.isAppMacOSHides(item) || model.isPausingHiding(item) {
-                Button(L("app.general.items.forget")) {
-                    // An added app's row forgets the helper Ice learned, not just the app.
-                    model.forgetTargets(for: item).forEach(menuBar.forget)
-                }
-                .help(L("app.general.items.forgetHelp"))
-            }
-        }
-    }
-
-    private static func statusKey(_ status: SettingsModel.AddedAppStatus) -> String {
-        switch status {
-        case .notFound: "app.general.items.notFound"
-        case .notRunning: "app.general.items.notRunning"
-        case .iconNotFound: "app.general.items.iconNotFound"
-        }
-    }
-
-    /// Locate…: points the row at the app where it is now.
-    private func locate() {
-        guard let url = AddAppPanel.pick(), let claim = model.beginLocate(item) else {
-            return
-        }
-        Task {
-            // Applied only if no later Locate… or Remove changed the row meanwhile; the model
-            // also refuses an app that can't be added before it changes anything.
-            guard let app = await model.resolve(url) else {
-                return
-            }
-            model.finishLocate(claim, with: app)
-        }
     }
 }
 

@@ -2,32 +2,63 @@
 
 ## 3.4.0 - 2026-12-25
 
-Ice 2 can now keep several sets of choices for your menu bar items. If you never make a profile,
-your menu bar and the Ice icon's menu stay as they were in 3.3.2.
+Ice 2 now hides icons with the switches macOS has under System Settings ▸ Menu Bar. You can set the
+order of the menu bar itself, and keep several sets of choices as profiles.
 
-Before you go back to an older version, choose Default. An older version keeps only the choices of
-the profile that was on.
+**One new step to hide apps.** Your choices stay as they were, but app icons show until you choose one
+file. Open Settings ▸ General, click Allow…, then Continue, and choose the file in the window that
+opens. macOS items such as Wi-Fi are hidden without it.
+
+**After a crash.** If Ice 2 crashes or is force quit, the icons it hid stay hidden. Open Ice 2 again,
+and they come back when you quit it. Without Ice 2, turn them on under System Settings ▸ Menu Bar.
+
+**Before you go back to an older version,** open 3.4.0, choose Default in Settings ▸ Profiles, and quit.
+Do this after a crash too: an older version can't bring back icons that 3.4.0 left hidden, and it keeps
+only the choices of the profile that was on.
 
 ### Added
 
+- **Set the order of the menu bar.** Drag icons in Settings ▸ General and the menu bar follows. Ice 2
+  never takes the mouse. This needs a second file, which you choose once. Without it, your order
+  counts only in the Ice Bar. Ice 2 saves the order you had, and Put Back… in Settings ▸ Permissions
+  restores it ([#286](https://github.com/teddychan/ice-2-macos/issues/286)).
+- **See your menu bar in Settings.** Three strips show which icons are Shown, Hidden and Invisible.
+  Drag an icon from one to another, or click it to see its name and choices. List shows the same
+  items as rows.
 - **Profiles: save your Show, Hide and Invisible choices under a name.** Each profile also has its
-  own order for the Ice Bar and the list in Settings. The choices you already have are now called
-  Default. To make another profile, open Settings ▸ Profiles and click New Profile…. It starts as a
-  copy of the choices you have now, and it turns on only when you choose it. You can edit and
-  delete your profiles there. You can edit Default too, but not rename or delete it
+  own order. The choices you already have are now called Default. To make another profile, open
+  Settings ▸ Profiles and click New Profile…. It starts as a copy of the choices you have now, and it
+  turns on only when you choose it. You can edit Default too, but not rename or delete it
   ([#284](https://github.com/teddychan/ice-2-macos/issues/284)).
 - **Switch profiles in Settings or from the Ice icon.** Click “Use this” next to a profile in
   Settings ▸ Profiles, or right-click the Ice icon and choose one. It stays on until you choose
   another, even after a restart.
 - **Settings ▸ General says which profile a change is saved in.** While a profile other than Default
-  is on, a notice above the items names it. Changes you make there are saved in that profile, and
-  Default and your other profiles stay as they are.
-- **Move items in the list without dragging.** Right-click a row in Settings ▸ General or in a
-  profile and choose Move Up or Move Down. If Keyboard navigation is on in System Settings,
-  Option-Command-Up and Option-Command-Down move the row that has the focus. VoiceOver can move
-  rows too.
+  is on, a notice above the items names it. Default and your other profiles stay as they are.
+- **Move items without dragging.** Use Option-Command-Left and Option-Command-Right in the strips, and
+  Option-Command-Up and Option-Command-Down in the list. The right-click menu and VoiceOver have the
+  same moves.
 - **Backup & Restore includes your profiles.** A backup made before 3.4.0 has none, so restoring it
-  removes your profiles and its choices become Default.
+  removes your profiles and its choices become Default. Permission to open the two files isn't in a
+  backup.
+
+### Changed
+
+- **Hiding an icon no longer affects other icons.** Focus and the camera indicator stay in the menu
+  bar, the clock opens Notification Center as usual, and apps that macOS can't verify keep their
+  icon. Hidden icons also stay hidden while a camera is in use and when your Mac sleeps and wakes.
+- **Icons you turned off yourself stay off.** Ice 2 turns on only what it turned off. Settings marks
+  the others “Turned off in System Settings.” and offers Turn On.
+- **All icons of an app share one choice,** as they do in System Settings. If they had different
+  choices, Show wins over Hide, and Hide wins over Invisible, until you choose again.
+- **Settings says when an icon can't be hidden** because macOS has no switch for it, and when a hidden
+  icon is showing again.
+- **Uninstalling turns your icons back on first.** If that fails, Ice 2 stops before it deletes
+  anything and names the icons.
+
+### Removed
+
+- **“Pause hiding while an app macOS can't show is running” and “Forget”.** They are no longer needed.
 
 ## 3.3.2 - 2026-12-24
 

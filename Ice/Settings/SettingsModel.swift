@@ -43,9 +43,7 @@ final class SettingsModel {
             }
             // Not on an Invisible-only change: hiding follows `hidden` alone, and the Ice Bar
             // observes the settings itself.
-            if settings.hidden != oldValue.hidden
-                || settings.pausesHidingForAppsMacOSHides != oldValue.pausesHidingForAppsMacOSHides
-                || settings.appsMacOSHides != oldValue.appsMacOSHides {
+            if settings.hidden != oldValue.hidden {
                 onHiddenChange()
             }
             if settings.showInMenuBar != oldValue.showInMenuBar {
@@ -82,8 +80,22 @@ final class SettingsModel {
     /// The Add App sheet's parent app names, by the parent's path.
     @ObservationIgnored private var parentNames: [String: String] = [:]
 
-    /// Called when the hidden set or the apps that pause hiding change, so the menu bar follows.
+    /// The apps that are one row now, and what the switches say about the rows (see
+    /// ``follow(_:)``). Tests give their own.
+    @ObservationIgnored var currentGroups: () -> ItemGroups = { .none }
+    @ObservationIgnored var currentNotes: () -> [String: ItemSwitchNote] = { [:] }
+
+    /// Called when the hidden set changes, so the menu bar follows.
     @ObservationIgnored var onHiddenChange: () -> Void = {}
+
+    /// Called with an item's id when the user sets it to Show by hand in the profile that is on,
+    /// before the change. Only that turns on a switch the user turned off in System Settings.
+    @ObservationIgnored var onShowByHand: (String) -> Void = { _ in }
+
+    /// Called when a choice made by hand changes the order or the shown items of the profile that
+    /// is on. Never for what Ice finds by itself. It comes before ``settings`` changes, and so
+    /// before ``onHiddenChange``: an icon gets its place before its switch goes on.
+    @ObservationIgnored var onOrderChange: () -> Void = {}
 
     /// Called when "Show in menu bar" changes, so the Ice icon follows.
     @ObservationIgnored var onShowInMenuBarChange: () -> Void = {}
@@ -148,8 +160,20 @@ final class SettingsModel {
         }
         // Before the live set changes, which calls onHiddenChange: no row may leave the list.
         markShown(in: live)
+        if isByHand, live.order != settings.order || live.hidden != settings.hidden {
+            onOrderChange()
+        }
         settings = live
     }
+
+    /// ``change(_:)`` for what the user did by hand, which the order of the menu bar follows.
+    private func changeByHand(_ update: (_ book: inout ProfileBook, _ settings: inout IceSettings) -> Void) {
+        isByHand = true
+        defer { isByHand = false }
+        change(update)
+    }
+
+    @ObservationIgnored private var isByHand = false
 
     /// Marks every item that is hidden now and shown in `live` as pending, and lets go of those
     /// that `live` hides.
@@ -215,15 +239,18 @@ final class SettingsModel {
             return
         }
         onHandChoice()
-        change { book, _ in book.choose(profile) }
+        changeByHand { book, _ in book.choose(profile) }
     }
 
     /// Saves what was changed in the profile sheet, as one change. Returns the profile's id, or nil
     /// when the name is empty or the profile is gone. A new profile isn't turned on.
     @discardableResult
     func save(_ draft: ProfileDraft) -> Profile.ID? {
+        if !draft.isNew, draft.id == book.active {
+            draft.setToShow.forEach(onShowByHand)
+        }
         var id: Profile.ID?
-        change { book, _ in id = draft.save(to: &book, reserved: ProfileDraft.reservedNames) }
+        changeByHand { book, _ in id = draft.save(to: &book, reserved: ProfileDraft.reservedNames) }
         return id
     }
 
@@ -254,13 +281,6 @@ final class SettingsModel {
         }
     }
 
-    /// The ids of shown items whose icons macOS hides while Ice hides others. Not saved.
-    private(set) var hiddenByMacOS: Set<String> = []
-
-    /// Whether the menu bar has Control Center icons (Focus, …) that macOS hides while Ice hides
-    /// anything. Not saved.
-    private(set) var controlCenterIconsHiddenByMacOS = false
-
     /// Items just set to Show, each stamped with the ``showMark`` it was shown at. They stay
     /// listed until a read that began after that stamp says whether they are on screen. Not saved.
     private var pendingShown: [String: Int] = [:]
@@ -276,80 +296,54 @@ final class SettingsModel {
     /// new items.
     /// - Parameter readMark: ``showMark`` from before the read began; items shown after it
     ///   stay pending, since that read saw them hidden. Defaults to now.
-    func update(
-        discovered items: [MenuBarItem],
-        readMark: Int? = nil,
-        hiddenByMacOS: Set<String> = [],
-        controlCenterIconsHiddenByMacOS: Bool = false
-    ) {
+    func update(discovered items: [MenuBarItem], readMark: Int? = nil) {
         discovered = items
         hasDiscovered = true
         let mark = readMark ?? shownCount
         pendingShown = pendingShown.filter { $0.value > mark }
-        self.hiddenByMacOS = hiddenByMacOS
-        self.controlCenterIconsHiddenByMacOS = controlCenterIconsHiddenByMacOS
-        change { $0.merge(discovered: items, hiddenByMacOS: hiddenByMacOS, settings: &$1) }
+        let groups = currentGroups()
+        noteIcons(of: items, in: groups)
+        let switchedOff = switchedOffItems
+        change { $0.merge(discovered: items, switchedOff: switchedOff, groups: groups, settings: &$1) }
         checkAddedAppsOnDisk()
     }
 
-    /// Remembers which apps' icons macOS drops while Ice hides (see ``MacOSHiddenApps``).
-    func recordAppsMacOSHides(learned: [String: String], forgotten: Set<String>) {
-        change { $0.recordAppsMacOSHides(learned: learned, forgotten: forgotten, settings: &$1) }
-    }
+    /// Row id → the app of that row last seen with an icon, for the Ice Bar to open. Only for rows
+    /// that stand for more than one app. Not saved.
+    @ObservationIgnored private var iconApps: [String: String] = [:]
 
-    /// Forgets that macOS drops `bundle`'s icon (Forget in Settings).
-    func forgetAppMacOSHides(_ bundle: String) {
-        recordAppsMacOSHides(learned: [:], forgotten: [bundle])
-    }
-
-    /// The running apps hiding is paused for right now, as the menu bar controller last decided
-    /// it: empty when Ice hides, or would have nothing to hide anyway. Not saved.
-    private(set) var pausedFor: Set<String> = []
-
-    func setPausedFor(_ bundles: Set<String>) {
-        if pausedFor != bundles {
-            pausedFor = bundles
+    private func noteIcons(of items: [MenuBarItem], in groups: ItemGroups) {
+        let owners = Set(groups.owners)
+        iconApps = iconApps.filter { owners.contains($0.key) }
+        for item in items where owners.contains(groups.row(of: item.id)) {
+            iconApps[groups.row(of: item.id)] = item.id
         }
     }
 
-    /// Whether Settings offers the pause: only once macOS has dropped an app's icon.
-    var offersPauseForAppsMacOSHides: Bool {
-        !settings.rememberedAppsMacOSHides.isEmpty
-    }
-
-    /// Whether `item` is an app Ice learned that macOS drops, so Settings offers to forget it.
-    /// An added app's row stands for its helpers too, which may be the bundle Ice learned.
-    func isAppMacOSHides(_ item: MenuBarItem) -> Bool {
-        !settings.bundles(of: item).isDisjoint(with: settings.rememberedAppsMacOSHides.keys)
-    }
-
-    /// Whether `item` (or, for an added app, one of its helpers) shows only because hiding is
-    /// paused for it.
-    func isPausingHiding(_ item: MenuBarItem) -> Bool {
-        !settings.bundles(of: item).isDisjoint(with: pausedFor)
-    }
-
-    /// What Forget on `item`'s row forgets: each of its bundles Ice learned or pauses for, so an
-    /// added app's helper is forgotten from the app's row.
-    func forgetTargets(for item: MenuBarItem) -> [MenuBarItem] {
-        settings.bundles(of: item)
-            .filter { settings.rememberedAppsMacOSHides[$0] != nil || pausedFor.contains($0) }
-            .sorted()
-            .compactMap { MenuBarItem(id: "bundle:\($0)", name: item.name) }
-    }
-
-    var pausesHidingForAppsMacOSHides: Bool {
-        get { settings.pausesHidingForAppsMacOSHides }
-        set { change { $1.pausesHidingForAppsMacOSHides = newValue } }
+    /// The items set to Show that the user turned off in System Settings and that get a row for
+    /// it: the running apps, and what has a place in the list.
+    private var switchedOffItems: Set<String> {
+        let off = currentNotes().filter { $0.value == .offInSystemSettings }.keys
+        guard !off.isEmpty else {
+            return []
+        }
+        let running = Set(currentRunningApps().map(\.bundle))
+        let places = Set(settings.order)
+        return Set(off.filter { id in
+            guard let item = MenuBarItem(id: id, name: "") else {
+                return false
+            }
+            return places.contains(id) || item.bundleIdentifier.map(running.contains) ?? false
+        })
     }
 
     /// The items Settings lists, in order.
-    /// Remembered and paused apps are listed even when not on screen, so each has its Forget.
     var listedItems: [MenuBarItem] {
         settings.listedItems(
             discovered: discovered,
-            hiddenByMacOS: macOSHidesItemIDs,
-            pendingShown: Set(pendingShown.keys)
+            switchedOff: switchedOffItems,
+            pendingShown: Set(pendingShown.keys),
+            groups: currentGroups()
         )
     }
 
@@ -362,36 +356,18 @@ final class SettingsModel {
             in: profile,
             settings: settings,
             discovered: discovered,
-            hiddenByMacOS: macOSHidesItemIDs,
-            pendingShown: settings.hidden.union(pendingShown.keys)
+            switchedOff: switchedOffItems,
+            pendingShown: settings.hidden.union(pendingShown.keys),
+            groups: currentGroups()
         )
     }
 
-    /// The items macOS hides now, plus the apps Ice remembers for it and the ones hiding is
-    /// paused for.
-    private var macOSHidesItemIDs: Set<String> {
-        hiddenByMacOS
-            .union(settings.rememberedAppsMacOSHides.keys.map { "bundle:\($0)" })
-            .union(pausedFor.map { "bundle:\($0)" })
-    }
-
-    /// Whether `item`'s row gives the cause: Ice remembers that macOS removes its icon. While the
-    /// pause is on, only the saved list says so, so the row never claims what the pause doesn't act
-    /// on. While it is off nothing is learned, so what the last read saw counts too.
-    func isHiddenByMacOS(_ item: MenuBarItem) -> Bool {
-        guard !isHidden(item) else {
-            return false
-        }
-        return isAppMacOSHides(item) || !settings.pausesHidingForAppsMacOSHides
-            && settings.bundles(of: item).contains { hiddenByMacOS.contains("bundle:\($0)") }
-    }
-
     func isHidden(_ item: MenuBarItem) -> Bool {
-        settings.isHidden(item.id)
+        visibility(of: item) != .show
     }
 
     func visibility(of item: MenuBarItem) -> ItemVisibility {
-        settings.visibility(of: item.id)
+        settings.grouped(by: currentGroups()).visibility(of: item.id)
     }
 
     /// Every Show, Hide and Invisible choice comes through here. `profile` is the one whose rows
@@ -399,27 +375,103 @@ final class SettingsModel {
     /// the profile is gone, or when the item became an added app's helper: it has no row then to
     /// show it again.
     func setVisibility(_ visibility: ItemVisibility, for item: MenuBarItem, in profile: Profile.ID) {
-        change { book, settings in
-            let isHelper = item.bundleIdentifier.map { settings.helperOwners[$0] != nil } ?? false
-            guard !isHelper, let set = book.profile(profile)?.set else {
+        setVisibility(visibility, for: item.id, movingBy: nil, in: profile)
+    }
+
+    /// Applies a change made in the strips or the list as one change: a new choice, a new place,
+    /// or both.
+    func apply(_ change: StripsChange) {
+        guard let place = change.place else {
+            if let move = change.move {
+                self.move(move)
+            }
+            return
+        }
+        setVisibility(place.visibility, for: change.item, movingBy: change.move, in: change.profile)
+    }
+
+    private func setVisibility(_ visibility: ItemVisibility, for id: String, movingBy move: ProfileMove?, in profile: Profile.ID) {
+        let isHelper = MenuBarItem(id: id, name: "")?.bundleIdentifier.map { settings.helperOwners[$0] != nil } ?? false
+        guard !isHelper, book.profile(profile) != nil else {
+            return
+        }
+        let rows = stripIDs(in: profile)
+        // A drop next to an item that is gone: nothing happens, not half of it.
+        if let move, move.applied(to: rows) == nil {
+            return
+        }
+        if visibility == .show, profile == book.active {
+            onShowByHand(id)
+        }
+        let groups = currentGroups()
+        changeByHand { book, _ in
+            guard let set = book.profile(profile)?.set else {
                 return
             }
-            book.replaceSet(of: profile, with: set.setting([item.id: visibility], addedApps: book.addedApps))
+            let choices = set.stored([id: visibility], in: groups)
+            book.replaceSet(of: profile, with: set.setting(choices, addedApps: book.addedApps))
+            if let move {
+                book.placeIceIcon(in: profile)
+                book.move(move, within: rows)
+            }
         }
     }
 
     /// Applies a move in a profile's Settings list. Nothing changes when the profile, the item or
     /// its new neighbour is gone.
     func move(_ move: ProfileMove) {
-        let rows = listedItems(in: move.profile).map(\.id)
-        change { book, _ in book.move(move, within: rows) }
+        let ids = stripIDs(in: move.profile)
+        let namesIceIcon = move.item == Self.iceIconID || move.place == .before(Self.iceIconID)
+            || move.place == .after(Self.iceIconID)
+        // The Ice icon counts only once it has a place, or when the move is about it.
+        let hasPlace = book.profile(move.profile)?.set.order.contains(Self.iceIconID) ?? false
+        let rows = namesIceIcon || hasPlace ? ids : ids.filter { $0 != Self.iceIconID }
+        changeByHand { book, _ in
+            if namesIceIcon {
+                book.placeIceIcon(in: move.profile)
+            }
+            book.move(move, within: rows)
+        }
+    }
+
+    /// The id the Ice icon has in a profile's order. It is no item: it has no row and no choice,
+    /// and older versions pass over it.
+    nonisolated static let iceIconID = "bundle:\(Constants.bundleIdentifier)"
+
+    /// The ids of a profile's rows with the Ice icon among them, in the profile's order. Without a
+    /// place of its own yet, the Ice icon comes last, at the right end.
+    func stripIDs(in profile: Profile.ID) -> [String] {
+        let order = book.profile(profile)?.set.order ?? []
+        return order.placingIceIcon(among: listedItems(in: profile).map(\.id))
+    }
+
+    /// The shown items of the profile that is on take the order of `realOrder`, the ids from left
+    /// to right as they are in the menu bar. Hidden items, and what isn't in it, keep their places.
+    func takeOrder(_ realOrder: [String]) {
+        let groups = currentGroups()
+        change { book, _ in
+            let active = book.active
+            if realOrder.contains(Self.iceIconID) {
+                book.placeIceIcon(in: active)
+            }
+            guard let set = book.profile(active)?.set else {
+                return
+            }
+            let hidden = set.grouped(by: groups).hidden
+            let places = Set(set.order)
+            var seen = Set<String>()
+            let arrangement = realOrder.map(groups.row).filter {
+                places.contains($0) && !hidden.contains($0) && seen.insert($0).inserted
+            }
+            book.replaceSet(of: active, with: set.reordered(arrangement))
+        }
     }
 
     /// Applies a move in the Ice Bar, which shows only part of the list: every other item keeps its
     /// place. Nothing changes when the profile, the item or its new neighbour is gone.
     func moveInIceBar(_ move: ProfileMove) {
         let rows = iceBarItems(in: move.profile).map(\.id)
-        change { book, _ in book.move(move, within: rows) }
+        changeByHand { book, _ in book.move(move, within: rows) }
     }
 
     /// What the Ice Bar shows: the hidden items, in order, whose app is running.
@@ -430,17 +482,24 @@ final class SettingsModel {
     /// What the Ice Bar shows while `profile` is on.
     private func iceBarItems(in profile: Profile.ID) -> [MenuBarItem] {
         book.settings(settings, showing: profile)?
-            .iceBarItems(discovered: discovered, runningBundles: Self.runningBundles()) ?? []
+            .iceBarItems(discovered: discovered, runningBundles: Self.runningBundles(), groups: currentGroups()) ?? []
     }
 
-    /// The item the Ice Bar opens for `item` (an added app's icon may come from a helper).
+    /// The item the Ice Bar opens for `item` (a row's icon may come from a helper).
     func revealTarget(for item: MenuBarItem) -> MenuBarItem {
-        settings.revealTarget(for: item, runningBundles: Self.runningBundles())
-    }
-
-    /// Whether macOS keys `item`'s app by name, so the Ice Bar can't show it and says so.
-    func isKeyedByName(_ item: MenuBarItem) -> Bool {
-        settings.isKeyedByName(item, runningBundles: Self.runningBundles())
+        let running = Self.runningBundles()
+        let target = settings.revealTarget(for: item, runningBundles: running)
+        let members = currentGroups().members(of: item.id)
+        guard target == item, members.count > 1 else {
+            return target
+        }
+        let open = members.filter { member in
+            MenuBarItem(id: member, name: "")?.bundleIdentifier.map(running.contains) ?? false
+        }
+        guard let app = iconApps[item.id].flatMap({ open.contains($0) ? $0 : nil }) ?? open.first else {
+            return item
+        }
+        return MenuBarItem(id: app, name: item.name) ?? item
     }
 
     /// Brings DragonKit's language in line with the stored one. Called at launch, before any
@@ -504,7 +563,7 @@ final class SettingsModel {
         }
         let onScreen = Set(discovered.compactMap(\.bundleIdentifier))
         guard
-            hasDiscovered, !settings.isHidden(item.id), pendingShown[item.id] == nil,
+            hasDiscovered, !isHidden(item), switchNote(of: item) != .offInSystemSettings, pendingShown[item.id] == nil,
             app.bundles(of: bundle).isDisjoint(with: onScreen)
         else {
             return nil

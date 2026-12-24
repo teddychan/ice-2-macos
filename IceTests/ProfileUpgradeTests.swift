@@ -85,13 +85,18 @@ final class ProfileUpgradeTests {
 
     @Test func anUpgradeAsksTheMenuBarToHideWhatItHid() throws {
         put(Settings332Fixture.addedApps)
-        let running: Set<String> = ["com.example.studio.agent", "com.example.vault", "com.example.clock", "com.example.notes"]
+        let bundles = ["com.example.studio.agent", "com.example.vault", "com.example.clock", "com.example.notes"]
 
         let model = launch()
 
-        let configuration = try #require(HidingPolicy.configuration(hidden: model.settings.hidden, runningBundles: running))
-        #expect(configuration.bundles.filter { $0.hasPrefix("com.example.") }.sorted() == ["com.example.clock", "com.example.notes"])
-        #expect(Set(configuration.systemItems) == Set(0...8))
+        let mac = FakeMac()
+        mac.noteSuite = suite
+        mac.allowSwitches(bundles)
+        let controller = mac.controller(model: model, client: FakeMenuBarAgent().client())
+        controller.start()
+        defer { controller.quit() }
+        #expect(bundles.filter { mac.isOn($0) == true } == ["com.example.clock", "com.example.notes"])
+        #expect(mac.writes == ["apps"], "and no item of macOS's own")
     }
 
     /// An older build may have hidden an added app without its helpers.
@@ -208,19 +213,20 @@ final class ProfileUpgradeTests {
         #expect(launch().book == model.book)
     }
 
-    /// Ice learned the helper in this version, which gives an added app's helper no place. Once
-    /// 3.3.2 removed the app, the helper is a row of its own.
+    /// An added app's helper has no place. Once 3.3.2 removed the app, the helper is a row of its own,
+    /// here because it is off in System Settings.
     @Test(arguments: [true, false])
-    func aLearnedHelperOfAnAppVersion332RemovedHasAPlaceInEveryProfile(inTheProfileThatIsOn isOn: Bool) throws {
+    func aHelperOfAnAppVersion332RemovedHasAPlaceInEveryProfile(inTheProfileThatIsOn isOn: Bool) throws {
         let before = try upgradedWithWorkOn()
         let helper = try #require(MenuBarItem(id: "bundle:com.example.studio.agent", name: ""))
-        before.recordAppsMacOSHides(learned: ["com.example.studio.agent": "1"], forgotten: [])
+        #expect(before.book.addedApps["com.example.studio"] != nil)
         save332 {
             $0.addedApps["com.example.studio"] = nil
             $0.hidden.subtract([studioID] + studioHelperIDs)
         }
 
         let model = launch()
+        model.currentNotes = { [helper.id: .offInSystemSettings] }
 
         let profile = isOn ? model.book.active : normal
         #expect(model.book.active != normal)
@@ -244,22 +250,20 @@ final class ProfileUpgradeTests {
         #expect(rows() == [last] + listed.dropLast())
 
         model.setVisibility(.hide, for: helper, in: profile)
-        model.forgetAppMacOSHides("com.example.studio.agent")
+        model.currentNotes = { [:] }
         #expect(hiddenWithoutRow() == [], "nothing could show it again")
         #expect(launch().book == model.book)
     }
 
-    /// The helper is hidden and no longer remembered when 3.4.0 opens again.
-    @Test func aHelperHiddenAndForgottenIn332AfterItsAppWasRemovedKeepsARow() throws {
+    /// The helper is hidden when 3.4.0 opens again.
+    @Test func aHelperHiddenIn332AfterItsAppWasRemovedKeepsARow() throws {
         let before = try upgradedWithWorkOn()
         let work = before.book.active
         let helperID = "bundle:com.example.studio.agent"
-        before.recordAppsMacOSHides(learned: ["com.example.studio.agent": "1"], forgotten: [])
         save332 {
             $0.addedApps["com.example.studio"] = nil
             $0.hidden.subtract([studioID] + studioHelperIDs)
             $0.hidden.insert(helperID)
-            $0.appsMacOSHides = [:]
         }
 
         let model = launch()
@@ -278,7 +282,8 @@ final class ProfileUpgradeTests {
     }
 
     /// Before the update, 3.3.2 learned Radio's helper as an item of its own, then Radio was added,
-    /// which took the helper's place, and removed. Perhaps the helper was then hidden and forgotten.
+    /// which took the helper's place, and removed. If the helper was then hidden, it needs a row. If
+    /// it was only learned, nothing about it is to be shown any more.
     @Test(arguments: [true, false], [true, false])
     func aHelper332LeftWithoutAPlaceHasOneAfterTheFirstRead(
         inTheProfileThatIsOn isOn: Bool, isHiddenAndForgotten: Bool
@@ -298,7 +303,7 @@ final class ProfileUpgradeTests {
 
         model.update(discovered: [sound])
 
-        #expect(model.listedItems(in: profile).map(\.id).contains(helperID))
+        #expect(model.listedItems(in: profile).map(\.id).contains(helperID) == isHiddenAndForgotten)
         #expect(set(profile, in: model)?.visibility(of: helperID) == (isHiddenAndForgotten ? .hide : .show))
         #expect(model.rowProblems(in: profile) == [])
         #expect(launch().rowProblems(in: profile) == [])
@@ -310,12 +315,15 @@ final class ProfileUpgradeTests {
         let work = before.book.active
         let helper = try #require(MenuBarItem(id: "bundle:com.example.radio.agent", name: "Radio"))
         before.update(discovered: [sound, helper])
-        before.recordAppsMacOSHides(learned: ["com.example.radio.agent": "1"], forgotten: [])
         save332 {
             $0.order = $0.order.map { $0 == helper.id ? "bundle:com.example.radio" : $0 }
         }
 
         let model = launch()
+        model.currentNotes = { [helper.id: .offInSystemSettings] }
+        model.currentRunningApps = {
+            [RunningApp(bundle: "com.example.radio.agent", path: "/nowhere/Radio.app", name: "Radio", hasDockIcon: false)]
+        }
         model.update(discovered: [sound])
 
         #expect(set(work, in: model)?.order.last == helper.id)

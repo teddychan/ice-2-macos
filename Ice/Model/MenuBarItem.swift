@@ -7,9 +7,8 @@ import Foundation
 
 /// One entry in the menu bar that Ice can hide.
 ///
-/// macOS 27's assessment mode filters by process, so an item is a whole app (all of its icons
-/// share one setting) or one of the system items assessment mode can hide on its own. The clock,
-/// Control Center, MenuBarAgent and Ice itself are never items.
+/// macOS has one switch for all icons of an app, so an item is a whole app or one of the system
+/// items Ice knows. The clock, Control Center, MenuBarAgent and Ice itself are never items.
 struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
     /// `bundle:<bundle id>` for an app, `system:<n>` for a system item.
     let id: String
@@ -19,8 +18,9 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
     /// Launch Services doesn't know it. Nil for every other item.
     var appPath: String?
 
-    /// The assessment-mode numbers of the system items, in their order. 2 (Clock) and
-    /// 8 (Control Center) can't be hidden independently, so they are never items.
+    /// The numbers of the system items in stored ids, in their order. They come from the restriction
+    /// 3.3.2 and older hid with, and stay so that every choice does. 2 (Clock) and 8 (Control
+    /// Center) have no switch, so they are never items.
     static let systemKeys = [
         0: "battery", 1: "bluetooth", 3: "displays", 4: "keyboard",
         5: "sound", 6: "wifi", 7: "screenMirroring",
@@ -31,21 +31,6 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
         "battery": 0, "bluetooth": 1, "display": 3, "displays": 3, "keyboard": 4,
         "sound": 5, "volume": 5, "wifi": 6, "screen-mirroring": 7, "screenmirroring": 7,
     ]
-
-    /// Whether `identifier` is a Control Center icon that macOS hides whenever Ice hides anything.
-    ///
-    /// Assessment mode allows system items only by number, and macOS 27's
-    /// `MBSystemItemIdentifier` has just the 9 that ``HidingPolicy/allSystemItems`` lists.
-    /// Every other `com.apple.menuextra.*` icon (Focus, Audio and Video Controls, …) has no
-    /// number, so no assertion can allow it.
-    static func isHiddenByMacOSWhileHiding(identifier: String) -> Bool {
-        let prefix = "com.apple.menuextra."
-        guard identifier.hasPrefix(prefix) else {
-            return false
-        }
-        let suffix = identifier.dropFirst(prefix.count).lowercased()
-        return suffix != "clock" && suffix != "controlcenter" && systemIdentifierSuffixes[suffix] == nil
-    }
 
     /// An item from a MenuBarAgent snapshot row: an owning app's bundle id, or a system
     /// extra's accessibility identifier.

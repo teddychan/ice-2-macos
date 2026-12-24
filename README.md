@@ -4,9 +4,8 @@
     <p><strong>Menu bar management for macOS</strong></p>
 </div>
 
-Ice 2 hides the menu bar items you don't need. Each item is either shown or hidden, and
-the hidden ones wait in the Ice Bar, a small panel under the Ice icon. Click an item there to
-open its menu.
+Ice 2 hides the menu bar items you don't need. Hidden items wait in the Ice Bar, a small panel
+under the Ice icon. Click an item there to open its menu.
 
 [![Download](https://img.shields.io/badge/download-latest-brightgreen?style=flat-square)](https://github.com/teddychan/ice-2-macos/releases/latest)
 ![Platform](https://img.shields.io/badge/platform-macOS-blue?style=flat-square)
@@ -34,6 +33,8 @@ open its menu.
 - An Apple Silicon Mac.
 - Accessibility permission. Ice 2 uses it to find menu bar items and to open an item's menu
   from the Ice Bar. Until it is granted, nothing is hidden.
+- To hide apps, one file that you choose once. To change the order of the menu bar, a second file.
+  See [The two files](#the-two-files). Ice 2 doesn't need Full Disk Access.
 
 ## Install
 
@@ -51,7 +52,15 @@ unzipped app into your `Applications` folder.
 
 ### Uninstall
 
-Quit Ice 2 before uninstalling.
+The easiest way is **Settings ▸ Uninstall**. It turns every icon Ice 2 hid back on before it deletes
+anything.
+
+To uninstall another way, open Ice 2 and quit it first, so that it turns your icons back on. This
+matters most after a crash. If icons are still missing afterwards, see
+[Icons are missing after a crash](#icons-are-missing-after-a-crash).
+
+The order of the menu bar stays as it is. If you want the order from before Ice 2 changed it, click
+**Put Back…** in **Settings ▸ Permissions** before you uninstall.
 
 If you installed with Homebrew:
 
@@ -61,7 +70,7 @@ brew uninstall --cask teddychan/tap/ice-2
 
 If you installed manually, delete `Ice 2.app` from your `Applications` folder.
 
-To also remove Ice 2 settings and cached data:
+To also remove Ice 2 settings and cached data, once your icons are back:
 
 ```sh
 rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
@@ -74,12 +83,15 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
 ## Features
 
 > [!NOTE]
-> Ice 2 is an independent, open-source fork of [Ice](https://github.com/jordanbaird/Ice) — the menu bar manager originally created by [Jordan Baird](https://github.com/jordanbaird) — now actively maintained by [Teddy Chan](https://github.com/teddychan) and carried forward to support modern macOS. Download the latest release [here](https://github.com/teddychan/ice-2-macos/releases/latest) and see the roadmap below for upcoming features.
+> Ice 2 is an independent, open-source fork of [Ice](https://github.com/jordanbaird/Ice), the menu bar manager originally created by [Jordan Baird](https://github.com/jordanbaird). It is now actively maintained by [Teddy Chan](https://github.com/teddychan) and carried forward to support modern macOS. Download the latest release [here](https://github.com/teddychan/ice-2-macos/releases/latest).
 
-- Show or Hide each menu bar item. On macOS 27 this applies to a whole app: all of an app's
-  icons are shown or hidden together.
+- Show, Hide or Invisible for each menu bar item. Hidden items wait in the Ice Bar. Invisible ones
+  are in neither place. All icons of an app go together.
+- Hiding uses the switches macOS has under **System Settings ▸ Menu Bar**, so only the icons you
+  choose go away.
 - The Ice Bar: click the Ice icon to see the hidden items, and click one to open its menu.
-- One order for the Ice Bar and Settings; drag in either to change it.
+- Your order in the menu bar: drag icons in Settings and the menu bar follows. It never takes the
+  mouse.
 - Profiles: named sets of Show, Hide and Invisible choices, each with its own order. Switch between
   them in Settings or from the Ice icon's right-click menu.
 - Launch at login, Settings in eight languages, and a switch to hide the Ice icon from the
@@ -95,20 +107,62 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
   long as its menu is open, so the menu opens at the item's own place in the menu bar.
 - **Right-click** the Ice icon for About, Check for Updates, Settings and Quit, and to switch
   profiles once you have made one.
-- Choose Show or Hide for each item in **Settings ▸ General**. New apps start as Show.
+- **Settings ▸ General** shows your menu bar as three strips: Shown, Hidden and Invisible. Drag an
+  icon to another strip to hide or show it, or within a strip to change its place. Click an icon to
+  see its name and its choices. **List** shows the same items as rows.
+- **From the keyboard:** Tab goes to a strip and the arrow keys go to an icon. Option-Command-Left and
+  Option-Command-Right move it. In the list, use Option-Command-Up and Option-Command-Down.
+  VoiceOver can move and hide items too.
+- New apps start as Show. You can change that with **Default for new items**.
 - Make a profile in **Settings ▸ Profiles**. It starts as a copy of the choices you have now. The
   choices you already had are called Default. Click **Use this** next to a profile to turn it on.
   While a profile other than Default is on, changes in General are saved in that profile.
-- Ice 2 can't change the order of the menu bar itself. **Command-drag** hidden apps next to the
-  Ice icon so their menus open close by.
-- The clock and Control Center can't be hidden on macOS 27, so they aren't listed.
-- Quitting Ice 2 shows every item again.
+- The order changes only when you change it or turn on a profile. If icons are moved outside Ice 2,
+  General says so and you choose which order to keep.
+- The clock and Control Center always stay at the right end and can't be hidden.
+- Some items can't be hidden, because macOS has no switch for them. They stay in the menu bar, and
+  Settings says so.
+- An icon you turned off yourself in System Settings stays off until you turn it on.
+- Quitting Ice 2 turns the icons it hid back on. The order stays.
+
+### The two files
+
+macOS protects these files, so you choose each one yourself in a file window. Ice 2 opens the window
+only when you click **Allow…** and then **Continue**, and it accepts only the file it asks for.
+
+| File | What Ice 2 changes | Without it |
+|---|---|---|
+| `group.com.apple.controlcenter.plist` | The on and off switch of each app you hide | Apps can't be hidden. macOS items such as Wi-Fi still can. |
+| `com.apple.MenuBar.plist` | The places of your icons | The menu bar keeps its order. Hiding and the order in the Ice Bar still work. |
+
+The first file also lists apps that had a menu bar icon in the past. Ice 2 reads both files on your
+Mac and sends nothing anywhere.
+
+Before it first changes the order, Ice 2 saves the order you had. **Put Back…** in
+**Settings ▸ Permissions** restores it.
 
 ## Troubleshooting
 
 If nothing hides, check that Ice 2 still has Accessibility permission in
 **System Settings ▸ Privacy & Security ▸ Accessibility**. Settings ▸ General says when hiding
-is off and why.
+is off and why. If it asks for a file, click **Allow…** and choose the file it names.
+
+### Icons are missing after a crash
+
+If Ice 2 crashes, is force quit or the power fails, the icons it hid stay hidden. Open Ice 2 again. It
+knows which icons it turned off, and turns them back on when you quit it.
+
+If you no longer have Ice 2, turn the icons on yourself: open **System Settings ▸ Menu Bar** and
+switch on each app and item you want to see.
+
+### How do I go back to an older version?
+
+1. Open 3.4.0, also if it crashed before.
+2. In **Settings ▸ Profiles**, turn on **Default**. An older version uses the choices of the profile
+   that was on.
+3. If you want the old order of the menu bar, click **Put Back…** in **Settings ▸ Permissions**.
+4. Quit Ice 2 from the Ice icon's right-click menu. Your icons come back.
+5. Install the older version.
 
 ### Why does Ice 2 3.0 require macOS 27?
 
@@ -134,14 +188,15 @@ updating keeps working.
 Yes. Open **Settings ▸ Backup & Restore** and choose a backup folder. **Back Up Now** saves
 every setting: launch at login, the language, whether the Ice icon shows in the menu bar, which
 items are shown or hidden, their order, and your profiles. Restore any backup with one click;
-Ice 2 relaunches to apply it.
+Ice 2 relaunches to apply it. A restore doesn't move icons in the menu bar.
 
 To **sync across Macs** or move to a new Mac, point the backup folder at a synced location such
 as Dropbox, iCloud Drive, or Google Drive, then restore the backup on the other Mac.
+Permission to open the two files isn't in a backup, so choose them again there.
 
 ## Building from source
 
-Ice 2 is a plain Xcode project — no package manager step is required.
+Ice 2 is a plain Xcode project. No package manager step is required.
 
 1. Clone the repo and open `Ice.xcodeproj` in Xcode 26 or later (the project targets
    the macOS 26 SDK and builds for arm64).
@@ -199,11 +254,11 @@ touches Swift files.
 
 The unit tests live in `IceTests/` and are written with Swift Testing. They cover the parts
 of Ice 2 that need no permissions: which entries count as items, how discovered items and saved
-settings combine into the list, the shared order, the hiding configuration, the Ice Bar's
-placement, the upgrade from 2.x, settings persistence, localization coverage, the uninstaller's
-configuration and the bundled notices. Hiding, the Ice Bar and opening an item's menu need a
-live macOS 27 menu bar and granted Accessibility, so they are checked by hand (see the manual
-list in [the 3.0.0 spec](docs/superpowers/specs/2026-11-07-ice-2-v3-design.md#testing)). CI runs
+settings combine into the list, which switches to turn and which to hand back, the order, profiles,
+the Ice Bar's placement, the upgrade from 2.x, settings persistence, localization coverage, the uninstaller's
+configuration and the bundled notices. The tests use made-up files and never touch the menu bar
+settings of your Mac. Hiding, the order and opening an item's menu need a live macOS 27 menu bar, so
+they are checked by hand with [the screen checklist](docs/testing/gui-smoke.md). CI runs
 the suite on every pull request. GitHub Actions sets `CI=true`, which makes the Debug
 configuration sign ad hoc, so CI needs no certificate; a local run signs with "ClipMenu Dev"
 (see above) and needs no Apple Development certificate.
@@ -225,7 +280,7 @@ xcodebuild test -project Ice.xcodeproj -scheme Ice \
 Issues and pull requests are welcome.
 
 - Read the [Code of Conduct](CODE_OF_CONDUCT.md) before taking part.
-- Check [FREQUENT_ISSUES.md](FREQUENT_ISSUES.md) first — several common reports are
+- Check [FREQUENT_ISSUES.md](FREQUENT_ISSUES.md) first. Several common reports are
   already answered there.
 - Keep the build lint-clean; CI runs SwiftLint in strict mode.
 - Release mechanics (tagging, signing, notarization, the Sparkle appcast, and the

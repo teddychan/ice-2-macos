@@ -43,15 +43,12 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// The last name seen for each item, so an app that isn't running stays readable.
     var names: [String: String] = [:]
 
-    /// Whether Ice stops hiding while an app in ``appsMacOSHides`` is running, so that app's
-    /// icon shows (and every hidden item with it). On by default: an icon macOS drops is
-    /// worse than hidden items showing for a while.
+    /// Not used since 3.4.0. Up to 3.3.2 it paused hiding while an app in ``appsMacOSHides`` ran.
+    /// Kept and written back as it was, so an older version finds it again.
     var pausesHidingForAppsMacOSHides = true
 
-    /// The apps whose icons macOS was seen to drop while Ice hid other items (see
-    /// ``MacOSHiddenApps``): bundle identifier → the build that showed it (versions and code
-    /// signature, see `MenuBarController.build(of:)`). Remembered across launches, because once
-    /// Ice hides it can no longer see a newly launched one; forgotten when the build changes.
+    /// Not used since 3.4.0. Up to 3.3.2 it held the apps whose icons macOS dropped while Ice hid
+    /// others: bundle identifier → build. Kept and written back as it was, too.
     var appsMacOSHides: [String: String] = [:]
 
     /// The export that ``hidden``, ``invisible``, ``order`` and ``addedApps`` came from (see
@@ -78,16 +75,18 @@ extension IceSettings {
 
 extension IceSettings {
     /// Adds newly discovered items to the end of the order (see ``addNew(_:)``) and records
-    /// each app's current name.
-    mutating func merge(discovered: [MenuBarItem]) {
+    /// each app's current name. An app in `groups` joins as the row it belongs to.
+    mutating func merge(discovered: [MenuBarItem], groups: ItemGroups = .none) {
         // A helper's item is its added app's, which keeps the name it was added with.
         let owners = helperOwners
         recordIconBundles(discovered: discovered, owners: owners)
+        placeRows(of: groups)
         var known = Set(order)
         for original in discovered {
             let item = canonical(original, owners: owners)
-            if known.insert(item.id).inserted {
-                addNew(item.id)
+            let row = groups.row(of: item.id)
+            if known.insert(row).inserted {
+                addNew(row)
             }
             if let bundle = original.bundleIdentifier, owners[bundle] == nil, !item.name.isEmpty, names[item.id] != item.name {
                 names[item.id] = item.name
@@ -106,35 +105,42 @@ extension IceSettings {
     }
 
     /// The items Settings lists, in order: everything on screen now, plus hidden items whose
-    /// app isn't running so they can still be shown again, plus the items macOS hides on its
-    /// own (`hiddenByMacOS`, see ``MacOSHiddenApps``). A shown app that quit drops out of the
-    /// list but keeps its place in the order for when it returns. An id in `pendingShown` (just
-    /// set to Show, so no longer hidden and absent from the last read, which began while it was
-    /// hidden) stays listed until a later read confirms or rejects it.
+    /// app isn't running so they can still be shown again, plus the items the user turned off in
+    /// System Settings (`switchedOff`). A shown app that quit drops out of the list but keeps its
+    /// place in the order for when it returns. An id in `pendingShown` (just set to Show, so no
+    /// longer hidden and absent from the last read, which began while it was hidden) stays listed
+    /// until a later read confirms or rejects it. The apps of a row in `groups` are listed once.
     func listedItems(
         discovered: [MenuBarItem],
-        hiddenByMacOS: Set<String> = [],
-        pendingShown: Set<String> = []
+        switchedOff: Set<String> = [],
+        pendingShown: Set<String> = [],
+        groups: ItemGroups = .none
     ) -> [MenuBarItem] {
+        let settings = grouped(by: groups)
         let owners = helperOwners
         let present = Dictionary(
-            discovered.map { canonical($0, owners: owners) }.map { ($0.id, $0) },
+            discovered.map { canonical($0, owners: owners) }.map { row(of: $0, in: groups) }.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        // An app macOS hides may never have been on screen for Ice to order it.
-        let unordered = hiddenByMacOS.subtracting(order).sorted()
+        let switchedOff = Set(switchedOff.map(groups.row))
+        let pendingShown = Set(pendingShown.map(groups.row))
+        // An app that is off may never have been on screen for Ice to order it.
+        let unordered = switchedOff.subtracting(order).sorted()
         // A helper of an added app is listed as that app, never as a row of its own.
         let helpers = Set(owners.keys.map { "bundle:\($0)" })
+        let places = Set(order)
         var listed = Set<String>()
-        return (order + unordered).compactMap { id in
-            guard !helpers.contains(id), listed.insert(id).inserted else {
+        return (order + unordered).compactMap { place in
+            let id = groups.row(of: place)
+            // A row stands at its own app's place, and at its helper's only when it has none.
+            guard id == place || !places.contains(id), !helpers.contains(id), listed.insert(id).inserted else {
                 return nil
             }
             if let item = present[id] {
                 return item
             }
             // An added app stays listed, running or not, until it is removed.
-            guard hidden.contains(id) || hiddenByMacOS.contains(id) || pendingShown.contains(id)
+            guard settings.hidden.contains(id) || switchedOff.contains(id) || pendingShown.contains(id)
                 || addedApp(for: id) != nil
             else {
                 return nil
@@ -143,13 +149,29 @@ extension IceSettings {
         }
     }
 
+    /// The item as the row it belongs to.
+    private func row(of item: MenuBarItem, in groups: ItemGroups) -> MenuBarItem {
+        let id = groups.row(of: item.id)
+        guard id != item.id else {
+            return item
+        }
+        return MenuBarItem(id: id, name: names[id] ?? item.name).map(withAddedPath) ?? item
+    }
+
     /// What the Ice Bar shows: the hidden items, in order, that still have something to open.
     /// Hidden items are absent from MenuBarAgent's tree, so for an app the sign is that it is
     /// running; a system item is always there.
-    func iceBarItems(discovered: [MenuBarItem], runningBundles: Set<String>) -> [MenuBarItem] {
-        listedItems(discovered: discovered).filter { item in
-            hidden.contains(item.id) && !invisible.contains(item.id)
-                && isRunning(item, runningBundles: runningBundles)
+    func iceBarItems(
+        discovered: [MenuBarItem],
+        runningBundles: Set<String>,
+        groups: ItemGroups = .none
+    ) -> [MenuBarItem] {
+        let settings = grouped(by: groups)
+        return listedItems(discovered: discovered, groups: groups).filter { item in
+            settings.visibility(of: item.id) == .hide
+                && groups.members(of: item.id).contains { member in
+                    MenuBarItem(id: member, name: "").map { isRunning($0, runningBundles: runningBundles) } ?? false
+                }
         }
     }
 
@@ -169,57 +191,6 @@ extension IceSettings {
     /// Sets Hide (`true`) or Show (`false`). Kept for the two-way callers and tests.
     mutating func setHidden(_ isHidden: Bool, for id: String) {
         setVisibility(isHidden ? .hide : .show, for: id)
-    }
-}
-
-// MARK: Apps macOS hides
-
-extension IceSettings {
-    /// Applies one read's verdict: `learned` maps each newly proven app to its build, and
-    /// `forgotten` lists apps to drop.
-    mutating func recordAppsMacOSHides(learned: [String: String], forgotten: Set<String> = []) {
-        // A learned app joins the order (if it isn't there yet) so Settings can list and move it.
-        // It may be learned before discovery ever ordered it, so it takes the new-item default
-        // here; set to Hide, it is hidden rather than pausing hiding (see appsThatPauseHiding).
-        // Ice itself is never kept, also when an older build saved it or a caller passes it.
-        let learned = learned.filter { !MacOSHiddenApps.isIce($0.key) }
-        for bundle in learned.keys.sorted() where !order.contains("bundle:\(bundle)") {
-            addNew("bundle:\(bundle)")
-        }
-        var updated = appsMacOSHides.merging(learned) { _, new in new }.filter { !MacOSHiddenApps.isIce($0.key) }
-        for bundle in forgotten {
-            updated[bundle] = nil
-        }
-        if updated != appsMacOSHides {
-            appsMacOSHides = updated
-        }
-    }
-
-    /// The remembered apps Ice acts on: ``appsMacOSHides`` without Ice itself, which an older
-    /// build may have saved.
-    var rememberedAppsMacOSHides: [String: String] {
-        appsMacOSHides.filter { !MacOSHiddenApps.isIce($0.key) }
-    }
-
-    /// The learned apps whose running build differs from the one that showed the bug: that
-    /// evidence says nothing about the new build. `runningBuilds` maps a running app to its build.
-    func staleAppsMacOSHides(runningBuilds: [String: String]) -> Set<String> {
-        Set(rememberedAppsMacOSHides.compactMap { bundle, build in
-            runningBuilds[bundle].flatMap { $0 == build ? nil : bundle }
-        })
-    }
-
-    /// The running apps that pause hiding: none unless the setting is on, only learned apps
-    /// running the build that showed the bug, and never an app set to Hide, since hiding that
-    /// one is what the user asked for. `suspects` (see ``MacOSHiddenApps/suspects``) pause too,
-    /// so Ice can check that their icon comes back.
-    func appsThatPauseHiding(runningBuilds: [String: String], suspects: Set<String> = []) -> Set<String> {
-        guard pausesHidingForAppsMacOSHides else {
-            return []
-        }
-        let learned = rememberedAppsMacOSHides.compactMap { bundle, build in runningBuilds[bundle] == build ? bundle : nil }
-        return Set(learned).union(suspects.intersection(runningBuilds.keys))
-            .filter { !hidden.contains("bundle:\($0)") && !MacOSHiddenApps.isIce($0) }
     }
 }
 
@@ -282,6 +253,5 @@ extension IceSettings {
         ("invisible", "app.backup.contents.invisible"),
         ("order", "app.backup.contents.order"),
         ("addedApps", "app.backup.contents.addedApps"),
-        ("pausesHidingForAppsMacOSHides", "app.backup.contents.pausesHidingForAppsMacOSHides"),
     ]
 }

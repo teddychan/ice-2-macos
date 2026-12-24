@@ -15,7 +15,7 @@ struct ProfileDraft: Equatable, Sendable {
 
     let id: Profile.ID
 
-    private let isNew: Bool
+    let isNew: Bool
 
     /// The name as typed.
     var name: String
@@ -23,45 +23,62 @@ struct ProfileDraft: Equatable, Sendable {
     /// The rows, in the order the sheet shows them.
     private(set) var rows: [MenuBarItem]
 
+    /// The ids of the rows with the Ice icon among them (see ``SettingsModel/iceIconID``).
+    private(set) var places: [String]
+
     private var set: ProfileSet
+    /// The apps that are one row, as when the sheet opened.
+    private let groups: ItemGroups
 
     // As it was when the sheet opened, to tell what was changed in it.
     private let originalName: String
-    private let originalRows: [String]
+    private let originalPlaces: [String]
     private let originalSet: ProfileSet
     /// The profile the choices come from: the one edited, or the one that was on.
     private let source: Profile.ID
 
     /// A new profile: the choices on now, and no name. `rows` are the rows of the profile that
-    /// is on (see ``ProfileBook/listedItems(in:settings:discovered:hiddenByMacOS:pendingShown:)``).
-    init(newIn book: ProfileBook, rows: [MenuBarItem]) {
+    /// is on (see ``ProfileBook/listedItems(in:settings:discovered:switchedOff:pendingShown:groups:)``).
+    init(newIn book: ProfileBook, rows: [MenuBarItem], groups: ItemGroups = .none) {
         self.init(
             id: Self.newID,
             isNew: true,
             name: "",
             rows: rows,
             set: book.profile(book.active)?.set ?? ProfileSet(),
-            source: book.active
+            source: book.active,
+            groups: groups
         )
     }
 
     /// The profile `id`, with its own `rows`. Nil when it is gone.
-    init?(editing id: Profile.ID, in book: ProfileBook, rows: [MenuBarItem]) {
+    init?(editing id: Profile.ID, in book: ProfileBook, rows: [MenuBarItem], groups: ItemGroups = .none) {
         guard let profile = book.profile(id) else {
             return nil
         }
-        self.init(id: id, isNew: false, name: profile.name, rows: rows, set: profile.set, source: id)
+        self.init(id: id, isNew: false, name: profile.name, rows: rows, set: profile.set, source: id, groups: groups)
     }
 
-    private init(id: Profile.ID, isNew: Bool, name: String, rows: [MenuBarItem], set: ProfileSet, source: Profile.ID) {
+    private init(
+        id: Profile.ID,
+        isNew: Bool,
+        name: String,
+        rows: [MenuBarItem],
+        set: ProfileSet,
+        source: Profile.ID,
+        groups: ItemGroups
+    ) {
+        let set = set.grouped(by: groups)
         self.id = id
         self.isNew = isNew
         self.name = name
         self.rows = rows
         self.set = set
         self.source = source
+        self.groups = groups
         originalName = name
-        originalRows = rows.map(\.id)
+        places = set.order.placingIceIcon(among: rows.map(\.id))
+        originalPlaces = places
         originalSet = set
     }
 
@@ -125,11 +142,25 @@ extension ProfileDraft {
     }
 
     mutating func move(_ move: ProfileMove) {
-        guard move.profile == id, let arrangement = move.applied(to: rows.map(\.id)) else {
+        guard move.profile == id, let arrangement = move.applied(to: places) else {
             return
         }
         let items = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         rows = arrangement.compactMap { items[$0] }
+        places = arrangement
+    }
+
+    /// Applies a change made in the strips or the list.
+    mutating func apply(_ change: StripsChange) {
+        guard change.profile == id else {
+            return
+        }
+        if let place = change.place {
+            setVisibility(place.visibility, for: change.item)
+        }
+        if let move = change.move {
+            self.move(move)
+        }
     }
 
     /// Applies what was changed in the sheet to `book`, the newest one, and nothing else, so an
@@ -160,17 +191,35 @@ extension ProfileDraft {
         return id
     }
 
+    /// The items whose choice was changed to Show in the sheet.
+    var setToShow: [String] {
+        rows.map(\.id).filter { set.visibility(of: $0) == .show && originalSet.visibility(of: $0) != .show }
+    }
+
     private func applyingChanges(to current: ProfileSet, addedApps: [String: AddedApp]) -> ProfileSet {
         // An item that left the order meanwhile (located elsewhere, or a helper now) has no row,
         // so hiding it would leave it with no way back.
         let gone = Set(originalSet.order).subtracting(current.order)
-        let arrangement = rows.map(\.id)
         var choices: [String: ItemVisibility] = [:]
-        for item in arrangement where !gone.contains(item) && set.visibility(of: item) != originalSet.visibility(of: item) {
+        for item in rows.map(\.id) where !gone.contains(item) && set.visibility(of: item) != originalSet.visibility(of: item) {
             choices[item] = set.visibility(of: item)
         }
-        let changed = current.setting(choices, addedApps: addedApps)
-        return arrangement == originalRows ? changed : changed.reordered(arrangement.filter { !gone.contains($0) })
+        let changed = current.setting(current.stored(choices, in: groups), addedApps: addedApps)
+        guard places != originalPlaces else {
+            return changed
+        }
+        // The Ice icon gets a place when it isn't at the right end any more, where one without is.
+        var ordered = changed
+        var arrangement = places.filter { !gone.contains($0) }
+        let ice = SettingsModel.iceIconID
+        if !ordered.order.contains(ice) {
+            if arrangement.last == ice {
+                arrangement.removeLast()
+            } else {
+                ordered.order.append(ice)
+            }
+        }
+        return ordered.reordered(arrangement)
     }
 }
 
@@ -188,7 +237,7 @@ extension ProfileSet {
         return ProfileSet(liveSet: settings)
     }
 
-    private func settings(addedApps: [String: AddedApp]) -> IceSettings {
+    func settings(addedApps: [String: AddedApp]) -> IceSettings {
         var settings = IceSettings()
         settings.hidden = hidden
         settings.invisible = invisible
@@ -213,15 +262,16 @@ extension ProfileBook {
 
     /// The rows Settings lists for the profile `id`, whether or not it is on: its own order, and
     /// its own hidden items whose app isn't running. The other arguments are those of
-    /// ``IceSettings/listedItems(discovered:hiddenByMacOS:pendingShown:)``.
+    /// ``IceSettings/listedItems(discovered:switchedOff:pendingShown:groups:)``.
     func listedItems(
         in id: Profile.ID,
         settings: IceSettings,
         discovered: [MenuBarItem],
-        hiddenByMacOS: Set<String> = [],
-        pendingShown: Set<String> = []
+        switchedOff: Set<String> = [],
+        pendingShown: Set<String> = [],
+        groups: ItemGroups = .none
     ) -> [MenuBarItem] {
         self.settings(settings, showing: id)?
-            .listedItems(discovered: discovered, hiddenByMacOS: hiddenByMacOS, pendingShown: pendingShown) ?? []
+            .listedItems(discovered: discovered, switchedOff: switchedOff, pendingShown: pendingShown, groups: groups) ?? []
     }
 }

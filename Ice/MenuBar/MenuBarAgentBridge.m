@@ -6,56 +6,9 @@
 #import "MenuBarAgentBridge.h"
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
-#import <dlfcn.h>
-#import <os/log.h>
-#import <objc/message.h>
 
-// Runtime selectors and AX tree shape verified by our standalone prototype on
-// 27.0 (26A428). Research: https://github.com/fif7y/pelmet (GPL-3.0).
-BOOL ICEMenuBarAgentAvailable(void) {
-    static void *framework;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        framework = dlopen("/System/Library/PrivateFrameworks/MenuBarClientCore.framework/MenuBarClientCore", RTLD_LAZY);
-    });
-    Class config = NSClassFromString(@"MBAssessmentModeConfiguration");
-    Class assertion = NSClassFromString(@"MBAssessmentModeAssertion");
-    return framework &&
-        [config instancesRespondToSelector:NSSelectorFromString(@"initWithAllowedSystemItems:allowedBundleIdentifiers:")] &&
-        [assertion instancesRespondToSelector:NSSelectorFromString(@"activateWithConfiguration:completionHandler:")] &&
-        [assertion instancesRespondToSelector:NSSelectorFromString(@"invalidate")];
-}
-
-void ICEMenuBarAgentInvalidate(id assertion) {
-    @try {
-        SEL selector = NSSelectorFromString(@"invalidate");
-        if ([assertion respondsToSelector:selector]) {
-            ((void (*)(id, SEL))objc_msgSend)(assertion, selector);
-        }
-    } @catch (NSException *exception) {
-        os_log_error(OS_LOG_DEFAULT, "Ice native menu bar invalidation failed: %{private}@", exception.reason);
-    }
-}
-
-id ICEMenuBarAgentActivate(NSArray<NSNumber *> *systemItems, NSArray<NSString *> *bundles,
-                          void (^completion)(NSError *)) {
-    if (!ICEMenuBarAgentAvailable()) return nil;
-    id assertion = nil;
-    @try {
-        id configuration = ((id (*)(id, SEL, id, id))objc_msgSend)(
-            [NSClassFromString(@"MBAssessmentModeConfiguration") alloc],
-            NSSelectorFromString(@"initWithAllowedSystemItems:allowedBundleIdentifiers:"), systemItems, bundles);
-        assertion = [[NSClassFromString(@"MBAssessmentModeAssertion") alloc] init];
-        if (!configuration || !assertion) return nil;
-        ((void (*)(id, SEL, id, void (^)(NSError *)))objc_msgSend)(assertion,
-            NSSelectorFromString(@"activateWithConfiguration:completionHandler:"), configuration, completion);
-        return assertion;
-    } @catch (NSException *exception) {
-        ICEMenuBarAgentInvalidate(assertion);
-        os_log_error(OS_LOG_DEFAULT, "Ice native menu bar activation failed: %{private}@", exception.reason);
-        return nil;
-    }
-}
+// AX tree shape verified by our standalone prototype on 27.0 (26A428).
+// Research: https://github.com/fif7y/pelmet (GPL-3.0).
 
 // Every read of the tree goes through a reader, so a test can walk a fake tree with the same
 // code (ICEMenuBarAgentSnapshotOfFakeTree, ICEMenuBarAgentPressInFakeTree). Elements are CFTypeRefs: AXUIElementRefs for real.
@@ -206,6 +159,30 @@ static id ICERequiredAttribute(CFTypeRef element, CFStringRef key, Class type, c
     return object;
 }
 
+/// The frame of a window or of one of its slots. NO when it has none that can be read, which means
+/// nothing for the tree's shape.
+static BOOL ICEFrame(CFTypeRef element, CGRect *frame) {
+    id origin = ICEAttribute(element, kAXPositionAttribute);
+    if (!origin || CFGetTypeID((__bridge CFTypeRef)origin) != AXValueGetTypeID()) return NO;
+    id size = ICEAttribute(element, kAXSizeAttribute);
+    if (!size || CFGetTypeID((__bridge CFTypeRef)size) != AXValueGetTypeID()) return NO;
+    return AXValueGetValue((__bridge AXValueRef)origin, kAXValueTypeCGPoint, &frame->origin)
+        && AXValueGetValue((__bridge AXValueRef)size, kAXValueTypeCGSize, &frame->size);
+}
+
+/// Whether the icon in `slot` is drawn in the menu bar `window`: an icon that is switched off can
+/// still be in the tree, outside the bar. A place that can't be read counts as drawn. `frame` is
+/// CGRectNull then.
+static BOOL ICEIsDrawn(CFTypeRef slot, CFTypeRef window, CGRect *frame) {
+    CGRect bar;
+    if (!ICEFrame(slot, frame)) {
+        *frame = CGRectNull;
+        return YES;
+    }
+    if (CGRectIsEmpty(*frame)) return NO;
+    return !ICEFrame(window, &bar) || CGRectIntersectsRect(bar, *frame);
+}
+
 static NSArray *ICEChildren(CFTypeRef element) {
     id children = ICEStructuralAttribute(element, kAXChildrenAttribute);
     return [children isKindOfClass:NSArray.class] ? children : @[];
@@ -236,7 +213,8 @@ static void ICECollectSystemUIExtras(CFTypeRef element, NSUInteger depth,
 }
 
 static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
-                       NSMutableDictionary<NSString *, NSDictionary *> *items, NSUInteger *budget) {
+                       NSMutableDictionary<NSString *, NSDictionary *> *items, NSMutableSet<NSString *> *found,
+                       NSUInteger *budget) {
     // Before the owner's read, which doesn't go through ICECopyAttribute.
     if (ICEMustStop()) {
         ICEMark(YES, "walk out of time");
@@ -261,6 +239,7 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
         if (!app) ICEMark(YES, "owner quit");
         NSString *bundle = app[@"bundle"];
         if (bundle) {
+            [found addObject:bundle];
             NSString *name = app[@"name"] ?: bundle;
             // SystemUIServer hosts several unrelated extras (VPN, …): name the item after
             // the extras it shows, joined, since they can only be hidden together.
@@ -276,7 +255,10 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
                     name = [extras componentsJoinedByString:@", "];
                     if (unnamed) name = [name stringByAppendingString:@", …"];
                 }
-                items[bundle] = @{@"bundle": bundle, @"name": name, @"extras": extras, @"unnamed": @(unnamed)};
+                NSMutableDictionary *row = [items[bundle] mutableCopy] ?: [NSMutableDictionary dictionary];
+                [row addEntriesFromDictionary:
+                    @{@"bundle": bundle, @"name": name, @"extras": extras, @"unnamed": @(unnamed)}];
+                items[bundle] = row;
                 return;
             }
             // The first process found keeps the row, so its pid belongs to the item it names.
@@ -292,12 +274,47 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
         if (![title isKindOfClass:NSString.class] || ![title length]) {
             title = ICEAttribute(element, kAXDescriptionAttribute);
         }
-        items[identifier] = @{@"identifier": identifier,
-                             @"name": [title isKindOfClass:NSString.class] ? title : identifier};
+        [found addObject:identifier];
+        NSMutableDictionary *row = [items[identifier] mutableCopy] ?: [NSMutableDictionary dictionary];
+        [row addEntriesFromDictionary:@{@"identifier": identifier,
+                                        @"name": [title isKindOfClass:NSString.class] ? title : identifier}];
+        items[identifier] = row;
         return;
     }
     for (id child in ICEChildren(element)) {
-        ICECollect((__bridge CFTypeRef)child, agentPID, depth + 1, items, budget);
+        ICECollect((__bridge CFTypeRef)child, agentPID, depth + 1, items, found, budget);
+    }
+}
+
+/// Adds to the rows of `found`, the items in `slot`, whether they are drawn and where: the left
+/// edge (`x`) and the number of the window it was measured in, since places in two menu bars can't
+/// be compared. The first window that draws an item keeps it, and there its leftmost icon counts.
+/// So the copies of the bar on other displays and Spaces take no extra reads.
+static void ICEPlace(CFTypeRef slot, CFTypeRef window, NSUInteger number, NSSet<NSString *> *found,
+                     NSMutableDictionary<NSString *, NSDictionary *> *items) {
+    NSString *index = [NSString stringWithFormat:@"%lu", (unsigned long)number];
+    NSMutableArray<NSString *> *open = [NSMutableArray array];
+    for (NSString *key in found) {
+        NSDictionary *row = items[key];
+        if (![row[@"drawn"] isEqual:@"1"] || [row[@"window"] isEqual:index]) [open addObject:key];
+    }
+    if (open.count == 0) return;
+    CGRect frame;
+    BOOL drawn = ICEIsDrawn(slot, window, &frame);
+    for (NSString *key in open) {
+        NSMutableDictionary *row = [items[key] mutableCopy];
+        if (!drawn) {
+            if (!row[@"drawn"]) row[@"drawn"] = @"0";
+            if (![row[@"drawn"] isEqual:@"1"] && !CGRectIsEmpty(frame)) row[@"outside"] = @"1";
+        } else {
+            row[@"drawn"] = @"1";
+            row[@"outside"] = nil;
+            if (!CGRectIsNull(frame) && !(row[@"x"] && [row[@"x"] doubleValue] <= CGRectGetMinX(frame))) {
+                row[@"x"] = [NSString stringWithFormat:@"%.1f", CGRectGetMinX(frame)];
+                row[@"window"] = index;
+            }
+        }
+        items[key] = row;
     }
 }
 
@@ -343,7 +360,9 @@ static NSArray<NSDictionary<NSString *, NSString *> *> *ICESnapshotWalk(NSTimeIn
         NSUInteger budget = ICEMenuBarWalkNodeBudget;
         // A menu bar window always lists its items.
         for (id group in ICERequiredAttribute(element, kAXChildrenAttribute, NSArray.class, "window items")) {
-            ICECollect((__bridge CFTypeRef)group, agentPID, 0, items, &budget);
+            NSMutableSet<NSString *> *found = [NSMutableSet set];
+            ICECollect((__bridge CFTypeRef)group, agentPID, 0, items, found, &budget);
+            ICEPlace((__bridge CFTypeRef)group, element, ICEMenuBarWalkWindowBudget - windowsLeft, found, items);
         }
     }
     // The last read may be the slow one, with no later one to notice.
@@ -450,27 +469,6 @@ NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTr
     return rows;
 }
 
-BOOL ICEMenuBarAgentElementHasIdentifier(CGPoint point, NSString *identifier) {
-    AXUIElementRef systemWide = AXUIElementCreateSystemWide();
-    // Called on the main thread for clicks in the menu bar: a hung app must not stall it.
-    AXUIElementSetMessagingTimeout(systemWide, 0.1);
-    AXUIElementRef element = NULL;
-    AXError error = AXUIElementCopyElementAtPosition(systemWide, point.x, point.y, &element);
-    CFRelease(systemWide);
-    if (error != kAXErrorSuccess || !element) return NO;
-    AXUIElementSetMessagingTimeout(element, 0.1);
-    // A click can land on the item itself or on the padding of the group that holds it.
-    BOOL found = [ICEAttribute(element, kAXIdentifierAttribute) isEqual:identifier];
-    for (id child in found ? @[] : ICEChildren(element)) {
-        if ([ICEAttribute((__bridge AXUIElementRef)child, kAXIdentifierAttribute) isEqual:identifier]) {
-            found = YES;
-            break;
-        }
-    }
-    CFRelease(element);
-    return found;
-}
-
 static CFTypeRef ICEFindItem(CFTypeRef element, pid_t agentPID, NSString *bundle,
                              NSArray<NSString *> *identifiers, NSUInteger depth, NSUInteger *budget) {
     if (depth > 4 || *budget == 0 || ICEMustStop()) return NULL;
@@ -486,7 +484,12 @@ static CFTypeRef ICEFindItem(CFTypeRef element, pid_t agentPID, NSString *bundle
     }
     for (id child in ICEChildren(element)) {
         CFTypeRef found = ICEFindItem((__bridge CFTypeRef)child, agentPID, bundle, identifiers, depth + 1, budget);
-        if (found) return found;
+        if (!found) continue;
+        // `element` is a window at the top, and `child` the slot. An icon outside the bar is still
+        // switched off: pressing it would open its menu nowhere.
+        CGRect frame;
+        if (depth > 0 || ICEIsDrawn((__bridge CFTypeRef)child, element, &frame)) return found;
+        CFRelease(found);
     }
     return NULL;
 }

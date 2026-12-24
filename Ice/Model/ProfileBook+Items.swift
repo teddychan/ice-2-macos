@@ -9,55 +9,42 @@ import Foundation
 // `IceSettings` once per profile, on settings that hold that profile's choices, so the rules for
 // items stay in one place.
 //
-// `settings` brings the settings all profiles share ("Default for new items", the names, the apps
-// macOS hides). It is given back with those updated and with the live set of the profile that is
+// `settings` brings the settings all profiles share ("Default for new items", the names). It is given back with those updated and with the live set of the profile that is
 // on; the live set it came with is not read. The choices in the book are the truth.
 
 extension ProfileBook {
     /// Adds the items Ice found for the first time to the end of every profile, with "Default for
     /// new items" as it is now, and records the apps' names.
     ///
-    /// Then everything a profile hides, Ice remembers or macOS hides (`hiddenByMacOS`) has a place
-    /// in every profile, because an item without one can be hidden with no row, or have a row that
-    /// can't be moved. An added app's helpers have none: they follow its row. What a profile hides,
-    /// or Ice remembers, keeps its choice there; anything else joins as a new item.
+    /// Then everything a profile hides, and every app that is off in System Settings
+    /// (`switchedOff`), has a place in every profile, because an item without one can be hidden
+    /// with no row, or have a row that can't be moved. The helpers of an added app or of a row in
+    /// `groups` have none: they follow its row. What a profile hides keeps its choice there;
+    /// anything else joins as a new item.
     mutating func merge(
         discovered: [MenuBarItem],
-        hiddenByMacOS: Set<String> = [],
+        switchedOff: Set<String> = [],
+        groups: ItemGroups = .none,
         settings: inout IceSettings
     ) {
         var shared = settings
         shared.addedApps = addedApps
-        let remembered = Set(shared.rememberedAppsMacOSHides.keys.map { "bundle:\($0)" })
-        let needAPlace = profiles
-            .reduce(into: remembered.union(hiddenByMacOS)) { $0.formUnion($1.set.hidden) }
-            .subtracting(shared.helperOwners.keys.map { "bundle:\($0)" })
+        let needAPlace = Set(
+            profiles
+                .reduce(into: switchedOff) { $0.formUnion($1.set.hidden) }
+                .subtracting(shared.helperOwners.keys.map { "bundle:\($0)" })
+                .map(groups.row)
+        )
         updateEveryProfile(&settings) { live, _ in
-            live.merge(discovered: discovered)
+            live.merge(discovered: discovered, groups: groups)
             for id in needAPlace.subtracting(live.order).sorted() {
-                if live.hidden.contains(id) || remembered.contains(id) {
+                if let choice = ItemVisibility.shared(by: groups.members(of: id).filter(live.hidden.contains).map(live.visibility)) {
                     live.order.append(id)
+                    live.setVisibility(choice, for: id)
                 } else {
                     live.addNew(id)
                 }
             }
-        }
-    }
-
-    /// Remembers and forgets apps whose icons macOS hides. A newly learned app joins every profile
-    /// as a new item does.
-    mutating func recordAppsMacOSHides(
-        learned: [String: String],
-        forgotten: Set<String> = [],
-        settings: inout IceSettings
-    ) {
-        updateEveryProfile(&settings) { live, _ in
-            // An added app's helper can be learned too. It follows its app and is no new item, so
-            // it counts as already ordered.
-            let helpers = Set(live.helperOwners.keys.map { "bundle:\($0)" }).subtracting(live.order)
-            live.order += helpers
-            live.recordAppsMacOSHides(learned: learned, forgotten: forgotten)
-            live.order.removeAll(where: helpers.contains)
         }
     }
 

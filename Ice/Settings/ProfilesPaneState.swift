@@ -33,16 +33,22 @@ struct ProfilesPaneState: Equatable {
     let canAddProfile: Bool
 
     /// `listedItems` gives the rows Settings lists for a profile (see
-    /// ``ProfileBook/listedItems(in:settings:discovered:hiddenByMacOS:pendingShown:)``), which
+    /// ``ProfileBook/listedItems(in:settings:discovered:switchedOff:pendingShown:groups:)``), which
     /// are what the counts count.
     @MainActor
-    init(book: ProfileBook, isIceIconShown: Bool, listedItems: (Profile.ID) -> [MenuBarItem]) {
+    init(
+        book: ProfileBook,
+        isIceIconShown: Bool,
+        groups: ItemGroups = .none,
+        listedItems: (Profile.ID) -> [MenuBarItem]
+    ) {
         rows = book.listedProfiles.map { profile in
             let detail: String
             if profile.isNormal {
                 detail = L("app.profiles.normal.detail")
             } else {
-                let choices = listedItems(profile.id).map { profile.set.visibility(of: $0.id) }
+                let set = profile.set.grouped(by: groups)
+                let choices = listedItems(profile.id).map { set.visibility(of: $0.id) }
                 detail = String(
                     format: L("app.profiles.counts"),
                     choices.filter { $0 == .hide }.count,

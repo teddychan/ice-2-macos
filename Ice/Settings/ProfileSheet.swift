@@ -9,6 +9,7 @@ import SwiftUI
 /// The profile sheet: New Profile, Edit Profile and Edit Normal. Nothing changes before Save.
 struct ProfileSheet: View {
     let model: SettingsModel
+    let menuBar: MenuBarController
     @State var draft: ProfileDraft
     /// Delete Profile…, with what was changed in the sheet so far.
     let onDelete: (ProfileDraft) -> Void
@@ -22,7 +23,7 @@ struct ProfileSheet: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
                 .padding([.top, .horizontal], 20)
-            // The form scrolls. The notes and the buttons under it always show.
+            // The form scrolls. The note and the buttons under it always show.
             DragonForm {
                 if draft.hasName {
                     DragonSection {
@@ -45,25 +46,32 @@ struct ProfileSheet: View {
                     }
                 }
                 DragonSection {
-                    Text(L("app.general.items"))
+                    MenuBarStripsHeader()
                 } content: {
-                    items
+                    if draft.rows.isEmpty {
+                        Text(L("app.general.items.empty"))
+                            .foregroundStyle(.secondary)
+                    }
+                    MenuBarStripsView(
+                        content: model.strips(
+                            of: draft,
+                            order: StripsOrder(menuBar.order, hasIceIcon: model.showInMenuBar)
+                        ),
+                        actions: StripsActions(change: { draft.apply($0) })
+                    )
                 }
             }
             .scrollContentBackground(.hidden)
             // The list ends here, also when a row is scrolled halfway out of it.
             Divider()
-            VStack(alignment: .leading, spacing: 6) {
-                Text([L("app.profiles.sheet.dragHint"), L("app.profiles.sheet.iceBarOrder")].joinedSentences)
-                if let appliesOnSave = draft.appliesOnSave(in: model.book) {
-                    Text(appliesOnSave)
-                }
+            if let appliesOnSave = draft.appliesOnSave(in: model.book) {
+                Text(appliesOnSave)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 30)
+                    .padding(.top, 10)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 30)
-            .padding(.top, 10)
             HStack {
                 if draft.canDelete {
                     Button(L("app.profiles.sheet.delete")) { onDelete(draft) }
@@ -81,36 +89,8 @@ struct ProfileSheet: View {
             .padding(20)
         }
         // Fits the Settings window at its smallest, 800 by 560.
-        .frame(width: 500, height: 500)
+        .frame(width: 640, height: 500)
         .dragonLocalized()
-    }
-
-    @ViewBuilder private var items: some View {
-        let rows = draft.rows.map(\.id)
-        if rows.isEmpty {
-            Text(L("app.general.items.empty"))
-                .foregroundStyle(.secondary)
-        }
-        ForEach(draft.rows) { item in
-            ItemRowContent(
-                item: item,
-                profile: draft.id,
-                rows: rows,
-                visibility: Binding(
-                    get: { draft.visibility(of: item.id) },
-                    set: { draft.setVisibility($0, for: item.id) }
-                ),
-                onMove: move
-            )
-        }
-    }
-
-    /// Applies a move and returns the ids of the rows as they are then.
-    private func move(_ move: ProfileMove) -> [String] {
-        var moved = draft
-        moved.move(move)
-        draft = moved
-        return moved.rows.map(\.id)
     }
 }
 
@@ -119,12 +99,12 @@ struct ProfileSheet: View {
 extension SettingsModel {
     /// New Profile: a copy of the choices on now.
     func newProfileDraft() -> ProfileDraft {
-        ProfileDraft(newIn: book, rows: listedItems(in: book.active))
+        ProfileDraft(newIn: book, rows: listedItems(in: book.active), groups: currentGroups())
     }
 
     /// Edit…: the profile's own name and rows, whether or not it is on. Nil when it is gone.
     func profileDraft(editing id: Profile.ID) -> ProfileDraft? {
-        ProfileDraft(editing: id, in: book, rows: listedItems(in: id))
+        ProfileDraft(editing: id, in: book, rows: listedItems(in: id), groups: currentGroups())
     }
 }
 

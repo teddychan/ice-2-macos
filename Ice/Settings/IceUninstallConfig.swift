@@ -18,9 +18,10 @@ import Foundation
 ///
 /// `extraCleanupPaths` covers the per-bundle-id folders the shared teardown can't know about:
 /// the `Caches` and `HTTPStorages` folders macOS creates for the app's own network traffic
-/// (Sparkle's appcast fetches), plus `Application Support`. Ice 2 writes nothing to
-/// `Application Support` today, but it is listed so the in-app uninstall, the manual `rm -rf`
-/// in `README.md`, and the Homebrew cask's `zap trash:` all remove the same five paths —
+/// (Sparkle's appcast fetches), plus `Application Support`. Ice 2 keeps the
+/// record of the switches it turned off, its access to macOS's folders and the copy of the order in
+/// `Application Support`. The in-app uninstall, the manual `rm -rf`
+/// in `README.md`, and the Homebrew cask's `zap trash:` all remove the same five paths:
 /// keeping those three from drifting is the point, and removing an absent folder is a no-op.
 enum IceUninstallConfig {
     /// The bundle id Homebrew installed: the fallback for the running bundle's id below, and the
@@ -55,8 +56,58 @@ enum IceUninstallConfig {
         UninstallConfig.caskToken("ice-2", ifBundleIs: releaseBundleID, actual: actual)
     }
 
+    /// Hands every switch back before anything is deleted. While that isn't possible the uninstall
+    /// stops, and the user decides how to go on.
+    ///
+    /// - Parameters:
+    ///   - handBack: turns Ice 2's switches back on and returns the names of the icons it couldn't.
+    ///   - allow: opens the folder window.
+    ///   - goOnAnyway: runs right before everything is deleted without a full hand-back.
+    ///   - stopped: the uninstall doesn't go on, so Ice 2 hides again.
     @MainActor
-    static var config: UninstallConfig {
+    static func handBackStep(
+        handBack: @escaping @MainActor () -> [String],
+        allow: @escaping @MainActor () async -> Void,
+        goOnAnyway: @escaping @MainActor () -> Void,
+        stopped: @escaping @MainActor () -> Void
+    ) -> UninstallStep {
+        UninstallStep(checklistItem: L("app.uninstall.item.switches")) {
+            let left = handBack()
+            guard !left.isEmpty else {
+                return nil
+            }
+            return UninstallStepFailure(
+                title: String(format: L("app.uninstall.stopped.title"), left.joined(separator: L("app.uninstall.stopped.separator"))),
+                message: L("app.uninstall.stopped.detail"),
+                tryAgain: DragonAction(title: L("app.switches.allow"), perform: allow),
+                uninstallAnyway: DragonAction(title: L("app.uninstall.stopped.anyway")) { goOnAnyway() },
+                cancelTitle: L("DragonKit.cancel")
+            )
+        } onStopped: {
+            stopped()
+        }
+    }
+
+    /// The step for the running app.
+    @MainActor
+    static func step(model: SettingsModel, menuBar: MenuBarController) -> UninstallStep {
+        handBackStep(
+            handBack: { menuBar.handBackForUninstall().map(model.name(of:)) },
+            allow: {
+                if let folder = await FolderWindow.shared.pick(.switches) {
+                    _ = menuBar.chooseSwitchFile(folder)
+                }
+            },
+            goOnAnyway: menuBar.prepareForDeletion,
+            stopped: menuBar.resumeHiding
+        )
+    }
+
+    @MainActor
+    static var config: UninstallConfig { config(step: nil) }
+
+    @MainActor
+    static func config(step: UninstallStep?) -> UninstallConfig {
         // The running bundle's id, so a debug build (com.dragonapp.ice.debug) cleans its OWN
         // domain/state/caches and never the installed release's.
         let bundleID = Bundle.main.bundleIdentifier ?? releaseBundleID
@@ -83,7 +134,8 @@ enum IceUninstallConfig {
             // The *raw* identifier, never `bundleID` above: that one falls back to the release id
             // so a build which can't state its own still cleans a sensible domain, which is
             // harmless there and authorises a delete of the installed release here.
-            homebrewCask: homebrewCask(forBundleID: Bundle.main.bundleIdentifier)
+            homebrewCask: homebrewCask(forBundleID: Bundle.main.bundleIdentifier),
+            stepBeforeUninstalling: step
         )
     }
 }

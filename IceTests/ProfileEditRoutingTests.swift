@@ -87,11 +87,21 @@ final class ProfileEditRoutingTests {
         ProfileStorage(suiteName: suite).load().book.profile(profile)?.set
     }
 
-    /// Drags one of the rows General showed onto another, as its row does.
-    private func drag(_ item: MenuBarItem, onto target: MenuBarItem, in shown: GeneralRows) {
-        let drag = ItemRowDrag(profile: shown.profile, item: item.id)
-        if let move = drag.move(onto: target.id, rows: shown.ids, profile: shown.profile) {
-            _ = shown.move(move)
+    /// What General shows, with the order in the menu bar allowed.
+    private func shown(of model: SettingsModel) -> StripsContent {
+        model.generalStrips(order: StripsOrder(isAllowed: true))
+    }
+
+    /// Drags one of the icons General showed onto another.
+    private func drag(_ item: MenuBarItem, onto target: MenuBarItem, in shown: StripsContent, of model: SettingsModel) {
+        if let change = shown.dropping(item.id, onto: target.id) {
+            model.apply(change)
+        }
+    }
+
+    private func choose(_ visibility: ItemVisibility, for item: MenuBarItem, in shown: StripsContent, of model: SettingsModel) {
+        if let change = shown.choosing(StripPlace(visibility), for: item.id) {
+            model.apply(change)
         }
     }
 
@@ -99,11 +109,11 @@ final class ProfileEditRoutingTests {
 
     @Test func e1AChoiceInGeneralIsSavedInTheProfileThatWasOnScreen() {
         let model = model(on: "work")
-        let shown = GeneralRows(of: model)
+        let shown = shown(of: model)
         model.choose(normal)
 
         expectNormalUntouched(in: model) {
-            shown.choose(.invisible, for: bluetooth)
+            choose(.invisible, for: bluetooth, in: shown, of: model)
         }
 
         #expect(set("work", in: model)?.hidden == [battery.id, bluetooth.id, sound.id, wifi.id])
@@ -113,25 +123,25 @@ final class ProfileEditRoutingTests {
 
     @Test func e1ADragInGeneralIsSavedInTheProfileThatWasOnScreen() {
         let model = model(on: "work")
-        let shown = GeneralRows(of: model)
+        let shown = shown(of: model)
         model.choose(normal)
 
         expectNormalUntouched(in: model) {
-            drag(wifi, onto: battery, in: shown)
+            drag(wifi, onto: battery, in: shown, of: model)
         }
 
         #expect(set("work", in: model)?.order == [wifi.id, battery.id, bluetooth.id, sound.id])
         #expect(stored("work") == set("work", in: model))
     }
 
-    @Test func e1MoveUpInGeneralIsSavedInTheProfileThatWasOnScreen() throws {
+    @Test func e1MoveLeftInGeneralIsSavedInTheProfileThatWasOnScreen() throws {
         let model = model(on: "work")
-        let shown = GeneralRows(of: model)
-        let up = try #require(RowMoves(of: wifi.id, in: shown.ids, profile: shown.profile).up)
+        let shown = shown(of: model)
+        let left = try #require(shown.stepping(wifi.id, .back))
         model.choose(normal)
 
         expectNormalUntouched(in: model) {
-            #expect(shown.move(up) == [battery.id, bluetooth.id, wifi.id, sound.id], "the new place is told from Work's list")
+            model.apply(left)
         }
 
         #expect(set("work", in: model)?.order == [battery.id, bluetooth.id, wifi.id, sound.id])
@@ -156,23 +166,23 @@ final class ProfileEditRoutingTests {
     /// By position, the drag would now move Sound, not Wi-Fi.
     @Test func e1ADragInGeneralMovesTheRowThatWasDragged() {
         let model = model(on: normal)
-        let shown = GeneralRows(of: model)
+        let shown = shown(of: model)
         model.move(ProfileMove(profile: normal, item: wifi.id, place: .before(battery.id)))
 
-        drag(wifi, onto: sound, in: shown)
+        drag(wifi, onto: bluetooth, in: shown, of: model)
 
-        #expect(model.listedItems == [battery, bluetooth, wifi, sound])
+        #expect(model.listedItems == [battery, wifi, bluetooth, sound])
     }
 
     @Test func e1ADragInGeneralOntoAPlaceWhoseRowIsGoneDoesNothing() {
         let model = model(on: normal)
-        let shown = GeneralRows(of: model)
+        let shown = shown(of: model)
         // Sound, which Normal shows, went away.
         model.update(discovered: [battery, bluetooth, wifi])
         let before = model.book
 
-        drag(battery, onto: sound, in: shown)
-        drag(sound, onto: battery, in: shown)
+        drag(battery, onto: sound, in: shown, of: model)
+        drag(sound, onto: battery, in: shown, of: model)
 
         #expect(model.book == before)
     }
@@ -209,27 +219,47 @@ final class ProfileEditRoutingTests {
             var expected = model.settings
             expected.setVisibility(visibility, for: item.id)
 
-            GeneralRows(of: model).choose(visibility, for: item)
+            choose(visibility, for: item, in: shown(of: model), of: model)
 
             #expect(ProfileSet(liveSet: model.settings) == ProfileSet(liveSet: expected))
         }
     }
 
-    @Test func withNormalAloneEveryDragGivesWhat332Gave() {
-        for source in 0..<4 {
-            for target in 0..<4 {
+    /// Within a strip. Between strips a drag is a choice, which 3.3.2 didn't have.
+    @Test func withNormalAloneEveryDragInHiddenGivesTheIceBarWhat332Gave() {
+        let items = [battery, bluetooth, wifi]
+        for item in items {
+            for target in items {
                 let model = modelWithNormalAlone()
-                var arrangement = model.listedItems.map(\.id)
-                arrangement.move(fromOffsets: [source], toOffset: target > source ? target + 1 : target)
                 var expected = model.settings
-                expected.reorder(arrangement)
+                expected.move(item.id, onto: target.id, within: items.map(\.id))
 
-                let shown = GeneralRows(of: model)
-                drag(shown.items[source], onto: shown.items[target], in: shown)
+                drag(item, onto: target, in: shown(of: model), of: model)
 
-                #expect(ProfileSet(liveSet: model.settings) == ProfileSet(liveSet: expected), "\(source) onto \(target)")
+                #expect(model.settings.hidden == expected.hidden)
+                #expect(
+                    model.settings.order.filter(expected.hidden.contains) == expected.order.filter(expected.hidden.contains),
+                    "\(item.name) onto \(target.name)"
+                )
             }
         }
+    }
+
+    @Test func aDragToAnotherStripIsOneChangeOfChoiceAndPlace() {
+        let model = model(on: normal)
+        let revision = model.book.revision
+        var hiddenChanges = 0
+        var placedFirst = false
+        model.onOrderChange = { placedFirst = hiddenChanges == 0 }
+        model.onHiddenChange = { hiddenChanges += 1 }
+
+        drag(sound, onto: battery, in: shown(of: model), of: model)
+
+        #expect(model.settings.hidden == [battery.id, bluetooth.id, sound.id, wifi.id])
+        #expect(model.settings.order.filter { $0 != SettingsModel.iceIconID } == [sound.id, battery.id, bluetooth.id, wifi.id])
+        #expect(model.book.revision == revision + 1)
+        #expect(hiddenChanges == 1)
+        #expect(placedFirst, "an icon gets its place before its switch is turned")
     }
 
     @Test func withNormalAloneEveryDropInTheIceBarGivesWhat332Gave() {

@@ -12,6 +12,8 @@ import SwiftUI
 @Observable
 final class SettingsSelection {
     var paneID: String? = GeneralPane.paneID
+    /// Whether the sheet about the two folders is open. Only a click on Allow… sets it.
+    var isAskingForFolders = false
 }
 
 /// The Settings sidebar, in DragonKit's canonical order (CONFORMANCE §R9). This file is the
@@ -28,10 +30,14 @@ enum SettingsPanes {
             AnySettingsPane(GeneralPane(
                 model: model,
                 menuBar: menuBar,
-                onShowProfiles: { selection.paneID = ProfilesPane.paneID }
+                onShowProfiles: { selection.paneID = ProfilesPane.paneID },
+                onAllow: { selection.isAskingForFolders = true }
             )),
-            AnySettingsPane(ProfilesPane(model: model)),
-            AnySettingsPane(PermissionsSettingsPane(permissions: [.accessibility()])),
+            AnySettingsPane(ProfilesPane(model: model, menuBar: menuBar)),
+            AnySettingsPane(PermissionsSettingsPane(
+                permissions: [.accessibility()],
+                fileRows: { PermissionRows.rows(menuBar: menuBar) { selection.isAskingForFolders = true } }
+            )),
             AnySettingsPane(BackupSettingsPane(config: BackupConfig(
                 appName: Constants.displayName,
                 suiteName: SettingsModel.suiteName,
@@ -44,7 +50,7 @@ enum SettingsPanes {
             AnySettingsPane(UpdatesSettingsPane(updater: updater)),
             AnySettingsPane(AboutSettingsPane(content: AboutConfig.content)),
             AnySettingsPane(UninstallSettingsPane(
-                config: IceUninstallConfig.config,
+                config: IceUninstallConfig.config(step: IceUninstallConfig.step(model: model, menuBar: menuBar)),
                 onCancel: { selection.paneID = GeneralPane.paneID }
             )),
         ]
@@ -75,9 +81,16 @@ struct SettingsRoot: View {
     @ObservedObject private var localization = LocalizationManager.shared
     let panes: () -> [AnySettingsPane]
     @Bindable var selection: SettingsSelection
+    let menuBar: MenuBarController
 
     var body: some View {
         SettingsShell(appName: Constants.displayName, panes: panes(), selection: $selection.paneID)
+            .sheet(isPresented: $selection.isAskingForFolders) {
+                let request = menuBar.fileRequest
+                FileAccessSheet(request: request) {
+                    Task { await menuBar.askForFolders(request) }
+                }
+            }
             .dragonLocalized()
     }
 }

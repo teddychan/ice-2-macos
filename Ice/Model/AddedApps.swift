@@ -459,8 +459,7 @@ extension IceSettings {
     }
 
     /// The running bundle that draws the item's icon, or nil when none can be named. For an added
-    /// app, in order: the bundle last seen drawing it; the one bundle macOS was seen dropping
-    /// (that too was seen drawing it); the app itself; its one running helper. Two or more
+    /// app, in order: the bundle last seen drawing it; the app itself; its one running helper. Two or more
     /// running helpers with no evidence name none: guessing would open or mark the wrong one.
     func iconOwner(of item: MenuBarItem, runningBundles: Set<String>) -> String? {
         guard let bundle = item.bundleIdentifier else {
@@ -472,10 +471,6 @@ extension IceSettings {
         let running = app.bundles(of: bundle).intersection(runningBundles)
         if let seen = app.iconBundle, running.contains(seen) {
             return seen
-        }
-        let learned = running.intersection(rememberedAppsMacOSHides.keys)
-        if learned.count == 1 {
-            return learned.first
         }
         if running.contains(bundle) {
             return bundle
@@ -494,12 +489,6 @@ extension IceSettings {
             return item
         }
         return MenuBarItem(id: "bundle:\(owner)", name: item.name) ?? item
-    }
-
-    /// Whether macOS keys the bundle that draws the item's icon by name (see
-    /// ``MacOSHiddenApps``), so the Ice Bar can't show it and says so.
-    func isKeyedByName(_ item: MenuBarItem, runningBundles: Set<String>) -> Bool {
-        iconOwner(of: item, runningBundles: runningBundles).map { rememberedAppsMacOSHides[$0] != nil } ?? false
     }
 
     /// Changes one id's visibility without touching an added app's helpers.

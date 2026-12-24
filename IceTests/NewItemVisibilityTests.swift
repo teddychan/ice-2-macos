@@ -71,58 +71,14 @@ struct NewItemVisibilityTests {
         #expect(!SettingsModel(suiteName: suite, legacyDefaults: defaults).hideNewItems)
     }
 
-    /// Ice can learn that macOS drops an app's icon before discovery ever ordered it (a restored
-    /// backup, say). That app is new too, so it takes the default, and set to Hide it is hidden
-    /// rather than pausing all hiding.
-    @Test func anAppLearnedBeforeItsFirstSnapshotTakesTheDefault() {
-        let bundle = "com.example.unverified"
-        let id = "bundle:\(bundle)"
-        let build = "1.0 (1) abcd"
-        var settings = IceSettings()
-        settings.hideNewItems = true
-
-        settings.recordAppsMacOSHides(learned: [bundle: build])
-        #expect(settings.order == [id])
-        #expect(settings.isHidden(id))
-        let pausing = settings.appsThatPauseHiding(runningBuilds: [bundle: build])
-        #expect(pausing.isEmpty)
-        let hiding = HidingPolicy.configuration(hidden: settings.hidden, runningBundles: [bundle], pausingFor: pausing)
-        #expect(hiding != nil && !(hiding?.bundles.contains(bundle) ?? true), "Ice hides it")
-
-        // Its first snapshot finds it already ordered: still hidden, still listed once.
-        settings.merge(discovered: [MenuBarItem(id: id, name: "Unverified")!])
-        #expect(settings.order == [id])
-        #expect(settings.isHidden(id))
-
-        // With Show, the learned app shows and pauses hiding as before.
-        var shown = IceSettings()
-        shown.recordAppsMacOSHides(learned: [bundle: build])
-        #expect(!shown.isHidden(id))
-        #expect(shown.appsThatPauseHiding(runningBuilds: [bundle: build]) == [bundle])
-    }
-
-    /// Ice is never one of its own items: learning it (which the detector already refuses)
-    /// neither orders nor hides it, whatever the default.
-    @Test func learningIceItselfNeitherOrdersNorHidesIt() {
-        var settings = IceSettings()
-        settings.hideNewItems = true
-
-        settings.recordAppsMacOSHides(learned: ["com.dragonapp.ice": "3.2.0 1 aa", "com.dragonapp.ice.debug": "3.2.0 1 bb"])
-
-        #expect(settings.order.isEmpty)
-        #expect(settings.hidden.isEmpty)
-        #expect(settings.appsMacOSHides.isEmpty)
-    }
-
     /// An item that quits and comes back is not new: it keeps its choice, whatever the default
-    /// says now, both for an item first found under Show and one a learned app ordered.
+    /// says now, whichever way it was then.
     @Test func aReturningItemKeepsItsState() {
         let wifi = MenuBarItem(id: "system:6", name: "Wi-Fi")!
         let app = MenuBarItem(id: "bundle:com.example.app", name: "App")!
         var settings = IceSettings()
         settings.merge(discovered: [wifi, app])
         settings.hideNewItems = true
-        settings.recordAppsMacOSHides(learned: ["com.example.app": "1.0"])
 
         settings.merge(discovered: [])
         settings.merge(discovered: [wifi, app])
@@ -146,7 +102,6 @@ struct NewItemVisibilityTests {
         let bluetooth = MenuBarItem(id: "system:1", name: "Bluetooth")!
         model.update(discovered: [wifi, bluetooth])
         model.setHidden(true, for: bluetooth)
-        model.recordAppsMacOSHides(learned: ["com.example.unverified": "1.0"], forgotten: [])
         let before = model.settings
         var changes = 0
         model.onHiddenChange = { changes += 1 }
@@ -158,6 +113,5 @@ struct NewItemVisibilityTests {
         #expect(changes == 0)
         #expect(model.settings.hidden == before.hidden)
         #expect(model.settings.order == before.order)
-        #expect(model.settings.appsMacOSHides == before.appsMacOSHides)
     }
 }

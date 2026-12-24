@@ -7,9 +7,8 @@ import AppKit
 import Combine
 import DragonKit
 import OSLog
-import Security
 
-/// What ``MenuBarController`` asks of the system, so tests can stand in for MenuBarAgent.
+/// What ``MenuBarController`` asks of the menu bar, so tests can stand in for MenuBarAgent.
 struct MenuBarAgentClient {
     struct Snapshot: Sendable {
         var rows: [[String: String]]
@@ -21,13 +20,10 @@ struct MenuBarAgentClient {
         var mayBeTransient = false
     }
 
-    var isAvailable: () -> Bool
     var isTrusted: () -> Bool
     /// Reads the items on screen. It should give up at `deadline`; the controller stops waiting
     /// for it then either way.
     var snapshot: @Sendable (_ deadline: ContinuousClock.Instant) -> Snapshot
-    var activate: (_ systemItems: [Int], _ bundles: [String], _ completion: @escaping (Error?) -> Void) -> AnyObject?
-    var invalidate: (AnyObject?) -> Void
     /// Finds and presses an item (see `ICEMenuBarAgentPress`), unless `deadline` passes or
     /// `isCancelled` says so first. Returns its owner's pid, or 0.
     var press: @Sendable (
@@ -35,45 +31,15 @@ struct MenuBarAgentClient {
     ) -> pid_t = { bundle, identifiers, deadline, isCancelled in
         ICEMenuBarAgentPress(bundle, identifiers, MenuBarAgentClient.bridgeTime(deadline), isCancelled)
     }
-    /// How long items take to come and go after the assertion changes. They do within about
-    /// 65 ms; a second leaves a wide margin.
-    var settleTime: Duration = .seconds(1)
-    /// The pause before each read a recheck makes (see ``MenuBarController``).
-    var recheckDelay: Duration = .milliseconds(1500)
-    /// How long hiding waits after a second failed read in a row while it hid (doubling after).
-    var failureBackoff: Duration = .seconds(15)
-    /// The clock that wait runs on, so a test can move it.
-    var backoffNow: () -> ContinuousClock.Instant = { .now }
-    /// The pause before each retry of a read that failed while Ice hid. A quit app's item stays
-    /// in MenuBarAgent's tree for about 0.4 s (seen on 27.3.1), so the retries must span that.
+    /// How long after a switch was turned the menu bar is looked at again (K6): by then the icon
+    /// has come or gone.
+    var settleTime: Duration = .seconds(2)
+    /// The pause before each retry of a read that failed. A quit app's item stays in
+    /// MenuBarAgent's tree for about 0.4 s (seen on 27.3.1), so the retries must span that.
     var readRetryDelay: Duration = .milliseconds(250)
-    /// How long a read and its retries may take in all before hiding fails open, a hung read
-    /// included. An ordinary read takes a few milliseconds.
+    /// How long a read and its retries may take in all, a hung read included. An ordinary read
+    /// takes a few milliseconds.
     var readWindow: Duration = .seconds(1)
-    /// Whether to install the Notification Center bridge's event tap.
-    var installsEventTap = true
-    /// The cameras (see ``CameraMonitor``).
-    var camera: CameraHardware = .live
-    /// The running apps.
-    var runningApps: @Sendable () -> [NSRunningApplication] = { NSWorkspace.shared.runningApplications }
-    /// The running apps without a Dock icon that aren't Apple's, as menu bar apps and their helpers
-    /// are: the newcomers the check in ``MenuBarController/refresh()`` looks at.
-    var appsWithoutDockIcon: @Sendable () -> [BackgroundApp] = {
-        NSWorkspace.shared.runningApplications.compactMap { app in
-            guard app.activationPolicy == .accessory, let bundle = app.bundleIdentifier, !bundle.hasPrefix("com.apple.") else {
-                return nil
-            }
-            return BackgroundApp(
-                bundle: bundle,
-                process: MacOSHiddenApps.Process(pid: app.processIdentifier, launched: app.launchDate)
-            )
-        }
-    }
-
-    struct BackgroundApp: Sendable {
-        var bundle: String
-        var process: MacOSHiddenApps.Process
-    }
 
     /// `instant` on the bridge's clock. That clock is read first, so a delay in between can only
     /// make a deadline earlier.
@@ -83,7 +49,6 @@ struct MenuBarAgentClient {
     }
 
     static let live = MenuBarAgentClient(
-        isAvailable: { ICEMenuBarAgentAvailable() },
         isTrusted: { AXIsProcessTrusted() },
         snapshot: { deadline in
             var isComplete: ObjCBool = false
@@ -96,38 +61,35 @@ struct MenuBarAgentClient {
                 reason: reason as String?,
                 mayBeTransient: mayBeTransient.boolValue
             )
-        },
-        activate: { systemItems, bundles, completion in
-            ICEMenuBarAgentActivate(systemItems.map { NSNumber(value: $0) }, bundles, completion) as AnyObject?
-        },
-        invalidate: { ICEMenuBarAgentInvalidate($0) }
+        }
     )
 }
 
-/// Discovers the menu bar's items and hides the hidden ones.
+/// Reads the menu bar, and turns the choices into calls of ``MenuBarSwitches`` and
+/// ``MenuBarOrder``, which know macOS's files.
 ///
-/// Discovery walks MenuBarAgent's accessibility tree. Hiding holds one runtime-loaded
-/// `MenuBarClientCore` assessment-mode assertion whose configuration allows everything except
-/// the hidden items (see ``HidingPolicy``). Every failure fails open: the assertion is released
-/// and everything shows, so a private-API change can never strand an item.
-///
-/// Hiding starts only after a baseline (see ``MacOSHiddenApps/hasBaseline``): a complete read
-/// with no assertion, at launch, after wake and after a failed read. Until then, and while a
-/// suspect waits to be checked, ``scheduleRecheck()`` reads again a few times.
+/// Switches stay as they are when Ice 2 ends, so this decides when they are turned (K4): at
+/// launch, when a choice or the profile changes, when an item is opened from the Ice Bar and
+/// closes again, when access to the file or Accessibility is given, when another copy of Ice 2
+/// ends, and when an app gets a switch it didn't have. ``synchronize()`` is the one way there, and
+/// a read of the menu bar never leads to it otherwise. Sleep, waking and a locked screen are not
+/// among them, and a menu bar that can't be read changes nothing.
 @MainActor
 @Observable
 final class MenuBarController {
     /// Why hiding is off right now, or nil when it works.
     private(set) var errorMessage: String?
 
-    /// Whether hiding is paused because a camera is in use (see ``CameraMonitor``).
-    private(set) var isPausedForCamera = false
+    /// The switches macOS has for the icons.
+    let switches: MenuBarSwitches
+    /// The real order of the icons.
+    let order: MenuBarOrder
 
     @ObservationIgnored private let model: SettingsModel
     @ObservationIgnored private let client: MenuBarAgentClient
-    /// How many reads one recheck makes before it gives up.
+    /// How many reads look for the result of one change before it is left to the 15 s timer's.
     static let maxRechecks = 4
-    /// How many times a read that failed while Ice hid is tried again before hiding fails open.
+    /// How many times a read that failed for a passing reason is tried again.
     static let maxReadRetries = 3
     /// How many reads may be under way at once: the current one, and one that hung before it.
     static let maxReadsInFlight = 2
@@ -140,20 +102,17 @@ final class MenuBarController {
     /// its deadline, so the item's menu may be open, and dropping the answer would hide the item
     /// under it.
     static let pressAnswerGrace: Duration = .milliseconds(500)
-    @ObservationIgnored private var assertion: AnyObject?
-    @ObservationIgnored private var pendingAssertion: AnyObject?
-    @ObservationIgnored private var configuration: HidingPolicy.Configuration?
-    @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var activationTimeout: Task<Void, Never>?
+    /// How long an item opened from the Ice Bar may take to appear once its switch is on. Chosen
+    /// with a wide margin; no trial has measured it (T7).
+    static let appearLimit: Duration = .seconds(3)
     @ObservationIgnored private var isRefreshing = false
     /// Reads and presses that haven't returned yet, those given up on included.
     @ObservationIgnored private let readsInFlight = InFlight(limit: maxReadsInFlight)
     @ObservationIgnored private let pressesInFlight = InFlight(limit: maxPressesInFlight)
     /// The hidden item shown while what it opened is open, from the Ice Bar.
-    @ObservationIgnored private var revealing: String?
-    /// Whether the Ice Bar is open (set by the app delegate): a newcomer check waits until it
-    /// closes, since it would show every hidden item under the open bar.
-    @ObservationIgnored var isIceBarOpen: @MainActor () -> Bool = { false }
+    @ObservationIgnored private var revealing: String? {
+        didSet { order.itemIsOpen = revealing != nil }
+    }
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     /// Stands in for MenuBarAgent's press in tests: the owner's pid, or 0 if the item isn't
     /// found. Nil presses the real item.
@@ -163,151 +122,318 @@ final class MenuBarController {
     @ObservationIgnored var revealWindows: ((_ onScreenOnly: Bool) -> [RevealHold.Window])?
     /// Active Space changes seen, so a reveal's wait can tell one happened (see ``RevealHold``).
     @ObservationIgnored private var spaceChanges = 0
-    @ObservationIgnored private var macOSHiddenApps = MacOSHiddenApps()
-    /// When the assertion last took effect or went away, so a read can wait for items to settle.
-    @ObservationIgnored private var hidingChangedAt = ContinuousClock.now
-    /// Each running process's build (see ``build(of:)``), by pid.
-    @ObservationIgnored private var builds: [pid_t: String] = [:]
-    @ObservationIgnored private var recheckTask: Task<Void, Never>?
-    @ObservationIgnored private var shownRefreshTask: Task<Void, Never>?
-    @ObservationIgnored private var firstHidingReadTask: Task<Void, Never>?
-    /// From launch, a check cut short or a newcomer check, until a settled read has seen Ice hide
-    /// (see ``scheduleFirstHidingRead()``).
-    @ObservationIgnored private var needsFirstHidingRead = false
-    /// Between willSleep and didWake: nothing may take an assertion.
-    @ObservationIgnored private var isSuspendedForSleep = false
+    /// When a switch may last have been turned, so a read can wait for the icons to settle.
+    @ObservationIgnored private var changedAt: ContinuousClock.Instant?
+    /// From a change until a complete read has seen its result.
+    @ObservationIgnored private var needsSettledRead = false
+    @ObservationIgnored private var followUpTask: Task<Void, Never>?
+    /// Failed reads in a row. Only the first is tried again at once: a locked screen fails every read.
+    @ObservationIgnored private var failedReads = 0
+    @ObservationIgnored private var isStarted = false
+    /// Without Accessibility everything is handed back, and nothing is hidden.
+    @ObservationIgnored private var isWithoutAccessibility = false
+    /// While Ice 2 is being uninstalled (see ``handBackForUninstall()``).
+    @ObservationIgnored private var isSuspended = false
     /// After ``quit()``: for good.
     @ObservationIgnored private var isStopped = false
-    /// Failed reads in a row. Past one recheck's worth, only the 15 s timer reads again (a
-    /// locked screen fails every read).
-    @ObservationIgnored private var failedReads = 0
-    /// Failed reads in a row taken while Ice hid. From the second, hiding waits until
-    /// `hideNotBefore`, longer each time.
-    @ObservationIgnored private var failuresWhileHiding = 0
-    @ObservationIgnored private var hideNotBefore: ContinuousClock.Instant?
+    /// The items the switches were last asked to hide.
+    @ObservationIgnored private var hiddenLast: Set<String> = []
+    /// From an order by hand until it is written: an item dragged from Hidden to Shown gets its
+    /// place before its switch goes on (O4), so the switches wait.
+    @ObservationIgnored private var switchesWaitForOrder = false
+    /// An order asked for while an item from the Ice Bar was open (O12).
+    @ObservationIgnored private var needsOrder = false
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private let logger = Logger(category: "MenuBar")
-    @ObservationIgnored private let camera: CameraMonitor
 
-    // Notification Center bridge state. See the extension at the end of this file.
-    @ObservationIgnored fileprivate var isSuspendedForNotificationCenter = false
-    @ObservationIgnored fileprivate var notificationCenterTap: CFMachPort?
-    @ObservationIgnored fileprivate var notificationCenterWatch: Task<Void, Never>?
-
-    init(model: SettingsModel, client: MenuBarAgentClient = .live) {
+    init(model: SettingsModel, client: MenuBarAgentClient, switches: MenuBarSwitches, order: MenuBarOrder) {
         self.model = model
         self.client = client
-        camera = CameraMonitor(hardware: client.camera)
+        self.switches = switches
+        self.order = order
+        model.follow(switches)
+    }
+
+    /// The controller of the app itself, on the real menu bar and macOS's real files. Tests must
+    /// never use it.
+    static func live(model: SettingsModel) -> MenuBarController {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let folder = support.appendingPathComponent(Constants.bundleIdentifier, isDirectory: true)
+        return MenuBarController(
+            model: model,
+            client: .live,
+            switches: MenuBarSwitches(
+                store: .live, folder: folder, ownBundles: HidingPolicy.ownBundles, defaults: .standard,
+                restartMenuBar: MenuBarAgentRestart.live
+            ),
+            order: MenuBarOrder(
+                store: .live,
+                folder: folder,
+                ownBundle: Constants.bundleIdentifier,
+                plainName: { bundle in
+                    NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.localizedName
+                }
+            )
+        )
     }
 
     func start() {
-        model.onHiddenChange = { [weak self] in
-            self?.synchronize()
-            self?.scheduleShownRefresh()
-        }
-        needsFirstHidingRead = true
-        camera.onChange = { [weak self] in self?.synchronize() }
-        camera.start()
+        isStarted = true
+        model.onHiddenChange = { [weak self] in self?.choicesChanged() }
+        model.onOrderChange = { [weak self] in self?.applyOrder() }
+        model.onShowByHand = { [weak self] in self?.switches.setToShowByHand($0) }
         NSWorkspace.shared.publisher(for: \.runningApplications)
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.synchronize()
-                Task { await self?.refresh() }
-            }
+            .sink { [weak self] _ in Task { await self?.refresh() } }
             .store(in: &cancellables)
         Timer.publish(every: 15, on: .main, in: .common).autoconnect()
             .sink { [weak self] _ in Task { await self?.refresh() } }
             .store(in: &cancellables)
-        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)
-            .sink { [weak self] _ in self?.sleep() }
-            .store(in: &cancellables)
-        // A Space change only counts, for a reveal's wait: assertions keep hiding across Spaces,
-        // and re-taking them there would flash every hidden item.
+        // A Space change only counts, for a reveal's wait.
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.spaceChanges += 1 }
             .store(in: &cancellables)
-        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.wake() }
-            .store(in: &cancellables)
+        iceIconChanged()
+        switches.start(hiddenInAnyProfile: model.hiddenInAnyProfile)
+        synchronize()
         Task { await refresh() }
     }
 
-    /// Before sleep: releases the assertion and keeps every path from taking it again until
-    /// ``wake()``. Set first, so a refresh in flight can't.
-    func sleep() {
-        isSuspendedForSleep = true
-        camera.stop()
-        cancelRecheck()
-        endReveal()
-        restore()
-    }
-
-    /// After wake: hiding waits for a new baseline, as at launch.
-    func wake() {
+    /// Before Ice 2 ends, however it is asked to: hands every switch back, at once and before this
+    /// returns. Nothing observed or scheduled runs on, and a read in flight changes nothing.
+    /// Calling it again does nothing.
+    func quit() {
         guard !isStopped else {
             return
         }
-        isSuspendedForSleep = false
-        macOSHiddenApps.requireBaseline()
-        restore()
-        // From unknown (in use) until the cameras are read again.
-        camera.start()
-        // A just-shown row still pending after sleep is reconciled by this read or the 15 s timer's.
-        Task { await refresh() }
+        end()
+        // A copy that never started turned nothing, and may not touch what another one did.
+        if isStarted {
+            handBack()
+            switches.stop()
+        }
     }
 
-    /// On quit, for good: nothing may stay hidden, nothing observed or scheduled runs on, and a
-    /// refresh in flight stops at its await.
-    func quit() {
-        isStopped = true
-        cancellables.removeAll()
-        camera.stop()
-        cancelRecheck()
-        endReveal()
-        restore()
-    }
-
-    /// Quit, or asleep: nothing may read, hide or schedule.
-    private var isHalted: Bool {
-        isStopped || isSuspendedForSleep
-    }
-
-    /// Re-reads the items on screen. Hidden items are absent from the tree, which is why
-    /// the settings keep hidden ids even when discovery doesn't return them.
-    func refresh() async {
-        guard !isRefreshing, !isHalted else {
+    /// "Uninstall Anyway": what couldn't be handed back stays off. From here on nothing is turned,
+    /// handed back or written, at quitting too, so that what is deleted stays deleted.
+    func prepareForDeletion() {
+        guard !isStopped else {
             return
         }
-        guard client.isAvailable() else {
-            failOpen(L("app.menuBar.unavailable"))
+        end()
+        switches.stop()
+    }
+
+    private func end() {
+        isStopped = true
+        cancellables.removeAll()
+        followUpTask?.cancel()
+        endReveal()
+    }
+
+    // MARK: Switches
+
+    private func choicesChanged() {
+        if !switchesWaitForOrder {
+            synchronize()
+        }
+    }
+
+    /// Brings the switches in line with the choices, in one go. See the type's comment for when.
+    func synchronize() {
+        guard isStarted, !isStopped, !isSuspended else {
             return
         }
         guard client.isTrusted() else {
-            failOpen(L("app.menuBar.needsAccessibility"))
+            loseAccessibility()
             return
         }
-        if client.installsEventTap {
-            installNotificationCenterBridgeIfNeeded()
+        isWithoutAccessibility = false
+        errorMessage = nil
+        // Set to Show meanwhile: the item stays anyway, so its hold ends and its wait stops
+        // polling. A press still pending goes ahead: the click still opens the item.
+        let hidden = model.hiddenForSwitches
+        if let revealing, !hidden.contains(revealing), !model.settings.hidden.contains(revealing) {
+            self.revealing = nil
         }
-        camera.update()
+        switchesWaitForOrder = false
+        hiddenLast = hidden
+        switches.apply(hidden: hidden, revealing: revealing, shown: shown)
+        switchesTurned()
+    }
+
+    /// The items set to Show that have a place in the list.
+    private var shown: Set<String> {
+        Set(model.settings.order).subtracting(model.hiddenForSwitches)
+    }
+
+    /// Without Accessibility a hidden item couldn't be opened, so everything comes back.
+    private func loseAccessibility() {
+        errorMessage = L("app.menuBar.needsAccessibility")
+        guard !isWithoutAccessibility else {
+            return
+        }
+        isWithoutAccessibility = true
+        logger.notice("Accessibility is missing: handing the switches back")
+        endReveal()
+        handBack()
+    }
+
+    /// Returns the ids of the items that couldn't be handed back.
+    @discardableResult
+    private func handBack() -> [String] {
+        let left = switches.handBackAll()
+        if !left.isEmpty {
+            logger.error("\(left.count, privacy: .public) switches could not be handed back")
+        }
+        return left
+    }
+
+    /// Before anything is deleted: hands everything back, and hides nothing from then on. Returns
+    /// the ids of the items that couldn't be handed back; it can be called again, after
+    /// ``chooseSwitchFile(_:)`` for one.
+    func handBackForUninstall() -> [String] {
+        isSuspended = true
+        endReveal()
+        return handBack()
+    }
+
+    /// The uninstall was canceled: hides again.
+    func resumeHiding() {
+        isSuspended = false
+        synchronize()
+    }
+
+    /// The user's answer in the file window for hiding: the folder of the file. False when it isn't
+    /// that one.
+    func chooseSwitchFile(_ url: URL) -> Bool {
+        guard !isStopped, switches.choose(url) else {
+            return false
+        }
+        // Without Accessibility, what couldn't be handed back before can be now.
+        isWithoutAccessibility = false
+        synchronize()
+        return true
+    }
+
+    /// "Continue" for someone who gave Full Disk Access: the file needs no picking then (F5).
+    func useSwitchesWithoutPicking() -> Bool {
+        guard !isStopped, switches.useWithoutPicking() else {
+            return false
+        }
+        isWithoutAccessibility = false
+        synchronize()
+        return true
+    }
+
+    /// "Hide Again" on a row.
+    func hideAgain(_ item: MenuBarItem) {
+        guard !isStopped, !isSuspended, !isWithoutAccessibility else {
+            return
+        }
+        switches.hideAgain(item.id)
+        switchesTurned()
+    }
+
+    /// "Turn On" on the row of an item turned off in System Settings.
+    func turnOn(_ item: MenuBarItem) {
+        guard !isStopped, !isSuspended else {
+            return
+        }
+        switches.turnOn(item.id)
+        switchesTurned()
+    }
+
+    /// "Turn On" for the items Ice 2 may have turned off, when it lost its record (K9). Then the
+    /// choices are applied, as at launch.
+    func turnOnUnknown() {
+        guard !isStopped, !isSuspended else {
+            return
+        }
+        switches.turnOnUnknown()
+        synchronize()
+    }
+
+    /// The user's click when the menu bar has stopped following its switches: macOS's menu bar
+    /// process starts afresh, and is read again. Every read looks the process up, so the next one
+    /// asks the new one.
+    @discardableResult
+    func refreshMenuBar() -> Bool {
+        guard !isStopped, !isSuspended, switches.refreshMenuBar() else {
+            return false
+        }
+        failedReads = 0
+        switchesTurned()
+        return true
+    }
+
+    /// The menu bar is looked at once the icons have come or gone.
+    private func switchesTurned() {
+        changedAt = .now
+        needsSettledRead = true
+        scheduleFollowUp()
+    }
+
+    /// Whether the last change was ``MenuBarAgentClient/settleTime`` ago, so that what a read shows
+    /// is its result.
+    var isSettled: Bool {
+        changedAt.map { ContinuousClock.now - $0 >= client.settleTime } ?? true
+    }
+
+    /// Reads once the last change has settled, so rows of items just set to Show are reconciled
+    /// and an icon that stayed is noticed (K6). A read that failed is tried again, up to
+    /// ``maxRechecks`` reads. One look at the result, not a loop: nothing is turned again.
+    private func scheduleFollowUp() {
+        followUpTask?.cancel()
+        let delay = max(client.settleTime, .milliseconds(20))
+        followUpTask = Task { [weak self] in
+            for _ in 0..<Self.maxRechecks {
+                try? await Task.sleep(for: delay)
+                // Another read is under way; it is bounded, and may have begun before the change.
+                while !Task.isCancelled, let self, self.isRefreshing {
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+                guard !Task.isCancelled, let self, self.needsSettledRead, !self.isStopped else {
+                    return
+                }
+                await self.refresh()
+            }
+        }
+    }
+
+    // MARK: Reading
+
+    /// Re-reads the items on screen. Hidden items are absent from the tree or outside the bar,
+    /// which is why the settings keep hidden ids even when discovery doesn't return them.
+    func refresh() async {
+        guard !isRefreshing, !isStopped else {
+            return
+        }
+        guard client.isTrusted() else {
+            loseAccessibility()
+            return
+        }
+        // Accessibility was given, or the other copy may have ended.
+        if isWithoutAccessibility || switches.otherCopyRunning {
+            synchronize()
+        }
+        errorMessage = nil
         isRefreshing = true
         defer { isRefreshing = false }
         let deadline = ContinuousClock.now + client.readWindow
         var read = await readOnce(by: deadline)
-        // Quit or sleep came during the read: it may not hide, learn or schedule anything.
-        guard !isHalted else {
+        // Quit came during the read: it may not learn or schedule anything.
+        guard !isStopped else {
             return
         }
         var retryNote = "not retried"
-        if !read.snapshot.isComplete, read.snapshot.mayBeTransient, holdsAssertion {
-            // Failing open now would flash every hidden item for one slow answer (#266).
+        if !read.snapshot.isComplete, read.snapshot.mayBeTransient, failedReads == 0 {
             let failed = read
             let retries: Int
-            // A task of its own: canceling the caller (a shown row's follow-up) must not cut it short.
+            // A task of its own: canceling the caller (a follow-up) must not cut it short.
             (read, retries) = await Task { await retry(failed, by: deadline) }.value
-            guard !isHalted else {
+            guard !isStopped else {
                 return
             }
             if read.snapshot.isComplete {
@@ -315,114 +441,50 @@ final class MenuBarController {
                     Menu bar read incomplete: \(failed.snapshot.reason ?? "unknown", privacy: .public) \
                     (retry \(retries) recovered)
                     """)
-            } else if !holdsAssertion, model.settings.hidden.isEmpty {
-                // Show All came meanwhile: nothing to release or to hide again. The next item
-                // set to Hide waits for a baseline, as after any failed read.
-                macOSHiddenApps.requireBaseline()
-                return
             }
             retryNote = "\(retries) retries did not recover"
         }
         let snapshot = read.snapshot
-        let hidingBefore = read.hidingBefore
-        let runningApps = client.runningApps()
-        // Only a read taken under one unchanged assertion state says what that state shows.
-        let unchanged = read.stateBefore == assertionState
-        let suspectsBefore = macOSHiddenApps.suspects
-        let verdict = macOSHiddenApps.record(MacOSHiddenApps.Observation(
-            onScreen: Self.onScreenPIDs(snapshot.rows),
-            identifiers: Set(snapshot.rows.compactMap { $0["identifier"] }),
-            isComplete: snapshot.isComplete,
-            hiding: unchanged ? hidingBefore : .unsettled,
-            runningBefore: read.runningBefore,
-            runningAfter: Self.runningProcesses(runningApps),
-            alive: Set(runningApps.map(Self.process)),
-            hidden: model.settings.hidden,
-            pausesForSuspects: model.settings.pausesHidingForAppsMacOSHides,
-            learned: Set(model.settings.rememberedAppsMacOSHides.keys),
-            settled: Self.settledProcesses(runningApps)
-        ))
         guard snapshot.isComplete else {
-            // No evidence, and no discovery either: the last good list stays. Fail open until a
-            // complete read without an assertion (synchronize() releases it and rechecks).
+            // Nothing changes: the switches stay, and so does the last good list.
+            failedReads += 1
             logger.notice("""
                 Menu bar read incomplete: \(snapshot.reason ?? "unknown", privacy: .public) \
                 (\(retryNote, privacy: .public))
                 """)
-            // Only a read that began and ended under one held assertion says hiding breaks
-            // reads; one that overlapped a change (an app launch, a new hidden item) doesn't
-            // count toward the back-off. Either way synchronize() releases below.
-            recordFailedRead(whileHiding: unchanged && holdsAssertion)
-            macOSHiddenApps.requireBaseline()
-            synchronize()
+            // It says so (O8), and writes nothing.
+            order.observe(realOrder: nil, wanted: wantedOrder, isFull: false)
             return
         }
         failedReads = 0
-        if unchanged, case .confirmed = hidingBefore {
-            needsFirstHidingRead = false
-            // Hiding works again: the next failure counts as a one-off.
-            failuresWhileHiding = 0
-            hideNotBefore = nil
+        // Only a read that began once the last change had settled shows its result.
+        let isSettled = read.wasSettled && read.changedAt == changedAt
+        if isSettled {
+            needsSettledRead = false
         }
-        if !verdict.learn.isEmpty || !verdict.forget.isEmpty {
-            var learned: [String: String] = [:]
-            for (bundle, process) in verdict.learn {
-                if let app = runningApps.first(where: { $0.processIdentifier == process.pid }) {
-                    learned[bundle] = build(of: app)
-                }
-            }
-            model.recordAppsMacOSHides(learned: learned, forgotten: verdict.forget)
-        }
-        if macOSHiddenApps.suspects != suspectsBefore, !macOSHiddenApps.suspects.isEmpty {
-            scheduleRecheck()
-        }
-        // An app that started while Ice hid: macOS drops a name-keyed icon as soon as it is made,
-        // so only a read without the assertion can show it. synchronize() below then releases
-        // the assertion and rechecks (#195). Never while an item is revealed or the Ice Bar is
-        // open: the check waits for the next read after.
-        if unchanged, case .confirmed = hidingBefore, revealing == nil, !isIceBarOpen(),
-           macOSHiddenApps.checkNewcomers(newcomerCandidates(onScreen: Self.onScreenPIDs(snapshot.rows)), now: .now) {
-            logger.notice("A menu bar app started while hiding: checking it without hiding")
-            // Once Ice hides again, a read tells whether macOS removes its icon.
-            needsFirstHidingRead = true
-        }
-        let discovered = snapshot.rows.compactMap { row in
-            MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
-        }
+        let knownBefore = Set(model.settings.order)
         model.update(
-            discovered: discovered,
-            // A read under a changing assertion may still hide the item just shown, so it
-            // settles no pending row (shown ids are all stamped above 0).
-            readMark: unchanged && !isUnsettled(hidingBefore) ? read.showMark : 0,
-            hiddenByMacOS: macOSHiddenApps.itemIDs,
-            controlCenterIconsHiddenByMacOS: macOSHiddenApps.hasControlCenterIconsMacOSHides
+            discovered: snapshot.items,
+            // A read during a change may still miss the item just shown, so it settles no pending
+            // row (shown ids are all stamped above 0).
+            readMark: isSettled ? read.showMark : 0
         )
-        synchronize()
+        guard isSettled else {
+            return
+        }
+        // An app has a switch it didn't have (K4).
+        if switches.check(onScreen: snapshot.drawnIDs) {
+            synchronize()
+        }
+        lookAtOrder(snapshot, knownBefore: knownBefore)
     }
 
     /// One read, and what held when it began.
     private struct Read {
         var snapshot: MenuBarAgentClient.Snapshot
-        var hidingBefore: MacOSHiddenApps.Hiding
         var showMark: Int
-        var stateBefore: AssertionState
-        var runningBefore: [String: MacOSHiddenApps.Process]
-    }
-
-    /// Changes whenever the assertion is taken, confirmed or released.
-    private struct AssertionState: Equatable {
-        var generation: Int
-        var isSettled: Bool
-        var changedAt: ContinuousClock.Instant
-    }
-
-    private var assertionState: AssertionState {
-        AssertionState(generation: generation, isSettled: pendingAssertion == nil, changedAt: hidingChangedAt)
-    }
-
-    /// Whether Ice hides anything now, or is about to.
-    private var holdsAssertion: Bool {
-        assertion != nil || pendingAssertion != nil
+        var changedAt: ContinuousClock.Instant?
+        var wasSettled: Bool
     }
 
     /// Counts work that may hang, so that only so much of it is ever under way.
@@ -454,10 +516,9 @@ final class MenuBarController {
     /// can hang for longer. Then, and while ``maxReadsInFlight`` earlier ones still hang, it is a
     /// failed read.
     private func readOnce(by deadline: ContinuousClock.Instant) async -> Read {
-        let hidingBefore = currentHiding
         let showMark = model.showMark
-        let stateBefore = assertionState
-        let runningBefore = Self.runningProcesses(client.runningApps())
+        let changedAt = changedAt
+        let wasSettled = isSettled
         var snapshot: MenuBarAgentClient.Snapshot?
         var reason = "no answer in time"
         if readsInFlight.begin() {
@@ -467,7 +528,7 @@ final class MenuBarController {
                 // The timeout runs on the main actor, so while that is busy a late read answers first.
                 return ContinuousClock.now < deadline ? snapshot : nil
             }
-            // A task of its own, so that canceling the caller (a shown row's follow-up) doesn't end the wait.
+            // A task of its own, so that canceling the caller (a follow-up) doesn't end the wait.
             snapshot = await Task { await Self.answer(by: deadline, of: work) }.value
         } else {
             reason = "earlier reads still hang"
@@ -476,10 +537,9 @@ final class MenuBarController {
             snapshot: snapshot ?? MenuBarAgentClient.Snapshot(
                 rows: [], isComplete: false, reason: reason, mayBeTransient: true
             ),
-            hidingBefore: hidingBefore,
             showMark: showMark,
-            stateBefore: stateBefore,
-            runningBefore: runningBefore
+            changedAt: changedAt,
+            wasSettled: wasSettled
         )
     }
 
@@ -502,14 +562,13 @@ final class MenuBarController {
     }
 
     /// Reads again after `failed`, up to ``maxReadRetries`` times and until `deadline`, until a
-    /// read is complete or fails for a reason that can't pass. Stops as soon as nothing is held
-    /// any more (Show All, sleep, quit, a pause). Returns the last read and how many retries
-    /// began; it changes nothing itself.
+    /// read is complete or fails for a reason that can't pass. Returns the last read and how many
+    /// retries began; it changes nothing itself.
     private func retry(_ failed: Read, by deadline: ContinuousClock.Instant) async -> (read: Read, retries: Int) {
         var last = failed
         for retry in 1...Self.maxReadRetries {
             try? await Task.sleep(until: min(.now + client.readRetryDelay, deadline), clock: .continuous)
-            guard !isHalted, holdsAssertion, ContinuousClock.now < deadline else {
+            guard !isStopped, ContinuousClock.now < deadline else {
                 return (last, retry - 1)
             }
             last = await readOnce(by: deadline)
@@ -520,396 +579,142 @@ final class MenuBarController {
         return (last, Self.maxReadRetries)
     }
 
-    /// Brings the assertion in line with the hidden items.
-    func synchronize() {
-        letGoOfUncheckableSuspects()
-        // Notification Center is open; the bridge re-synchronizes when it closes. Asleep: wake
-        // re-synchronizes through refresh().
-        // Every early exit clears the pause notes: no pause is why items show then.
-        guard !isSuspendedForNotificationCenter, !isHalted else {
-            setPauses(.none)
-            return
-        }
-        guard client.isAvailable() else {
-            failOpen(L("app.menuBar.unavailable"))
-            return
-        }
-        guard client.isTrusted() else {
-            failOpen(L("app.menuBar.needsAccessibility"))
-            return
-        }
-        // No hiding before a baseline: an affected app already running must be seen first.
-        guard macOSHiddenApps.hasBaseline else {
-            setPauses(.none)
-            apply(nil)
-            scheduleRecheck()
-            return
-        }
-        // Reads keep failing while Ice hides: wait before hiding again (the 15 s timer's read
-        // retries) rather than hide and show every poll.
-        if let hideNotBefore, client.backoffNow() < hideNotBefore {
-            setPauses(.none)
-            apply(nil)
-            return
-        }
-        let runningApps = client.runningApps()
-        let running = Set(runningApps.compactMap(\.bundleIdentifier))
-        let suspects = Set(macOSHiddenApps.suspects.keys)
-        let builds = runningBuilds(
-            of: Set(model.settings.rememberedAppsMacOSHides.keys).union(suspects),
-            in: runningApps
-        )
-        // Evidence about another build says nothing about this one. Forgetting it changes the
-        // settings, which synchronizes again.
-        let stale = model.settings.staleAppsMacOSHides(runningBuilds: builds)
-        guard stale.isEmpty else {
-            setPauses(.none)
-            model.recordAppsMacOSHides(learned: [:], forgotten: stale)
-            return
-        }
-        let pausingFor = model.settings.appsThatPauseHiding(runningBuilds: builds, suspects: suspects)
-        // Paused, or nothing would hide without the reveal (Show All): the item shows anyway, so
-        // its hold ends and its wait stops polling. A press still pending goes ahead: the click
-        // still opens the item.
-        if revealing != nil, HidingPolicy.configuration(
-            hidden: model.settings.hidden,
-            runningBundles: running,
-            pausingFor: pausingFor,
-            cameraInUse: camera.isCameraInUse
-        ) == nil {
-            revealing = nil
-        }
-        let decision = HidingPolicy.decision(
-            hidden: model.settings.hidden,
-            runningBundles: running,
-            revealing: revealing,
-            pausingFor: pausingFor,
-            cameraInUse: camera.isCameraInUse
-        )
-        setPauses(decision)
-        apply(decision.configuration)
-    }
+    // MARK: Order
 
-    /// Lets a suspect go the moment it is set to Hide or the pause is turned off: waiting for the
-    /// next read, a quick switch back would go unseen and use up the rechecks. With no suspect left,
-    /// a later check gets all its rechecks again. Hiding is read once it has settled.
-    private func letGoOfUncheckableSuspects() {
-        guard macOSHiddenApps.letGoOfSuspects(
-            hidden: model.settings.hidden,
-            pausesForSuspects: model.settings.pausesHidingForAppsMacOSHides
-        ) else {
-            return
-        }
-        // All suspects share the rechecks: they go on while one remains, to end its pause.
-        if macOSHiddenApps.suspects.isEmpty {
-            recheckTask?.cancel()
-            recheckTask = nil
-        }
-        needsFirstHidingRead = true
-    }
-
-    /// Shows why hiding is paused, from the decision that paused it.
-    private func setPauses(_ decision: HidingPolicy.Decision) {
-        model.setPausedFor(decision.pausedForApps)
-        if isPausedForCamera != decision.pausedForCamera {
-            isPausedForCamera = decision.pausedForCamera
+    /// Whether the user allowed the order's file and it can be used.
+    private var isOrderAllowed: Bool {
+        switch order.state {
+        case .locked, .lost, .unknownContents: false
+        default: true
         }
     }
 
-    /// Forgets that macOS drops `item`'s icon (Forget in Settings): hiding resumes, and the
-    /// running process is never suspected again.
-    func forget(_ item: MenuBarItem) {
-        guard let bundle = item.bundleIdentifier else {
+    /// The order the profile that is on has for the icons it shows.
+    private var wantedOrder: [String] {
+        let shown = shown
+        return model.settings.order.filter(shown.contains)
+    }
+
+    /// The Ice icon was turned on or off. While it is off no order is written (O12).
+    func iceIconChanged() {
+        order.iceIconIsOn = model.showInMenuBar
+    }
+
+    /// What a settled read says about the order. Nothing is written here.
+    private func lookAtOrder(_ snapshot: MenuBarAgentClient.Snapshot, knownBefore: Set<String>) {
+        let realOrder = snapshot.realOrder
+        // While an item from the Ice Bar is open, the menu bar has one icon more than it should.
+        guard revealing == nil, !switchesWaitForOrder else {
             return
         }
-        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundle) {
-            macOSHiddenApps.clear(Self.process(app))
+        // New icons join the profile that is on where macOS put them (O10). At the first read
+        // every icon is new, and there is no order yet they could join.
+        let new = wantedOrder.filter { !knownBefore.contains($0) }
+        if isOrderAllowed, let realOrder, !knownBefore.isEmpty, !new.isEmpty {
+            model.takeOrder(OrderCheck.joining(new, to: wantedOrder.filter { !new.contains($0) }, real: realOrder))
         }
-        model.forgetAppMacOSHides(bundle)
-        synchronize()
+        order.observe(realOrder: realOrder, wanted: wantedOrder, isFull: isFull(snapshot))
     }
 
-    // MARK: Apps macOS hides
-
-    /// What Ice held during a read that starts now (see ``MacOSHiddenApps/Hiding``).
-    private var currentHiding: MacOSHiddenApps.Hiding {
-        guard ContinuousClock.now - hidingChangedAt >= client.settleTime, pendingAssertion == nil else {
-            return .unsettled
-        }
-        guard assertion != nil else {
-            return .nothing
-        }
-        guard let configuration else {
-            return .unsettled
-        }
-        return .confirmed(allowed: Set(configuration.bundles))
+    /// Whether macOS folded icons away because the menu bar is full: a shown one whose switch is on
+    /// has a place outside the bar. No trial has measured what the tree says then.
+    private func isFull(_ snapshot: MenuBarAgentClient.Snapshot) -> Bool {
+        let outside = snapshot.idsOutsideTheBar
+        return wantedOrder.contains { outside.contains($0) && switches.notes[$0] != .offInSystemSettings }
     }
 
-    /// Whether something waits on a complete read: a baseline before hiding, or a suspect
-    /// whose pause should be short.
-    private var needsRecheck: Bool {
-        !macOSHiddenApps.hasBaseline || !macOSHiddenApps.suspects.isEmpty
-    }
-
-    /// Reads again soon, up to ``maxRechecks`` times, `client.recheckDelay` apart, until nothing
-    /// waits on a read. A read that couldn't run (another refresh in flight) or came back
-    /// incomplete counts as one. Out of tries, the suspects are dropped so their pause ends;
-    /// a missing baseline keeps hiding off (fail open) until the 15 s timer's read. Sleep and
-    /// quit cancel it.
-    private func scheduleRecheck() {
-        guard recheckTask == nil, !isHalted, failedReads <= Self.maxRechecks else {
+    /// Gives the icons the order of the profile that is on: after a change by hand, for "Use
+    /// %@’s Order" and "Try Again" (O5). One write and one look at the result. While an item from
+    /// the Ice Bar is open it waits until that has closed (O12); its switches don't wait then.
+    ///
+    /// After a change by hand the model calls this before the change is in ``SettingsModel/settings``,
+    /// so everything is read in the task, once the change is complete.
+    func applyOrder() {
+        guard isStarted, !isStopped, !isSuspended, !isWithoutAccessibility, isOrderAllowed else {
             return
         }
-        let delay = client.recheckDelay
-        recheckTask = Task { [weak self] in
-            for _ in 0..<Self.maxRechecks {
-                try? await Task.sleep(for: delay)
-                guard !Task.isCancelled, let self, !self.isHalted else {
-                    return
-                }
-                await self.refresh()
-                if !self.needsRecheck {
-                    break
-                }
-            }
-            guard !Task.isCancelled, let self else {
+        guard revealing == nil else {
+            needsOrder = true
+            return
+        }
+        needsOrder = false
+        switchesWaitForOrder = true
+        Task { [weak self] in
+            guard let self, !self.isStopped else {
                 return
             }
-            self.recheckTask = nil
-            if !self.macOSHiddenApps.suspects.isEmpty {
-                self.macOSHiddenApps.dropSuspects()
-                self.synchronize()
-            }
-        }
-    }
-
-    /// Counts a failed read. A one-off failure while hiding recovers at once (the recheck's
-    /// next complete read hides again); from the second in a row, hiding waits
-    /// `client.failureBackoff`, doubling each time, at most five minutes.
-    private func recordFailedRead(whileHiding: Bool) {
-        failedReads += 1
-        guard whileHiding else {
-            return
-        }
-        failuresWhileHiding += 1
-        guard failuresWhileHiding >= 2 else {
-            return
-        }
-        let doublings = min(failuresWhileHiding - 2, 5)
-        let wait = min(client.failureBackoff * (1 << doublings), .seconds(300))
-        hideNotBefore = client.backoffNow() + wait
-    }
-
-    /// Whether hiding has settled: no assertion pending, and the last change `settleTime` ago.
-    var isHidingSettled: Bool {
-        !isUnsettled(currentHiding)
-    }
-
-    private func isUnsettled(_ hiding: MacOSHiddenApps.Hiding) -> Bool {
-        if case .unsettled = hiding {
-            return true
-        }
-        return false
-    }
-
-    /// After an item is set to Show, waits until hiding has settled (the replacement assertion
-    /// active and ``MenuBarAgentClient/settleTime`` past) and no other read is in flight, then
-    /// reads so Settings reconciles its row, which stays listed meanwhile. A read that was
-    /// incomplete or overlapped a change leaves the row pending and is tried again, up to
-    /// ``maxRechecks`` reads. An attempt that waits out its deadline gives up without reading:
-    /// the 15 s timer's read reconciles the row instead.
-    private func scheduleShownRefresh() {
-        guard model.hasPendingShown, !isHalted else {
-            return
-        }
-        shownRefreshTask?.cancel()
-        shownRefreshTask = Task { [weak self] in
-            for _ in 0..<Self.maxRechecks {
-                // Bounded: an activation that never confirms times out at 5 s and fails open.
-                var ready = false
-                for _ in 0..<120 {
-                    try? await Task.sleep(for: .milliseconds(50))
-                    guard !Task.isCancelled, let self, !self.isHalted, self.model.hasPendingShown else {
+            // A newer order takes the place of this one; the engine says which.
+            await self.order.apply(
+                order: self.model.settings.order,
+                shown: self.shown,
+                arriving: self.hiddenLast.subtracting(self.model.hiddenForSwitches),
+                thenSwitchOn: { [weak self] in
+                    guard let self, self.switchesWaitForOrder else {
                         return
                     }
-                    if !self.isRefreshing, !self.isUnsettled(self.currentHiding) {
-                        ready = true
-                        break
+                    self.switchesWaitForOrder = false
+                    if self.hiddenLast != self.model.hiddenForSwitches {
+                        self.synchronize()
                     }
-                }
-                // No await between the check above and refresh(), so it starts the read.
-                guard ready, let self else {
-                    return
-                }
-                await self.refresh()
-                guard !Task.isCancelled, self.model.hasPendingShown else {
-                    return
-                }
-            }
+                },
+                read: { [weak self] in await self?.readOrder() }
+            )
         }
     }
 
-    /// Once the first hiding after launch, a check cut short or a newcomer check has settled, reads:
-    /// an app whose icon macOS removes is missing from then on, and would stay so until the 15 s timer's
-    /// read. While another read is in flight, ``refresh()`` does nothing, so it is tried again, up to
-    /// ``maxRechecks`` times. A change meanwhile settles later, and its confirmation starts this over.
-    private func scheduleFirstHidingRead() {
-        guard needsFirstHidingRead, !isHalted else {
-            return
-        }
-        firstHidingReadTask?.cancel()
-        let delay = max(client.settleTime, .milliseconds(50))
-        firstHidingReadTask = Task { [weak self] in
-            for _ in 0..<Self.maxRechecks {
-                try? await Task.sleep(for: delay)
-                guard !Task.isCancelled, let self, self.needsFirstHidingRead, self.holdsAssertion else {
-                    return
-                }
-                await self.refresh()
-            }
+    private func applyWaitingOrder() {
+        if needsOrder {
+            applyOrder()
         }
     }
 
-    private func cancelRecheck() {
-        firstHidingReadTask?.cancel()
-        firstHidingReadTask = nil
-        shownRefreshTask?.cancel()
-        shownRefreshTask = nil
-        recheckTask?.cancel()
-        recheckTask = nil
-    }
-
-    private static func process(_ app: NSRunningApplication) -> MacOSHiddenApps.Process {
-        MacOSHiddenApps.Process(pid: app.processIdentifier, launched: app.launchDate)
-    }
-
-    private static func runningProcesses(_ apps: [NSRunningApplication]) -> [String: MacOSHiddenApps.Process] {
-        Dictionary(
-            apps.compactMap { app in app.bundleIdentifier.map { ($0, process(app)) } },
-            uniquingKeysWith: { first, _ in first }
-        )
-    }
-
-    private static func onScreenPIDs(_ snapshot: [[String: String]]) -> [String: Int32] {
-        Dictionary(
-            snapshot.compactMap { row in
-                guard let bundle = row["bundle"], let pid = row["pid"].flatMap(Int32.init) else {
-                    return nil
-                }
-                return (bundle, pid)
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
-    }
-
-    /// The settled processes that could own an icon macOS drops under the assertion: apps
-    /// without a Dock icon (as menu bar apps and their helpers are) that aren't Apple's or Ice,
-    /// with no item on screen, not set to Hide and not learned already. Nothing while the pause
-    /// is off, since a check shows the hidden items for a moment.
-    private func newcomerCandidates(onScreen: [String: Int32]) -> [MacOSHiddenApps.Process: String] {
-        guard model.settings.pausesHidingForAppsMacOSHides else {
-            return [:]
-        }
-        let learned = model.settings.rememberedAppsMacOSHides
-        var candidates: [MacOSHiddenApps.Process: String] = [:]
-        for app in client.appsWithoutDockIcon() {
-            let bundle = app.bundle
-            let pid = app.process.pid
-            guard
-                !MacOSHiddenApps.isIce(bundle, pid: pid), onScreen[bundle] != pid,
-                !model.settings.hidden.contains("bundle:\(bundle)"), learned[bundle] == nil,
-                Self.isSettled(launched: app.process.launched)
-            else {
-                continue
-            }
-            candidates[app.process] = bundle
-        }
-        return candidates
-    }
-
-    /// The processes that have run for 10 s, long enough to have made their icon.
-    private static func settledProcesses(_ apps: [NSRunningApplication]) -> Set<MacOSHiddenApps.Process> {
-        Set(apps.compactMap { app in isSettled(launched: app.launchDate) ? process(app) : nil })
-    }
-
-    private static func isSettled(launched: Date?) -> Bool {
-        launched.map { -$0.timeIntervalSinceNow >= 10 } ?? true
-    }
-
-    /// The builds of the running apps among `bundles`.
-    private func runningBuilds(of bundles: Set<String>, in apps: [NSRunningApplication]) -> [String: String] {
-        var result: [String: String] = [:]
-        for app in apps {
-            if let bundle = app.bundleIdentifier, bundles.contains(bundle), result[bundle] == nil {
-                result[bundle] = build(of: app)
-            }
-        }
-        let live = Set(apps.map(\.processIdentifier))
-        builds = builds.filter { live.contains($0.key) }
-        return result
-    }
-
-    /// A running app's build: its versions and its code signature's hash, so a rebuilt, updated
-    /// or re-signed copy counts as a new build. Read once per process.
-    private func build(of app: NSRunningApplication) -> String {
-        if let cached = builds[app.processIdentifier] {
-            return cached
-        }
-        var parts: [String] = []
-        if let url = app.bundleURL?.appending(path: "Contents/Info.plist"),
-           let info = NSDictionary(contentsOf: url) {
-            parts.append(info["CFBundleShortVersionString"] as? String ?? "")
-            parts.append(info["CFBundleVersion"] as? String ?? "")
-        }
-        parts.append(Self.codeHash(of: app.processIdentifier) ?? "")
-        let build = parts.joined(separator: " ")
-        builds[app.processIdentifier] = build
-        return build
-    }
-
-    private static func codeHash(of pid: pid_t) -> String? {
-        let attributes = [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary
-        var code: SecCode?
-        var staticCode: SecStaticCode?
-        var information: CFDictionary?
-        guard
-            SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess, let code,
-            SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-            SecCodeCopySigningInformation(staticCode, [], &information) == errSecSuccess,
-            let hash = (information as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
-        else {
+    /// The order the menu bar has now, or nil when it can't be read or isn't all there.
+    private func readOrder() async -> [String]? {
+        guard !isStopped, client.isTrusted() else {
             return nil
         }
-        return hash.map { String(format: "%02x", $0) }.joined()
+        let snapshot = await readOnce(by: .now + client.readWindow).snapshot
+        return snapshot.isComplete && !isFull(snapshot) ? snapshot.realOrder : nil
     }
 
-    #if DEBUG
-    /// For tests: stands in for a reveal in flight (or its end) without pressing a real item,
-    /// so the newcomer check's reveal guard can be tested.
-    func setRevealingForTesting(_ id: String?) {
-        revealing = id
-        synchronize()
+    /// The user's answer in the file window for the order: the folder of the file. False when it isn't
+    /// that one. Nothing moves: the profile that is on takes over the order the menu bar has (O11).
+    func chooseOrderFile(_ url: URL) -> Bool {
+        guard !isStopped, order.choose(url) else {
+            return false
+        }
+        keepNewOrder()
+        return true
     }
 
-    /// For tests: the item a reveal holds shown, if any.
-    var revealingForTesting: String? {
-        revealing
+    /// "Keep New Order": the profile that is on takes over the order the menu bar has.
+    func keepNewOrder() {
+        Task { [weak self] in
+            guard let self, let realOrder = await self.readOrder(), !self.isStopped else {
+                return
+            }
+            self.model.takeOrder(realOrder)
+            self.order.observe(realOrder: realOrder, wanted: self.wantedOrder, isFull: false)
+        }
     }
-    #endif
+
+    /// "Put Back…" under Permissions. False when it didn't work.
+    func putBackOrder() -> Bool {
+        order.putBack()
+    }
 
     // MARK: Reveal
 
-    /// Opens a hidden item's menu from the Ice Bar: allows the item (it reappears in about
-    /// 65 ms), presses it in MenuBarAgent's tree so its own menu opens at its place in the
-    /// menu bar, and hides it again once what the press opened has closed (see ``RevealHold``).
+    /// Opens a hidden item's menu from the Ice Bar: turns its switch on, waits for the icon,
+    /// presses it so its own menu opens at its place in the menu bar, and hides it again once what
+    /// the press opened has closed (see ``RevealHold``). Whatever fails, it goes back to hidden.
     ///
-    /// The press and the hold are separate. A click always presses the item, also while hiding
-    /// is paused or nothing would hide (Show All), when the item shows anyway. The hold, the
-    /// wait that keeps the item shown, ends there, and its polling stops (see ``synchronize()``).
-    /// Sleep and quit end both (see ``endReveal()``): asleep or quit, nothing is pressed.
+    /// The press and the hold are separate. A click always presses the item, also when nothing
+    /// hides it. The hold, the wait that keeps the item shown, ends when the item is set to Show,
+    /// and its polling stops (see ``synchronize()``).
     func reveal(_ item: MenuBarItem) {
         endReveal()
-        guard !isHalted else {
+        guard isStarted, !isStopped, !isSuspended else {
             return
         }
         revealing = item.id
@@ -922,30 +727,37 @@ final class MenuBarController {
             }
             self.revealing = nil
             self.synchronize()
+            self.applyWaitingOrder()
         }
     }
 
-    /// Ends a reveal at sleep, quit or the next reveal: stops its press and its wait, and forgets
-    /// the hold. The caller decides what shows next (sleep and quit restore).
+    /// Ends a reveal at quit, the next reveal or when Accessibility goes: stops its press and its
+    /// wait, and forgets the hold. The caller decides what shows next.
     private func endReveal() {
         revealTask?.cancel()
         revealTask = nil
         revealing = nil
     }
 
+    #if DEBUG
+    /// For tests: the item a reveal holds shown, if any.
+    var revealingForTesting: String? {
+        revealing
+    }
+    #endif
+
     private func pressRevealedItem(_ item: MenuBarItem) async {
         let bundle = item.bundleIdentifier
         let identifiers = item.systemIdentifiers
-        // The item needs a moment to reappear; retry until it is in the tree. Every window just
+        // The item needs a moment to reappear; retry until it is in the menu bar. Every window just
         // before the press that works, on any Space, is the baseline (see RevealHold.isOpen).
-        let deadline = ContinuousClock.now + .milliseconds(1500)
+        let deadline = ContinuousClock.now + Self.appearLimit
         var owner: pid_t = 0
         var before: [RevealHold.Window] = []
         var spaceChanges = 0
         while owner == 0, ContinuousClock.now < deadline, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(80))
-            // Never press after sleep or quit, which cancel the task. A pause doesn't: the click
-            // still presses the item, which shows anyway.
+            // Never press after quit, which cancels the task.
             guard !Task.isCancelled else {
                 return
             }
@@ -954,7 +766,7 @@ final class MenuBarController {
             if let revealPress {
                 owner = revealPress(item)
             } else if pressesInFlight.begin() {
-                // Once nobody waits for it, a search still under way must not press: sleep, quit and
+                // Once nobody waits for it, a search still under way must not press: quit and
                 // the next reveal say so at once, and so does giving up on one that hangs.
                 let isOver = OSAllocatedUnfairLock(initialState: false)
                 owner = await withTaskCancellationHandler {
@@ -975,8 +787,8 @@ final class MenuBarController {
             logger.notice("Could not find \(item.id, privacy: .private) to open its menu")
             return
         }
-        // A pause or Show All ended the hold before or while the press ran: the item shows
-        // anyway, so there is nothing to wait for.
+        // Set to Show before or while the press ran: the item stays anyway, so there is nothing
+        // to wait for.
         guard revealing == item.id else {
             return
         }
@@ -996,7 +808,7 @@ final class MenuBarController {
 
     /// Waits while a menu, popover or window the press opened is on screen, from the item's
     /// app or one of its helpers, and asks ``RevealHold`` when to hide again. Stops as soon as
-    /// the hold on `id` ends (a pause or Show All).
+    /// the hold on `id` ends (the item was set to Show).
     private func waitUntilClosed(
         _ id: String,
         ownedBy owners: Set<pid_t>,
@@ -1083,327 +895,53 @@ final class MenuBarController {
         let path = length > 0 ? URL(fileURLWithPath: String(cString: buffer)).resolvingSymlinksInPath().path : nil
         return RevealHold.Process(path: path, bundleIdentifier: nil)
     }
-
-    private func apply(_ desired: HidingPolicy.Configuration?) {
-        guard desired != configuration else {
-            return
-        }
-        guard let desired else {
-            restore()
-            errorMessage = nil
-            return
-        }
-        // Keep the previous assertion until the replacement is active: releasing it first
-        // would briefly show every hidden item on each change.
-        generation += 1
-        activationTimeout?.cancel()
-        client.invalidate(pendingAssertion)
-        pendingAssertion = nil
-        configuration = desired
-        let request = generation
-        pendingAssertion = client.activate(desired.systemItems, desired.bundles) { [weak self] error in
-            Task { @MainActor in
-                guard let self, self.generation == request else {
-                    return
-                }
-                self.activationTimeout?.cancel()
-                self.activationTimeout = nil
-                if let error {
-                    self.failOpen(error.localizedDescription, isSystemError: true)
-                } else {
-                    self.client.invalidate(self.assertion)
-                    self.assertion = self.pendingAssertion
-                    self.pendingAssertion = nil
-                    self.errorMessage = nil
-                    self.hidingChangedAt = .now
-                    self.scheduleFirstHidingRead()
-                }
-            }
-        }
-        guard pendingAssertion != nil else {
-            failOpen(L("app.menuBar.unavailable"))
-            return
-        }
-        activationTimeout = Task { [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(5))
-            } catch {
-                return
-            }
-            guard let self, generation == request else {
-                return
-            }
-            failOpen(L("app.menuBar.timeout"))
-        }
-    }
-
-    /// Releases the assertion so everything shows. Called on quit and before sleep.
-    func restore() {
-        generation += 1
-        hidingChangedAt = .now
-        activationTimeout?.cancel()
-        activationTimeout = nil
-        client.invalidate(assertion)
-        client.invalidate(pendingAssertion)
-        assertion = nil
-        pendingAssertion = nil
-        configuration = nil
-    }
-
-    /// `isSystemError`: macOS worded the message, so what it names stays out of the log.
-    private func failOpen(_ message: String, isSystemError: Bool = false) {
-        setPauses(.none)
-        restore()
-        if errorMessage != message {
-            if isSystemError {
-                logger.error("Hiding failed: \(message, privacy: .private)")
-            } else {
-                logger.error("\(message, privacy: .public)")
-            }
-        }
-        errorMessage = message
-    }
 }
 
-// MARK: - Notification Center bridge
+extension MenuBarAgentClient {
+    /// The Ice icon's id in an order. It is no ``MenuBarItem``: Ice 2 never lists or hides itself.
+    static var iceIconID: String { "bundle:\(Constants.bundleIdentifier)" }
+}
 
-// While an `MBAssessmentModeAssertion` is active, macOS 27 does not open Notification
-// Center: clicking the clock and the "Show Notification Center" keyboard shortcut do
-// nothing, whatever system items and bundles the configuration allows (the restriction
-// comes from assessment mode itself). So the bridge watches for those two gestures,
-// releases the assertion, replays the gesture unless the original one opened the panel
-// after all, and keeps the assertion released while the panel is open. Hidden items are
-// visible during that time, then concealed again.
-// The trackpad gesture cannot be detected and is not bridged.
-extension MenuBarController {
-    /// Marks events posted by the bridge so that its own tap ignores them.
-    private static let replayMarker: Int64 = 0x1CE2_0C0C
-    private static let clockIdentifier = "com.apple.menuextra.clock"
-    private static let notificationCenterBundle = "com.apple.notificationcenterui"
-    /// `com.apple.symbolichotkeys` entry for "Show Notification Center".
-    private static let showNotificationCenterHotKey = "163"
-
-    private enum NotificationCenterGesture {
-        case click(CGPoint)
-        case key(CGKeyCode, CGEventFlags)
+extension MenuBarAgentClient.Snapshot {
+    /// Every item in the tree.
+    var items: [MenuBarItem] {
+        rows.compactMap(Self.item)
     }
 
-    fileprivate func installNotificationCenterBridgeIfNeeded() {
-        guard notificationCenterTap == nil else {
-            if let tap = notificationCenterTap, !CGEvent.tapIsEnabled(tap: tap) {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            }
-            return
-        }
-        let mask = (1 << CGEventType.leftMouseDown.rawValue) | (1 << CGEventType.keyDown.rawValue)
-        let callback: CGEventTapCallBack = { _, type, event, refcon in
-            if let refcon {
-                let controller = Unmanaged<MenuBarController>.fromOpaque(refcon).takeUnretainedValue()
-                // The tap's source is on the main run loop, so this runs on the main thread.
-                MainActor.assumeIsolated {
-                    controller.handleNotificationCenterEvent(type: type, event: event)
-                }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-        // Listen only: the gesture does nothing while the assertion is active, so it needs
-        // no swallowing, and a filtering tap would hold every click and keystroke on the
-        // system until this app's main thread got to it.
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .listenOnly,
-            eventsOfInterest: CGEventMask(mask),
-            callback: callback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            logger.error("Notification Center bridge: could not create the event tap")
-            return
-        }
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        notificationCenterTap = tap
+    /// The items drawn in a menu bar. One that is switched off can still be in the tree.
+    var drawnIDs: Set<String> {
+        Set(rows.filter(Self.isDrawn).compactMap { Self.item($0)?.id })
     }
 
-    private func handleNotificationCenterEvent(type: CGEventType, event: CGEvent) {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap = notificationCenterTap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            }
-            return
-        }
-        guard
-            isConcealing,
-            !isSuspendedForNotificationCenter,
-            event.getIntegerValueField(.eventSourceUserData) != Self.replayMarker
-        else {
-            return
-        }
-        switch type {
-        case .leftMouseDown:
-            let location = event.location
-            if isInMenuBar(location), ICEMenuBarAgentElementHasIdentifier(location, Self.clockIdentifier) {
-                suspendForNotificationCenter(replaying: .click(location))
-            }
-        case .keyDown:
-            guard
-                event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
-                let hotKey = notificationCenterHotKey()
-            else {
-                return
-            }
-            let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
-            let relevant: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
-            if keyCode == hotKey.keyCode, event.flags.intersection(relevant) == hotKey.flags.intersection(relevant) {
-                suspendForNotificationCenter(replaying: .key(keyCode, event.flags))
-            }
-        default:
-            break
-        }
+    /// The items that have a place, but none in the menu bar.
+    var idsOutsideTheBar: Set<String> {
+        Set(rows.filter { $0["outside"] == "1" }.compactMap { Self.item($0)?.id })
     }
 
-    /// True while an assertion is hiding (or about to hide) items.
-    private var isConcealing: Bool {
-        assertion != nil || pendingAssertion != nil
+    /// The ids of the icons from left to right, the Ice icon's included, or nil when no place
+    /// could be read. Only one menu bar counts, the one with most of them: places on two displays
+    /// can't be compared.
+    var realOrder: [String]? {
+        var bars: [String: [(id: String, x: Double)]] = [:]
+        for row in rows where Self.isDrawn(row) {
+            guard let window = row["window"], let x = row["x"].flatMap(Double.init) else {
+                continue
+            }
+            let isIceIcon = row["bundle"] == Constants.bundleIdentifier
+            guard let id = isIceIcon ? MenuBarAgentClient.iceIconID : Self.item(row)?.id else {
+                continue
+            }
+            bars[window, default: []].append((id, x))
+        }
+        let bar = bars.max { ($0.value.count, $1.key) < ($1.value.count, $0.key) }?.value
+        return bar?.sorted { ($0.x, $0.id) < ($1.x, $1.id) }.map(\.id)
     }
 
-    /// Cheap pre-check so the Accessibility hit test only runs for clicks in a menu bar.
-    private func isInMenuBar(_ point: CGPoint) -> Bool {
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
-            return false
-        }
-        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &displays, &count) == .success else {
-            return false
-        }
-        return displays.prefix(Int(count)).contains { display in
-            let bounds = CGDisplayBounds(display)
-            return point.x >= bounds.minX && point.x < bounds.maxX
-                && point.y >= bounds.minY && point.y < bounds.minY + 60
-        }
+    private static func item(_ row: [String: String]) -> MenuBarItem? {
+        MenuBarItem(bundle: row["bundle"], identifier: row["identifier"], name: row["name"] ?? "")
     }
 
-    /// The user's "Show Notification Center" shortcut, if one is set and enabled.
-    private func notificationCenterHotKey() -> (keyCode: CGKeyCode, flags: CGEventFlags)? {
-        guard
-            let hotKeys = UserDefaults(suiteName: "com.apple.symbolichotkeys")?
-                .dictionary(forKey: "AppleSymbolicHotKeys"),
-            let entry = hotKeys[Self.showNotificationCenterHotKey] as? [String: Any],
-            (entry["enabled"] as? Bool) == true || (entry["enabled"] as? Int) == 1,
-            let value = entry["value"] as? [String: Any],
-            let parameters = value["parameters"] as? [Int], parameters.count == 3,
-            parameters[1] != 65535
-        else {
-            return nil
-        }
-        return (CGKeyCode(parameters[1]), CGEventFlags(rawValue: UInt64(parameters[2])))
-    }
-
-    private func suspendForNotificationCenter(replaying gesture: NotificationCenterGesture) {
-        isSuspendedForNotificationCenter = true
-        restore()
-        notificationCenterWatch?.cancel()
-        notificationCenterWatch = Task { [weak self] in
-            // MenuBarAgent needs a moment after the release before the gesture works.
-            try? await Task.sleep(for: .milliseconds(200))
-            guard let self, !Task.isCancelled else {
-                return
-            }
-            // Once the assertion is gone, the original click can still reach Notification
-            // Center and open it. Replaying on top of that closes the panel again (#196), so
-            // replay only when the panel didn't open by itself.
-            if case .click = gesture {
-                await self.waitForOriginalClickToFinish()
-            }
-            guard !Task.isCancelled else {
-                return
-            }
-            if !self.isNotificationCenterOpen() {
-                self.replay(gesture)
-            }
-            await self.waitForNotificationCenterToClose()
-            guard !Task.isCancelled else {
-                return
-            }
-            self.isSuspendedForNotificationCenter = false
-            self.synchronize()
-        }
-    }
-
-    private func replay(_ gesture: NotificationCenterGesture) {
-        let source = CGEventSource(stateID: .hidSystemState)
-        var events = [CGEvent?]()
-        switch gesture {
-        case .click(let point):
-            for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-                events.append(CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left))
-            }
-        case .key(let keyCode, let flags):
-            for keyDown in [true, false] {
-                let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: keyDown)
-                event?.flags = flags
-                events.append(event)
-            }
-        }
-        for event in events.compactMap({ $0 }) {
-            event.setIntegerValueField(.eventSourceUserData, value: Self.replayMarker)
-            event.post(tap: .cghidEventTap)
-        }
-    }
-
-    /// Waits for the left button to come up (at most two seconds), then up to 250 ms for the
-    /// original click to open the panel, which it did about 100 ms after the button came up.
-    private func waitForOriginalClickToFinish() async {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while CGEventSource.buttonState(.combinedSessionState, button: .left),
-              ContinuousClock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        let released = ContinuousClock.now
-        while ContinuousClock.now - released < .milliseconds(250), !isNotificationCenterOpen(), !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-    }
-
-    /// Waits up to two seconds for the panel to appear, then for as long as it stays open.
-    private func waitForNotificationCenterToClose() async {
-        var opened = false
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !Task.isCancelled {
-            let open = isNotificationCenterOpen()
-            if open {
-                opened = true
-            }
-            if opened ? !open : ContinuousClock.now > deadline {
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(200))
-        }
-    }
-
-    private func isNotificationCenterOpen() -> Bool {
-        let pids = Set(NSRunningApplication
-            .runningApplications(withBundleIdentifier: Self.notificationCenterBundle)
-            .map(\.processIdentifier))
-        guard
-            !pids.isEmpty,
-            let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
-        else {
-            return false
-        }
-        // The panel is a large window above the normal levels; the desktop widgets the same
-        // process keeps on screen sit at a negative level.
-        return windows.contains { window in
-            guard
-                let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
-                let layer = window[kCGWindowLayer as String] as? Int, layer > 0,
-                let bounds = window[kCGWindowBounds as String] as? [String: CGFloat]
-            else {
-                return false
-            }
-            return (bounds["Height"] ?? 0) > 200
-        }
+    private static func isDrawn(_ row: [String: String]) -> Bool {
+        row["drawn"] != "0"
     }
 }

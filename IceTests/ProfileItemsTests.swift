@@ -123,35 +123,6 @@ struct ProfileItemsTests {
         #expect(state.choices(sound.id) == [.show, .show, .hide], "Normal and Work already showed Sound")
     }
 
-    @Test(arguments: everyProfile)
-    func i1ALearnedAppJoinsEveryProfileWithTheDefault(active: Profile.ID) {
-        var state = start(active: active, hideNewItems: true)
-        let learned = ["com.example.clock": "1", "com.example.chat": "7"]
-
-        state.book.recordAppsMacOSHides(learned: learned, settings: &state.settings)
-
-        #expect(state.choices("bundle:com.example.clock") == [.hide, .hide, .hide])
-        #expect(state.orders().map(\.last) == Array(repeating: "bundle:com.example.clock", count: 3))
-        #expect(state.choices(chat.id) == [.show, .hide, .invisible])
-        #expect(state.settings.appsMacOSHides == learned)
-
-        state.book.recordAppsMacOSHides(learned: [:], forgotten: ["com.example.clock"], settings: &state.settings)
-        #expect(state.settings.appsMacOSHides == ["com.example.chat": "7"])
-    }
-
-    @Test(arguments: everyProfile)
-    func aLearnedHelperIsNotANewItem(active: Profile.ID) {
-        var state = startWithNotes(active: active)
-        state.settings.hideNewItems = true
-        let orders = state.orders()
-
-        state.book.recordAppsMacOSHides(learned: ["com.example.notes.agent": "1"], settings: &state.settings)
-
-        #expect(state.orders() == orders)
-        #expect(state.choices(agentID) == [.show, .hide, .invisible], "it follows Notes, not the default for new items")
-        #expect(state.settings.appsMacOSHides == ["com.example.notes.agent": "1"])
-    }
-
     // MARK: I2: Add App
 
     @Test(arguments: everyProfile)
@@ -350,19 +321,18 @@ struct ProfileItemsTests {
         ], "and keeps its place for when it shows an icon, its helper right after it")
     }
 
-    /// ``startWithNotes(active:)`` with Clock listed after Notes, and with Notes' helper learned.
-    private func startWithALearnedHelper(active: Profile.ID) -> State {
+    /// ``startWithNotes(active:)`` with Clock listed after Notes.
+    private func startWithClock(active: Profile.ID) -> State {
         var state = startWithNotes(active: active)
         let clock = MenuBarItem(id: "bundle:com.example.clock", name: "Clock")!
         state.book.merge(discovered: [clock], settings: &state.settings)
-        state.book.recordAppsMacOSHides(learned: ["com.example.notes.agent": "1"], settings: &state.settings)
         return state
     }
 
-    /// The learned helper is a row of its own now, and a row without a place can't be moved.
+    /// The helper is a row of its own now, and a row without a place can't be moved.
     @Test(arguments: everyProfile)
-    func i3ALearnedHelperThatRemoveFreesIsPlacedAfterTheAppInEveryProfile(active: Profile.ID) {
-        var state = startWithALearnedHelper(active: active)
+    func i3AHelperThatRemoveFreesIsPlacedAfterTheAppInEveryProfile(active: Profile.ID) {
+        var state = startWithClock(active: active)
         let clockID = "bundle:com.example.clock"
 
         state.book.removeAddedApp(notes.bundle, settings: &state.settings)
@@ -377,7 +347,7 @@ struct ProfileItemsTests {
     }
 
     @Test func i3AFreedHelperThatHasAPlaceKeepsIt() {
-        var state = startWithALearnedHelper(active: Profile.normalID)
+        var state = startWithClock(active: Profile.normalID)
         state.book.replaceSet(of: "work", with: ProfileSet(order: [agentID, sound.id, notesID]))
 
         state.book.removeAddedApp(notes.bundle, settings: &state.settings)
@@ -387,7 +357,7 @@ struct ProfileItemsTests {
 
     @Test(arguments: everyProfile)
     func i3ALearnedHelperThatLocateFreesIsPlacedAfterItsAppInEveryProfile(active: Profile.ID) {
-        var state = startWithALearnedHelper(active: active)
+        var state = startWithClock(active: active)
         let memoID = "bundle:com.example.memo"
         let clockID = "bundle:com.example.clock"
 
@@ -401,7 +371,7 @@ struct ProfileItemsTests {
     }
 
     @Test func i3AFreedHelperWhoseAppHasNoPlaceAnyMoreIsPlacedAfterTheLocatedApp() {
-        var state = startWithALearnedHelper(active: Profile.normalID)
+        var state = startWithClock(active: Profile.normalID)
         let suite = resolved("com.example.suite", name: "Suite", helpers: [notes.bundle])
 
         state.book.relocate(notes.bundle, to: suite, settings: &state.settings)
@@ -548,26 +518,23 @@ struct ProfileItemsTests {
         #expect(state.choices(agentID) == state.choices("bundle:com.example.suite"))
     }
 
-    // MARK: A place for everything hidden or remembered
+    // MARK: A place for everything hidden or switched off
 
-    /// How an id can come to be hidden or remembered with no place.
+    /// How an id can come to need a place it doesn't have.
     enum Unplaced: CaseIterable {
         case hiddenInOneProfile
         case hiddenInEveryProfile
         case invisibleInOneProfile
-        case remembered
-        case rememberedAndHidden
-        case hiddenByMacOS
+        case offInSystemSettings
         case freedByRemove
         case helperOfAnAddedApp
     }
 
-    /// The rule: after a merge every id that is hidden or remembered, and no added app's helper, has
-    /// a place in every profile. A place changes no choice.
+    /// The rule: after a merge every id that is hidden or off in System Settings, and no added
+    /// app's helper, has a place in every profile. A place changes no choice.
     @Test(arguments: Unplaced.allCases, everyProfile)
-    func afterAMergeEverythingHiddenOrRememberedHasAPlaceInEveryProfile(_ unplaced: Unplaced, active: Profile.ID) {
+    func afterAMergeEverythingHiddenOrSwitchedOffHasAPlaceInEveryProfile(_ unplaced: Unplaced, active: Profile.ID) {
         var state = startWithNotes(active: active)
-        let radio = "com.example.radio"
         let radioID = "bundle:com.example.radio"
         func hide(in profiles: [Profile.ID], of state: inout State, invisible: Bool = false) {
             for id in profiles {
@@ -581,32 +548,25 @@ struct ProfileItemsTests {
             state.settings = state.book.exported(into: state.settings)
         }
         var id = radioID
-        var hiddenByMacOS: Set<String> = []
+        var switchedOff: Set<String> = []
         switch unplaced {
         case .hiddenInOneProfile: hide(in: ["work"], of: &state)
         case .hiddenInEveryProfile: hide(in: Self.everyProfile, of: &state)
         case .invisibleInOneProfile: hide(in: ["work"], of: &state, invisible: true)
-        case .remembered: state.settings.appsMacOSHides = [radio: "1"]
-        case .rememberedAndHidden:
-            hide(in: ["work"], of: &state)
-            state.settings.appsMacOSHides = [radio: "1"]
-        case .hiddenByMacOS: hiddenByMacOS = [radioID]
+        case .offInSystemSettings: switchedOff = [radioID]
         case .freedByRemove:
             state.book.removeAddedApp(notes.bundle, settings: &state.settings)
-            state.settings.appsMacOSHides = ["com.example.notes.agent": "1"]
             id = agentID
         case .helperOfAnAddedApp:
-            state.settings.appsMacOSHides = ["com.example.notes.agent": "1"]
-            hiddenByMacOS = [agentID]
+            switchedOff = [agentID]
             id = agentID
         }
         let choices = state.choices(id)
 
-        state.book.merge(discovered: [sound], hiddenByMacOS: hiddenByMacOS, settings: &state.settings)
+        state.book.merge(discovered: [sound], switchedOff: switchedOff, settings: &state.settings)
 
         let helpers = Set(state.settings.helperOwners.keys.map { "bundle:\($0)" })
-        let remembered = state.settings.appsMacOSHides.keys.map { "bundle:\($0)" }
-        let needsAPlace = state.book.profiles.reduce(into: Set(remembered)) { $0.formUnion($1.set.hidden) }.subtracting(helpers)
+        let needsAPlace = state.book.profiles.reduce(into: switchedOff) { $0.formUnion($1.set.hidden) }.subtracting(helpers)
         for order in state.orders() {
             #expect(needsAPlace.subtracting(order) == [])
             #expect(order.filter { $0 == id }.count == (unplaced == .helperOfAnAddedApp ? 0 : 1))
@@ -615,7 +575,7 @@ struct ProfileItemsTests {
         #expect(state.settings == state.live(active))
 
         let merged = state
-        state.book.merge(discovered: [sound], hiddenByMacOS: hiddenByMacOS, settings: &state.settings)
+        state.book.merge(discovered: [sound], switchedOff: switchedOff, settings: &state.settings)
         #expect(state == merged, "the next read changes nothing")
     }
 
@@ -679,7 +639,6 @@ struct ProfileItemsTests {
             state.settings.hideNewItems = true
             let clock = MenuBarItem(id: "bundle:com.example.clock", name: "Clock")!
             state.book.merge(discovered: [clock, agent, sound], settings: &state.settings)
-            state.book.recordAppsMacOSHides(learned: ["com.example.draw": "1"], settings: &state.settings)
             state.book.adopt([notes.bundle: ["com.example.notes.updater"]], settings: &state.settings)
             state.book.relocate(notes.bundle, to: resolved("com.example.memo", name: "Memo"), settings: &state.settings)
             state.book.syncAddedApps(settings: &state.settings)

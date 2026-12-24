@@ -250,36 +250,32 @@ struct AddedAppsTests {
 
     // MARK: Hiding
 
-    @Test func hidingAnAddedAppKeepsItsHelperOutOfTheAllowList() {
-        var settings = IceSettings()
-        settings.add(gemini, as: .hide)
-
-        let configuration = HidingPolicy.configuration(
-            hidden: settings.hidden,
-            runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher", "com.getdropbox.dropbox"]
-        )
-
-        #expect(configuration?.bundles == ["com.dragonapp.ice", "com.dragonapp.ice.debug", "com.getdropbox.dropbox"])
-    }
-
-    @Test func anAddedAppThatIsNotRunningTakesNoAssertion() {
-        var settings = IceSettings()
-        settings.add(gemini, as: .hide)
-
-        #expect(HidingPolicy.configuration(hidden: settings.hidden, runningBundles: ["com.getdropbox.dropbox"]) == nil)
+    /// macOS may list the helper by itself, with a switch of its own.
+    @Test @MainActor func hidingAnAddedAppTurnsOffItsHelperToo() throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.currentRunningApps = { [] }
+        model.add(gemini, as: .hide)
+        let mac = FakeMac()
+        mac.noteSuite = suite
+        mac.allowSwitches(["com.google.GeminiMacOS", "com.google.GeminiAppLauncher", "com.getdropbox.dropbox"])
+        let controller = mac.controller(model: model, client: FakeMenuBarAgent().client())
+        controller.start()
+        defer { controller.quit() }
+        #expect(mac.isOn("com.google.GeminiMacOS") == false)
+        #expect(mac.isOn("com.google.GeminiAppLauncher") == false)
+        #expect(mac.isOn("com.getdropbox.dropbox") == true)
     }
 
     // MARK: Ice Bar
 
-    @Test func anInvisibleHelperStaysOutOfTheBarAcrossCameraPauseAndNewLaunch() throws {
+    @Test func anInvisibleHelperStaysOutOfTheBarAfterANewLaunch() {
         var settings = IceSettings()
         settings.add(gemini, as: .invisible)
         let helper = "com.google.GeminiAppLauncher"
         let running: Set<String> = [helper, "com.example.new"]
-        #expect(HidingPolicy.configuration(hidden: settings.hidden, runningBundles: running, cameraInUse: true) == nil)
-        let resumed = try #require(HidingPolicy.configuration(hidden: settings.hidden, runningBundles: running))
-        #expect(!resumed.bundles.contains(helper))
-        #expect(resumed.bundles.contains("com.example.new"))
+        #expect(settings.isHidden("bundle:\(helper)"))
         #expect(settings.iceBarItems(discovered: [], runningBundles: running).isEmpty)
         settings.setVisibility(.hide, for: "bundle:\(gemini.bundle)")
         #expect(settings.iceBarItems(discovered: [], runningBundles: running).map(\.bundleIdentifier) == [gemini.bundle])
@@ -316,36 +312,10 @@ struct AddedAppsTests {
         var settings = IceSettings()
         settings.add(ResolvedApp(bundle: gemini.bundle, name: "Gemini", path: gemini.path, helpers: ["com.a.One", "com.a.Two"]), as: .hide)
         let item = settings.listedItems(discovered: [])[0]
-        settings.recordAppsMacOSHides(learned: ["com.a.Two": "1"])
 
         #expect(settings.iconOwner(of: item, runningBundles: ["com.a.One"]) == "com.a.One")
-        settings.recordAppsMacOSHides(learned: [:], forgotten: ["com.a.Two"])
         #expect(settings.iconOwner(of: item, runningBundles: ["com.a.One", "com.a.Two"]) == nil)
         #expect(settings.revealTarget(for: item, runningBundles: ["com.a.One", "com.a.Two"]) == item)
-    }
-
-    @Test func anAppMacOSKeysByNameIsMarkedInTheIceBar() {
-        var settings = IceSettings()
-        settings.add(gemini, as: .hide)
-        settings.recordAppsMacOSHides(learned: ["com.google.GeminiAppLauncher": "1"])
-        let item = MenuBarItem(id: "bundle:com.google.GeminiMacOS", name: "")!
-
-        #expect(settings.isKeyedByName(item, runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"]))
-        #expect(!settings.isKeyedByName(dropbox, runningBundles: ["com.getdropbox.dropbox"]))
-        #expect(!settings.isKeyedByName(MenuBarItem(id: "system:6", name: "")!, runningBundles: []))
-    }
-
-    /// Finding 6: the caption follows the bundle that draws the icon, not any sibling Ice
-    /// learned. Here the app itself draws it, and a helper that isn't running was learned.
-    @Test func aLearnedSiblingDoesNotCaptionTheAppThatDrawsTheIcon() {
-        var settings = IceSettings()
-        settings.add(gemini, as: .hide)
-        settings.recordAppsMacOSHides(learned: ["com.google.GeminiAppLauncher": "1"])
-        settings.addedApps[gemini.bundle]?.iconBundle = "com.google.GeminiMacOS"
-        let item = MenuBarItem(id: "bundle:com.google.GeminiMacOS", name: "")!
-
-        #expect(!settings.isKeyedByName(item, runningBundles: ["com.google.GeminiMacOS"]))
-        #expect(!settings.isKeyedByName(item, runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"]))
     }
 
     // MARK: Eligibility
@@ -693,26 +663,6 @@ struct AddedAppStatusTests {
 
         await waitUntil { model.missingAddedApps.contains(bundle) }
         #expect(model.addedAppStatus(item) == .notFound)
-    }
-
-    /// Finding 5: a learned helper of an added app is shown, paused for and forgotten from the
-    /// app's row, since the helper has no row of its own.
-    @Test func aLearnedHelperIsForgottenFromItsAppsRow() throws {
-        let (_, suite) = ScratchDefaults.make(label: "AddedApps")
-        defer { ScratchDefaults.destroy(suite) }
-        let model = try model(suite)
-        let helper = "com.example.learnedHelper"
-        model.add(ResolvedApp(bundle: "com.example.parent", name: "Parent", path: "/nowhere/Parent.app", helpers: [helper]), as: .show)
-        model.recordAppsMacOSHides(learned: [helper: "1"], forgotten: [])
-        model.setPausedFor([helper])
-        let rows = model.listedItems
-        let item = try #require(rows.first)
-
-        #expect(rows.map(\.id) == ["bundle:com.example.parent"], "the helper has no row of its own")
-        #expect(model.isAppMacOSHides(item))
-        #expect(model.isPausingHiding(item))
-        #expect(model.isHiddenByMacOS(item))
-        #expect(model.forgetTargets(for: item).map(\.id) == ["bundle:\(helper)"])
     }
 
     @Test func deleteOnlyRemovesTheSelectedAddedRow() throws {

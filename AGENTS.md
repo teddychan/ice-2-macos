@@ -25,11 +25,16 @@ Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built f
 
 ### macOS 27 menu bar
 
-- Hiding is one `MBAssessmentModeAssertion` (runtime-loaded `MenuBarClientCore`, see `Ice/MenuBar/MenuBarAgentBridge.m`) whose configuration allows everything except the hidden items. MenuBarAgent shows the union of every client's allowed set, so a second client can only reveal items, never hide them: a Debug build run beside the release Ice 2 cannot hide anything, and makes the release's hidden items appear. Quit the release before testing hiding by hand.
+- Hiding turns off macOS's own switches (System Settings ▸ Menu Bar); the rules are in [issue 286](https://github.com/teddychan/ice-2-macos/issues/286). Apps are the `isAllowed` flags in `trackedApplications` in `group.com.apple.controlcenter.plist`; macOS items have a setting each. Never bring back `MBAssessmentModeAssertion`: it also removes Focus, the camera indicator and icons of apps that aren't notarized, and stops Notification Center from opening.
+- The switches outlive the process. Write the record of what Ice 2 turned off to disk before turning a switch, hand back on every ordinary end (quit, the end signal, update, restore, uninstall), and never turn on a switch that isn't in the record unless the user asked for that item.
+- `trackedApplications` is one value that macOS writes too, with no lock. Work out the change first, then read, change and write with nothing in between, and never write from an older copy. Contents of an unknown shape mean write nothing.
+- cfprefsd can hand Ice 2 back its own refused write, so compare a read after a write with the file's bytes. Spell the preferences path without `.plist`, as macOS does.
+- The order is `TrailingItemPreferredPositions` in `com.apple.MenuBar.plist`; a higher number is further left. Change numbers of existing names only, write once per user action, check once, and never repair or retry without a click.
+- Only one copy of Ice 2 turns switches at a time. 3.3.2 and older don't know this rule: quit them before testing by hand.
+- Tests and tools never open the real files or the real `com.apple.*` settings. Use made-up stores in a temporary folder. Real switches are tested only with the installed Debug app, following `docs/testing/gui-smoke.md`.
+- Never ask for Full Disk Access, and open a file window only from a click in Ice 2.
 - A status item's window frame reads as zero on macOS 27, so anything positioned relative to the Ice icon uses the click location (`IceBarPlacement`).
 - `AXPress` on an item in MenuBarAgent's tree opens that app's real menu, but the call blocks until the menu closes and then returns `kAXErrorCannotComplete`; set a short messaging timeout on the element first.
-- Assessment mode allows system items only by number, and `MBSystemItemIdentifier` has exactly 9 cases (0 battery … 8 Control Center, which `HidingPolicy.allSystemItems` already allows). Every other Control Center icon (Focus `com.apple.menuextra.focusmode`, Audio and Video Controls `com.apple.menuextra.audiovideo`, …) disappears under any assertion, and neither higher numbers nor its identifier as an allowed bundle brings it back (checked on 27.2.1). Settings says so with a note; don't try to fix it through `MenuBarItem.systemIdentifierSuffixes`.
-- Every failure path fails open: release the assertion so every item shows. Quit and sleep release it too.
 
 ### Releases and platform
 

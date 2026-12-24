@@ -23,7 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private let model = SettingsModel()
-    private lazy var menuBar = MenuBarController(model: model)
+    private lazy var menuBar = MenuBarController.live(model: model)
+    private var terminationSignal: DispatchSourceSignal?
     private let updates = UpdatesManager()
     private let selection = SettingsSelection()
     private var statusItem: NSStatusItem?
@@ -43,7 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panes: { [model, menuBar, updates, selection] in
                 SettingsPanes.panes(model: model, menuBar: menuBar, updater: updates.updater, selection: selection)
             },
-            selection: selection
+            selection: selection,
+            menuBar: menuBar
         )
     )
 
@@ -65,12 +67,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates.showUpdatesPane = { [weak self] in self?.showSettings(pane: "updates") }
         updates.performSetup()
         installStatusItem()
-        menuBar.isIceBarOpen = { [weak self] in self?.iceBar.isVisible ?? false }
         model.onHandChoice = { [weak self] in self?.iceBar.hide() }
         model.watchLaunches()
+        watchTerminationSignal()
         menuBar.start()
         if !AXIsProcessTrusted() {
             showSettings(pane: "permissions")
+        } else if FileStep.takeFirstLook(access: menuBar.switches.access, hidesApps: model.hidesApps) {
+            // Updated from a version that needed no file: the first row says why apps show.
+            showSettings(pane: GeneralPane.paneID)
         } else if !model.showInMenuBar {
             // Never trap the user: with the icon hidden, Settings is the only way back in.
             showSettings(pane: GeneralPane.paneID)
@@ -80,9 +85,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    /// Quit, log out, restart and update all come through here. The switches are handed back
+    /// before Ice 2 ends, because they stay as they are when it does.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        endHiding()
+        return .terminateNow
+    }
+
+    /// For an end that didn't ask first.
     func applicationWillTerminate(_ notification: Notification) {
-        // Quitting must never leave items hidden with no Ice to show them again.
+        endHiding()
+    }
+
+    /// The controller is made on first use, and the one of the app works on macOS's real files: a
+    /// test host must not make it here.
+    private func endHiding() {
+        guard !isTestHost else {
+            return
+        }
         menuBar.quit()
+    }
+
+    /// The ordinary "end" signal (`kill`, `killall`), which macOS doesn't pass on by itself: hands
+    /// the switches back, then ends as the signal would have.
+    private func watchTerminationSignal() {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                self?.endHiding()
+            }
+            signal(SIGTERM, SIG_DFL)
+            kill(getpid(), SIGTERM)
+        }
+        source.resume()
+        terminationSignal = source
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -119,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// closes with it.
     private func showInMenuBarChanged() {
         statusItem?.isVisible = model.showInMenuBar
+        menuBar.iceIconChanged()
         if !model.showInMenuBar {
             iceBar.hide()
         }
@@ -297,9 +335,8 @@ extension AppDelegate {
 
     /// Where the Ice icon is, when macOS reports its window on a screen. Otherwise the right end
     /// of the screen the Ice Bar opens on: macOS 27 reports a status item's window frame as
-    /// zero, and drops a dev-signed Ice 2 Debug's own icon while anything is hidden (see
-    /// MacOSHiddenApps), so there may be no icon to anchor to. IceBarPlacement then keeps the
-    /// bar's right edge its margin from the screen's, just under the menu bar.
+    /// zero, so there may be no icon to anchor to. IceBarPlacement then keeps the bar's right edge
+    /// its margin from the screen's, just under the menu bar.
     private var debugIconX: CGFloat {
         if let frame = statusItem?.button?.window?.frame, frame.width > 0,
            NSScreen.screens.contains(where: { $0.frame.intersects(frame) }) {

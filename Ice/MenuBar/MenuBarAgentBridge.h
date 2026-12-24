@@ -7,13 +7,10 @@
 #import <CoreGraphics/CoreGraphics.h>
 
 NS_ASSUME_NONNULL_BEGIN
-BOOL ICEMenuBarAgentAvailable(void);
-id _Nullable ICEMenuBarAgentActivate(NSArray<NSNumber *> *systemItems,
-                                    NSArray<NSString *> *bundles,
-                                    void (^completion)(NSError * _Nullable));
-void ICEMenuBarAgentInvalidate(id _Nullable assertion);
 /// The items on screen, one row per app (`bundle`, `name`, `pid`) or system item
-/// (`identifier`, `name`). `complete`, when given, says whether the walk read the whole tree:
+/// (`identifier`, `name`). `drawn` is "1", or "0" for an icon that is in the tree but outside the
+/// menu bar, as one that is switched off can be; `outside` is "1" when it has a place there. `x` is the item's left edge and `window` the menu
+/// bar it was measured in, both absent when the place can't be read. `complete`, when given, says whether the walk read the whole tree:
 /// a failed, empty or partial read (any failed read of the tree's shape, a process that quit
 /// mid-walk, `deadline` passed, the walk's depth cap, a single menu bar window's size cap, or more menu bar windows
 /// than the walk may enter) sets it to NO, and its rows are then no evidence of anything. The
@@ -44,7 +41,7 @@ NSArray<NSDictionary<NSString *, NSString *> *> *ICEMenuBarAgentSnapshotOfFakeTr
     BOOL * _Nullable complete, BOOL * _Nullable mayBeTransient, NSString * _Nullable * _Nullable reason);
 /// Presses the menu bar item that belongs to `bundle` (an app) or carries one of `identifiers`
 /// (a system item), which opens its menu. Returns the pressed element's process id, or 0 when
-/// no such item is on screen. The search ends, and nothing is pressed, once `deadline` (seconds
+/// no such item is drawn in a menu bar. The search ends, and nothing is pressed, once `deadline` (seconds
 /// on CLOCK_MONOTONIC_RAW) passes or `isCancelled` (called on this thread) returns YES.
 pid_t ICEMenuBarAgentPress(NSString * _Nullable bundle, NSArray<NSString *> *identifiers,
                            NSTimeInterval deadline, BOOL (^NS_NOESCAPE isCancelled)(void));
@@ -56,6 +53,4 @@ pid_t ICEMenuBarAgentPressInFakeTree(NSDictionary *root, NSDictionary<NSNumber *
 /// clock starts at `start`, so what calls the two real functions can be tested too.
 void ICEMenuBarAgentWithFakeTree(NSDictionary *root, NSDictionary<NSNumber *, NSDictionary *> *apps,
                                  NSTimeInterval start, void (^NS_NOESCAPE body)(void));
-/// Whether the accessibility element at `point` (or one of its children) has `identifier`.
-BOOL ICEMenuBarAgentElementHasIdentifier(CGPoint point, NSString *identifier);
 NS_ASSUME_NONNULL_END

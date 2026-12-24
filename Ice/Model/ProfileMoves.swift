@@ -72,6 +72,32 @@ extension ProfileBook {
     }
 }
 
+extension ProfileBook {
+    /// Gives the Ice icon a place in the profile's order, at the right end, if it has none.
+    mutating func placeIceIcon(in id: Profile.ID) {
+        guard var set = profile(id)?.set, !set.order.contains(SettingsModel.iceIconID) else {
+            return
+        }
+        set.order.append(SettingsModel.iceIconID)
+        replaceSet(of: id, with: set)
+    }
+}
+
+extension [String] {
+    /// `rows`, which are in this order, with the Ice icon at its place in it, or last without one.
+    func placingIceIcon(among rows: [String]) -> [String] {
+        let ice = SettingsModel.iceIconID
+        guard let place = firstIndex(of: ice) else {
+            return rows + [ice]
+        }
+        let before = Set(self[..<place])
+        let index = rows.lastIndex(where: before.contains).map { $0 + 1 } ?? 0
+        var rows = rows
+        rows.insert(ice, at: index)
+        return rows
+    }
+}
+
 extension ProfileSet {
     /// The set with part of its order rearranged (see ``IceSettings/reorder(_:)``).
     func reordered(_ arrangement: [String]) -> ProfileSet {

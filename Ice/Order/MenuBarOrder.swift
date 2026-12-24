@@ -1,0 +1,444 @@
+//
+//  MenuBarOrder.swift
+//  Ice
+//
+
+import Foundation
+import Observation
+
+/// The real order of the menu bar icons, set through the numbers macOS keeps for them.
+///
+/// Only ``apply(order:shown:arriving:thenSwitchOn:read:)`` and ``putBack()`` write, and only after a click or
+/// a drop. Each writes at most once; nothing here tries again or repairs by itself.
+@MainActor @Observable final class MenuBarOrder {
+    enum State: Equatable {
+        /// The user never allowed the file, or put the old order back.
+        case locked
+        /// The file was allowed, but can't be opened any more.
+        case lost
+        /// The table isn't one Ice 2 knows, or something else in it changed with a write.
+        case unknownContents
+        case idle
+        /// An order waits until the item opened from the Ice Bar has closed.
+        case waitingForItem
+        /// The icons that didn't follow, each with the icon it is right of now (nil: the leftmost).
+        case didNotMove([String: String?])
+        case movedElsewhere
+        /// The menu bar can't be read, or macOS folded icons away.
+        case cannotCheck
+        case iceIconOff
+    }
+
+    private(set) var state: State = .locked
+    /// When the copy for "Put Back…" was saved; nil when there is none.
+    private(set) var savedAt: Date?
+    /// Items without a certain name in macOS's table, which Ice 2 can't move.
+    private(set) var unmatched: Set<String> = []
+    /// Item ids left to right, from the last menu bar read.
+    private(set) var realOrder: [String] = []
+    /// Whether macOS had folded icons away at the last read, so the order can't be checked.
+    private(set) var isMenuBarFull = false
+
+    /// Whether the Ice icon is in the menu bar. While it isn't, no order is written.
+    var iceIconIsOn = true {
+        didSet {
+            guard iceIconIsOn != oldValue, hasAccess else {
+                return
+            }
+            set(!iceIconIsOn ? .iceIconOff : itemIsOpen && isApplying ? .waitingForItem : .idle)
+        }
+    }
+
+    /// Whether an item from the Ice Bar is open. An order waits until it has closed.
+    var itemIsOpen = false {
+        didSet {
+            if !itemIsOpen {
+                let waiting = waiting
+                self.waiting = []
+                waiting.forEach { $0.resume() }
+            }
+        }
+    }
+
+    @ObservationIgnored private let store: MacFileStore
+    @ObservationIgnored private let folder: URL
+    @ObservationIgnored private let ownBundle: String
+    /// The app's name as people see it, by bundle identifier (see ``OrderTable/names(of:ownBundle:plainName:)``).
+    @ObservationIgnored private let plainName: (String) -> String?
+    /// Makes macOS read the table again. The write alone is enough so far.
+    @ObservationIgnored private let reread: () -> Void
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let sleep: (TimeInterval) async -> Void
+
+    /// Something else changed with a write: nothing is written until the next launch.
+    @ObservationIgnored private var stopped = false
+    /// The number of the newest action. An older one that still looks at the menu bar says nothing more.
+    @ObservationIgnored private var action = 0
+    @ObservationIgnored private var isApplying = false
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// The icons that didn't follow the last order.
+    @ObservationIgnored private var marked: Set<String> = []
+    /// The items ``unmatched`` was worked out for.
+    @ObservationIgnored private var matchedFor: Set<String> = []
+
+    init(
+        store: MacFileStore,
+        folder: URL,
+        ownBundle: String,
+        plainName: @escaping (String) -> String? = { _ in nil },
+        reread: @escaping () -> Void = {},
+        now: @escaping () -> Date = Date.init,
+        sleep: @escaping (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
+    ) {
+        self.store = store
+        self.folder = folder
+        self.ownBundle = ownBundle
+        self.plainName = plainName
+        self.reread = reread
+        self.now = now
+        self.sleep = sleep
+        savedAt = OrderCopy(in: folder)?.savedAt
+        if store.hasBookmark(.order) {
+            state = store.resolveBookmark(.order) ? stateOfFile() : .lost
+        }
+    }
+
+    // MARK: Access
+
+    /// Takes the user's answer from the file window: the folder the file is in, because macOS refuses
+    /// writes when only the file was picked. False, and nothing is remembered, for any other place.
+    func choose(_ url: URL) -> Bool {
+        guard store.accepts(url, as: .order), (try? store.saveBookmark(.order)) != nil else {
+            return false
+        }
+        matchedFor = []
+        set(stopped ? .unknownContents : stateOfFile())
+        return true
+    }
+
+    /// Gives the names that still exist the numbers from before the first change, then forgets the
+    /// file. False when that didn't work; the copy and the access stay then.
+    func putBack() -> Bool {
+        guard hasAccess, !stopped, let copy = OrderCopy(in: folder) else {
+            return false
+        }
+        action += 1
+        isApplying = false
+        marked = []
+        guard waitForAgreement() != nil, let table = OrderTable(store.read(.order)) else {
+            set(stateOfFile())
+            return false
+        }
+        let old = copy.numbers.filter { table.numbers[$0.key] != nil && OrderTable.mayWrite($0.key) }
+        let wanted = table.setting(old.filter { table.numbers[$0.key] != $0.value })
+        if !wanted.isSame(as: table) {
+            store.write(wanted.entries, .order)
+            reread()
+            guard let after = waitForAgreement(), judge(after, wanted: wanted, changed: Set(old.keys)), after.holds(old) else {
+                set(stopped ? .unknownContents : stateOfFile())
+                return false
+            }
+        }
+        OrderCopy.remove(from: folder)
+        store.removeBookmark(.order)
+        savedAt = nil
+        unmatched = []
+        matchedFor = []
+        set(.locked)
+        return true
+    }
+
+    private var hasAccess: Bool {
+        switch state {
+        case .locked, .lost, .unknownContents: false
+        default: true
+        }
+    }
+
+    private func stateOfFile() -> State {
+        guard let bytes = try? store.bytes(.order) else {
+            return .lost
+        }
+        guard OrderTable(bytes: bytes) != nil else {
+            return .unknownContents
+        }
+        return iceIconIsOn ? .idle : .iceIconOff
+    }
+
+    private func set(_ new: State) {
+        if state != new {
+            state = new
+        }
+    }
+
+    // MARK: Applying
+
+    /// Gives the shown icons this order: one write, then one look at the menu bar for up to 2 seconds.
+    ///
+    /// - Parameters:
+    ///   - order: Item ids from left to right. Those not in `shown` keep their numbers.
+    ///   - arriving: Icons that `thenSwitchOn` brings into the menu bar; the look waits for them.
+    ///   - thenSwitchOn: Called exactly once, after the write or when nothing is written.
+    ///   - read: The ids in the menu bar from left to right; nil when it can't be read or is too full.
+    func apply(
+        order: [String],
+        shown: Set<String>,
+        arriving: Set<String> = [],
+        thenSwitchOn: () -> Void = {},
+        read: @escaping () async -> [String]?
+    ) async {
+        action += 1
+        let mine = action
+        let wanted = OrderCheck.unique(order).filter(shown.contains)
+        let changed = await write(wanted, as: mine)
+        thenSwitchOn()
+        guard let changed, mine == action else {
+            return
+        }
+        await check(wanted, arriving: arriving.intersection(wanted), changed: changed, as: mine, read: read)
+        if mine == action {
+            isApplying = false
+        }
+    }
+
+    /// The items that got new numbers; nil when no order may be written now.
+    private func write(_ wanted: [String], as mine: Int) async -> Set<String>? {
+        guard hasAccess, !stopped else {
+            return endWithoutCheck()
+        }
+        var agreed: OrderTable?
+        repeat {
+            // The Ice icon can go and an item can open during each of these waits.
+            while itemIsOpen, iceIconIsOn {
+                isApplying = true
+                set(.waitingForItem)
+                await withCheckedContinuation { waiting.append($0) }
+                guard mine == action else {
+                    return nil
+                }
+            }
+            guard iceIconIsOn else {
+                set(.iceIconOff)
+                return endWithoutCheck()
+            }
+            isApplying = true
+            agreed = await agreement()
+            guard mine == action else {
+                return nil
+            }
+        } while itemIsOpen || !iceIconIsOn
+
+        let failed = marked
+        marked = []
+        set(.idle)
+        guard let agreed else {
+            // Another number may still be on its way to the file, so nothing is written over it.
+            let found = stateOfFile()
+            set(found)
+            return found == .idle ? [] : endWithoutCheck()
+        }
+        match(Set(wanted), in: agreed)
+        var plan = plan(wanted, in: agreed)
+        if plan.numbers.isEmpty, !failed.isEmpty {
+            // "Try Again" for icons whose numbers are right already: they get other numbers in the same order.
+            plan = self.plan(wanted, in: agreed, renewing: failed)
+        }
+        guard !plan.numbers.isEmpty, saveCopy(of: agreed) else {
+            return []
+        }
+        // Read again, so that nothing stands between this read and the write.
+        guard let table = OrderTable(store.read(.order)) else {
+            set(.unknownContents)
+            return endWithoutCheck()
+        }
+        if !table.isSame(as: agreed) {
+            plan = self.plan(wanted, in: table)
+            guard !plan.numbers.isEmpty else {
+                return []
+            }
+        }
+        let new = table.setting(plan.numbers)
+        store.write(new.entries, .order)
+        reread()
+        let after = await agreement()
+        guard mine == action else {
+            // A newer action may have written since, so this says nothing about this write.
+            return nil
+        }
+        if let after {
+            guard judge(after, wanted: new, changed: Set(plan.numbers.keys)) else {
+                set(.unknownContents)
+                return endWithoutCheck()
+            }
+        } else {
+            let found = stateOfFile()
+            if found == .lost || found == .unknownContents {
+                set(found)
+                return endWithoutCheck()
+            }
+        }
+        return plan.items
+    }
+
+    private func endWithoutCheck() -> Set<String>? {
+        isApplying = false
+        return nil
+    }
+
+    private func plan(
+        _ wanted: [String], in table: OrderTable, renewing: Set<String> = []
+    ) -> (numbers: [String: Double], items: Set<String>) {
+        let groups = wanted.map { names(of: $0, in: table) }
+        let again = zip(wanted, groups).filter { renewing.contains($0.0) }.flatMap(\.1)
+        let numbers = OrderPlan.changes(in: table, groups: groups, renewing: Set(again)) ?? [:]
+        let items = zip(wanted, groups).filter { $0.1.contains { numbers[$0] != nil } }.map(\.0)
+        return (numbers, Set(items))
+    }
+
+    /// Looks at the menu bar for up to 2 seconds and reports what is there.
+    private func check(
+        _ wanted: [String], arriving: Set<String>, changed: Set<String>, as mine: Int, read: () async -> [String]?
+    ) async {
+        let start = now()
+        while true {
+            let real = await read()
+            guard mine == action else {
+                return
+            }
+            let isLast = now().timeIntervalSince(start) >= 2
+            if let real {
+                show(real)
+                let wrong = OrderCheck.misplaced(real: real, wanted: wanted.filter { !unmatched.contains($0) }, suspects: changed)
+                if wrong.isEmpty, isLast || arriving.isSubset(of: real) {
+                    set(iceIconIsOn ? .idle : .iceIconOff)
+                    return
+                }
+                if isLast {
+                    marked = wrong
+                    set(.didNotMove(OrderCheck.places(of: wrong, in: real)))
+                    return
+                }
+            } else if isLast {
+                set(.cannotCheck)
+                return
+            }
+            await sleep(0.1)
+            guard mine == action else {
+                return
+            }
+        }
+    }
+
+    /// Saves the numbers once, before the first change. False when that failed; then nothing may be written.
+    private func saveCopy(of table: OrderTable) -> Bool {
+        if let copy = OrderCopy(in: folder) {
+            savedAt = copy.savedAt
+            return true
+        }
+        let copy = OrderCopy(savedAt: now(), numbers: table.numbers)
+        guard (try? copy.save(in: folder)) != nil, let saved = OrderCopy(in: folder), saved.numbers == copy.numbers else {
+            return false
+        }
+        savedAt = saved.savedAt
+        return true
+    }
+
+    // MARK: Reading
+
+    /// The table, when macOS's preference service and the file's own bytes say the same. The service
+    /// can give Ice 2 its own refused value back, so it alone is not believed.
+    private func agreedTable() -> OrderTable? {
+        guard
+            let bytes = try? store.bytes(.order),
+            let inFile = OrderTable(bytes: bytes),
+            let table = OrderTable(store.read(.order)),
+            table.isSame(as: inFile)
+        else {
+            return nil
+        }
+        return table
+    }
+
+    /// ``agreedTable()`` within a second.
+    private func agreement() async -> OrderTable? {
+        for _ in 0..<10 {
+            if let table = agreedTable() {
+                return table
+            }
+            await sleep(0.1)
+        }
+        return agreedTable()
+    }
+
+    private func waitForAgreement() -> OrderTable? {
+        for _ in 0..<10 {
+            if let table = agreedTable() {
+                return table
+            }
+            store.pause(0.1)
+        }
+        return agreedTable()
+    }
+
+    /// Whether only the intended names differ after a write. If not, nothing is written until the next launch.
+    private func judge(_ after: OrderTable, wanted: OrderTable, changed: Set<String>) -> Bool {
+        let others = { (table: OrderTable) in table.entries.filter { !changed.contains($0.key) } as NSDictionary }
+        stopped = !others(after).isEqual(others(wanted))
+        return !stopped
+    }
+
+    private func names(of id: String, in table: OrderTable) -> [String] {
+        let bundle = id.hasPrefix("bundle:") ? String(id.dropFirst("bundle:".count)) : nil
+        return table.names(of: id, ownBundle: ownBundle, plainName: bundle.flatMap(plainName))
+    }
+
+    private func match(_ ids: Set<String>, in table: OrderTable) {
+        matchedFor = ids.union(realOrder)
+        let new = matchedFor.filter { names(of: $0, in: table).isEmpty }
+        if unmatched != new {
+            unmatched = new
+        }
+    }
+
+    private func show(_ real: [String]) {
+        let real = OrderCheck.unique(real)
+        if realOrder != real {
+            realOrder = real
+        }
+    }
+
+    // MARK: Watching
+
+    /// Takes a later read of the menu bar and says when its order is another one. Never writes.
+    func observe(realOrder real: [String]?, wanted: [String], isFull: Bool) {
+        let old = realOrder
+        if let real {
+            show(real)
+        }
+        if isMenuBarFull != isFull {
+            isMenuBarFull = isFull
+        }
+        guard hasAccess, !isApplying, iceIconIsOn else {
+            return
+        }
+        guard let real, !isFull else {
+            set(.cannotCheck)
+            return
+        }
+        // The file is read again only when there is something new to find in it.
+        let ids = Set(real).union(wanted)
+        if !ids.isSubset(of: matchedFor) || (!unmatched.isEmpty && old != realOrder), let table = OrderTable(store.read(.order)) {
+            match(ids, in: table)
+        }
+        let wanted = wanted.filter { !unmatched.contains($0) }
+        if OrderCheck.misplaced(real: real, wanted: wanted).isEmpty {
+            marked = []
+            set(.idle)
+        } else if OrderCheck.misplaced(real: real, wanted: wanted.filter { !marked.contains($0) }).isEmpty {
+            // Icons that are known not to have followed are no news.
+            set(.didNotMove(OrderCheck.places(of: marked, in: real)))
+        } else {
+            set(.movedElsewhere)
+        }
+    }
+}

@@ -155,36 +155,35 @@ final class ProfileModelTests {
         expectSaved(model)
     }
 
-    @Test func h1ASwitchTakesOneNewAssertionAndNoneWhenBothHideTheSame() async {
+    /// Normal and Travel hide Bluetooth and Wi-Fi, Work hides Sound.
+    @Test func h1ASwitchTurnsOnlyWhatDiffersAndNothingWhenBothHideTheSame() async {
         let model = model()
-        let agent = CountingAgent()
-        let controller = MenuBarController(model: model, client: agent.client())
+        let mac = FakeMac()
+        mac.noteSuite = ScratchDefaults.make(label: "MenuBar").suite
+        defer { ScratchDefaults.destroy(mac.noteSuite) }
+        let controller = mac.controller(model: model, client: FakeMenuBarAgent().client())
         controller.start()
         defer { controller.quit() }
-        await waitUntil { agent.requests.count == 1 && controller.isHidingSettled }
-        #expect(agent.requests == [[1, 6]])
+        #expect(mac.writes.sorted() == ["Bluetooth=8", "WiFi=8"])
 
         model.choose("travel")
-        #expect(agent.requests == [[1, 6]], "Travel hides what Normal does")
+        #expect(mac.writes.count == 2, "Travel hides what Normal does")
 
         model.choose("work")
-        #expect(agent.requests == [[1, 6], [5]])
+        #expect(mac.writes.dropFirst(2).sorted() == ["Bluetooth=not set", "Sound=8", "WiFi=not set"])
         await waitUntil { !model.hasPendingShown }
-        #expect(agent.requests == [[1, 6], [5]])
-        #expect(!agent.wasEverReleased, "the old assertion stays until the new one is confirmed")
+        #expect(mac.writes.count == 5)
     }
 
-    /// Hiding forgets a stale app while it answers a change, which is a change within a change.
     @Test func aChangeMadeWhileTheMenuBarAnswersASwitchKeepsBoth() {
         let model = model()
-        model.recordAppsMacOSHides(learned: ["com.example.radio": "1"], forgotten: [])
-        model.onHiddenChange = { model.recordAppsMacOSHides(learned: [:], forgotten: ["com.example.radio"]) }
+        model.onHiddenChange = { model.hideNewItems = true }
 
         model.choose("work")
 
         #expect(model.book.active == "work")
         #expect(model.settings.hidden == [sound.id])
-        #expect(model.settings.appsMacOSHides.isEmpty)
+        #expect(model.settings.hideNewItems)
         expectSaved(model)
     }
 
@@ -493,13 +492,12 @@ final class ProfileModelTests {
         model.languageChanged(to: .ru)
         model.showInMenuBar = false
         model.hideNewItems = true
-        model.pausesHidingForAppsMacOSHides = false
 
         #expect(defaults.data(forKey: "profiles.v1") == book)
         #expect(model.settings.exportedFor == tag)
         let next = nextLaunch()
         #expect(next.settings.language == "ru")
-        #expect(!next.showInMenuBar && next.hideNewItems && !next.pausesHidingForAppsMacOSHides)
+        #expect(!next.showInMenuBar && next.hideNewItems)
         #expect(next.book == model.book)
         expectSaved(model)
     }
@@ -616,14 +614,14 @@ final class ProfileModelTests {
         expectSaved(model)
     }
 
-    // MARK: A learned helper after Remove
+    // MARK: A helper after Remove
 
-    /// Notes was added and shown, Ice learned its helper, Notes quit, and Remove freed the helper,
+    /// Notes was added and shown, its helper is off in System Settings, and Remove freed the helper,
     /// which has a row of its own from then on. Normal is on.
     private func modelWithAFreedHelper() -> SettingsModel {
         let model = model()
         model.add(notes, as: .show)
-        model.recordAppsMacOSHides(learned: ["com.example.notes.agent": "1"], forgotten: [])
+        model.currentNotes = { [self] in [notesHelperID: .offInSystemSettings] }
         model.update(discovered: [battery, sound])
         model.removeAddedApp(notesItem)
         return model
@@ -634,7 +632,7 @@ final class ProfileModelTests {
     }
 
     @Test(arguments: [Profile.normalID, "work"])
-    func afterRemoveFreedALearnedHelperTheRowsCanStillBeMoved(in profile: Profile.ID) throws {
+    func afterRemoveFreedAHelperTheRowsCanStillBeMoved(in profile: Profile.ID) throws {
         let model = modelWithAFreedHelper()
         let before = rows(profile, in: model)
         #expect(before.contains(notesHelperID))
@@ -647,12 +645,12 @@ final class ProfileModelTests {
     }
 
     @Test(arguments: [Profile.normalID, "work"])
-    func aFreedHelperSetToHideAndForgottenKeepsItsRow(in profile: Profile.ID) throws {
+    func aFreedHelperSetToHideKeepsItsRow(in profile: Profile.ID) throws {
         let model = modelWithAFreedHelper()
         let helper = try #require(MenuBarItem(id: notesHelperID, name: ""))
 
         model.setVisibility(.hide, for: helper, in: profile)
-        model.forgetAppMacOSHides("com.example.notes.agent")
+        model.currentNotes = { [:] }
 
         #expect(set(profile, in: model)?.hidden.contains(notesHelperID) == true)
         let withoutRow = set(profile, in: model)?.hidden.subtracting(rows(profile, in: model))
@@ -660,7 +658,7 @@ final class ProfileModelTests {
     }
 
     @Test(arguments: [Profile.normalID, "work"])
-    func afterRemoveFreedALearnedHelperAnOrderMadeInTheSheetIsSaved(in profile: Profile.ID) throws {
+    func afterRemoveFreedAHelperAnOrderMadeInTheSheetIsSaved(in profile: Profile.ID) throws {
         let model = modelWithAFreedHelper()
         var draft = try #require(model.profileDraft(editing: profile))
         let last = try #require(draft.rows.last)
@@ -673,12 +671,12 @@ final class ProfileModelTests {
         expectSaved(model)
     }
 
-    /// With the pause off nothing is learned, but what macOS hides has a row all the same.
-    @Test func aFreedHelperMacOSHidesWithThePauseOffHasAPlaceToo() {
+    /// Off already while it was part of Notes.
+    @Test func aFreedHelperThatIsSwitchedOffHasAPlaceToo() {
         let model = model()
-        model.pausesHidingForAppsMacOSHides = false
         model.add(notes, as: .show)
-        model.update(discovered: [battery, sound], hiddenByMacOS: [notesHelperID])
+        model.currentNotes = { [self] in [notesHelperID: .offInSystemSettings] }
+        model.update(discovered: [battery, sound])
 
         model.removeAddedApp(notesItem)
 
@@ -688,19 +686,19 @@ final class ProfileModelTests {
         }
     }
 
-    /// The pause is off, and Notes, with an icon drawn by its helper, is on Hide in every profile.
-    /// So Ice doesn't know at Remove that macOS will drop the helper's icon. Normal is on.
+    /// Notes, with an icon drawn by its helper, is on Hide in Normal and Work. So Ice doesn't know at
+    /// Remove that the helper is off in System Settings. Normal is on.
     @Test(arguments: [Profile.normalID, "work"])
-    func aHelperMacOSHidesOnlyAfterRemoveCanBeMovedAndHidden(in profile: Profile.ID) throws {
+    func aHelperFoundSwitchedOffAfterRemoveCanBeMovedAndHidden(in profile: Profile.ID) throws {
         let model = model()
-        model.pausesHidingForAppsMacOSHides = false
         model.add(notes, as: .hide)
         model.setVisibility(.hide, for: notesItem, in: "work")
         model.update(discovered: [battery, sound])
         let helper = try #require(MenuBarItem(id: notesHelperID, name: ""))
 
         model.removeAddedApp(notesItem)
-        model.update(discovered: [battery, sound], hiddenByMacOS: [notesHelperID])
+        model.currentNotes = { [self] in [notesHelperID: .offInSystemSettings] }
+        model.update(discovered: [battery, sound])
 
         #expect(rows(profile, in: model).contains(notesHelperID))
         #expect(model.rowProblems(in: profile) == [])
@@ -733,14 +731,19 @@ final class ProfileModelTests {
         #expect(model.rowProblems(in: profile) == [])
     }
 
-    /// Ice never saw it on screen, only that macOS hides it.
+    /// Ice never saw it on screen: it runs, and is off in System Settings.
     @Test(arguments: [Profile.normalID, "work"], [true, false])
-    func i1AnAppFirstSeenHiddenByMacOSJoinsAsANewItem(in profile: Profile.ID, hideNewItems: Bool) {
+    func i1AnAppFirstSeenSwitchedOffJoinsAsANewItem(in profile: Profile.ID, hideNewItems: Bool) {
         let model = model()
         model.hideNewItems = hideNewItems
         let radio = "bundle:com.example.radio"
 
-        model.update(discovered: [battery, sound], hiddenByMacOS: [radio])
+        model.currentRunningApps = {
+            [RunningApp(bundle: "com.example.radio", path: "/nowhere/Radio.app", name: "Radio", hasDockIcon: false)]
+        }
+        model.currentNotes = { [radio: .offInSystemSettings] }
+
+        model.update(discovered: [battery, sound])
 
         #expect(set(profile, in: model)?.order.last == radio)
         #expect(set(profile, in: model)?.visibility(of: radio) == (hideNewItems ? .hide : .show))
@@ -750,48 +753,5 @@ final class ProfileModelTests {
         #expect(set(profile, in: model)?.visibility(of: radio) == (hideNewItems ? .hide : .show), "as the default was then")
         #expect(model.rowProblems(in: profile) == [])
         expectSaved(model)
-    }
-}
-
-/// Stands in for MenuBarAgent: confirms each assertion at once, and records the system items each
-/// one was asked to hide.
-private final class CountingAgent: @unchecked Sendable {
-    private(set) var requests: [Set<Int>] = []
-    private(set) var wasEverReleased = false
-    private var held = 0
-
-    @MainActor
-    func client() -> MenuBarAgentClient {
-        var client = MenuBarAgentClient(
-            isAvailable: { true },
-            isTrusted: { true },
-            snapshot: { _ in
-                MenuBarAgentClient.Snapshot(
-                    rows: [["identifier": "com.apple.menuextra.clock", "name": "Clock"]], isComplete: true
-                )
-            },
-            activate: { [self] systemItems, _, completion in
-                requests.append(Set(0...8).subtracting(systemItems))
-                held += 1
-                completion(nil)
-                return NSObject()
-            },
-            invalidate: { [self] assertion in
-                if assertion != nil {
-                    held -= 1
-                    wasEverReleased = wasEverReleased || held == 0
-                }
-            }
-        )
-        client.settleTime = .zero
-        client.recheckDelay = .milliseconds(20)
-        client.readWindow = .seconds(30)
-        client.installsEventTap = false
-        client.camera = CameraHardware(
-            devices: { [] }, isRunning: { _ in false }, addListener: { _, _, _ in true }, removeListener: { _, _, _ in }
-        )
-        client.appsWithoutDockIcon = { [] }
-        client.runningApps = { [] }
-        return client
     }
 }
