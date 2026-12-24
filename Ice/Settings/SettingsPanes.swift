@@ -31,7 +31,8 @@ enum SettingsPanes {
                 appName: Constants.displayName,
                 suiteName: SettingsModel.suiteName,
                 appVersion: DragonAbout.versionString(),
-                contents: IceSettings.backupContentKeys.map { L($0.key) },
+                contents: backupContents,
+                operations: backupOperations(model: model),
                 relaunch: relaunch
             ))),
             AnySettingsPane(WhatsNewSettingsPane(content: WhatsNewConfig.content)),
@@ -42,6 +43,15 @@ enum SettingsPanes {
                 onCancel: { selection.paneID = GeneralPane.paneID }
             )),
         ]
+    }
+
+    /// What a backup holds, one line each: the settings, then what the book adds to them.
+    static var backupContents: [String] {
+        var keys = IceSettings.backupContentKeys.map(\.key)
+        for (_, key) in ProfileBook.backupContentKeys where !keys.contains(key) {
+            keys.append(key)
+        }
+        return keys.map { L($0) }
     }
 
     /// Relaunches after a restore so every setting is read fresh.
@@ -64,5 +74,98 @@ struct SettingsRoot: View {
     var body: some View {
         SettingsShell(appName: Constants.displayName, panes: panes(), selection: $selection.paneID)
             .dragonLocalized()
+    }
+}
+
+// MARK: Backup
+
+extension ProfileBook {
+    /// The line that covers each stored field, for ``SettingsPanes/backupContents``. A test keeps
+    /// this in step with the stored properties.
+    static let backupContentKeys: [(property: String, key: String)] = [
+        ("profiles", "app.backup.contents.profiles"),
+        ("addedApps", "app.backup.contents.addedApps"),
+        ("choice", "app.backup.contents.profiles"),
+        ("active", "app.backup.contents.profiles"),
+        ("hasChosenByHand", "app.backup.contents.profiles"),
+        ("rules", "app.backup.contents.profiles"),
+        ("noMatchProfile", "app.backup.contents.profiles"),
+    ]
+}
+
+extension SettingsPanes {
+    /// The Backup pane's operations. DragonKit's own do the same, but can't stop Ice 2 from saving
+    /// over a restore, and the pane takes all four or none.
+    static func backupOperations(model: SettingsModel, suiteName: String = SettingsModel.suiteName) -> BackupOperations {
+        BackupOperations(
+            listBackups: { folder in
+                await BackupFiles.list(in: folder, suiteName: suiteName)
+                    .map { BackupEntry(url: $0, title: $0.lastPathComponent) }
+            },
+            backUp: { folder in
+                try await BackupFiles.write(to: folder, suiteName: suiteName)
+            },
+            restore: { file, folder in
+                try await model.restoreSettings {
+                    try await BackupFiles.restore(file, in: folder, suiteName: suiteName)
+                }
+            },
+            delete: { file, folder in
+                try await BackupFiles.delete(file, in: folder)
+            }
+        )
+    }
+}
+
+/// The file work behind the Backup pane. The functions are `nonisolated` and `async`, so they run
+/// off the main actor: a folder on a slow or missing volume must not freeze Settings.
+private enum BackupFiles {
+    nonisolated static func list(in folder: URL, suiteName: String) async -> [URL] {
+        withAccess(to: folder) {
+            DragonBackup.listBackups(in: folder, suiteName: suiteName)
+        }
+    }
+
+    /// Writes a backup unless the newest one already holds the same settings, and then keeps the
+    /// newest ones. Returns whether it wrote one.
+    nonisolated static func write(to folder: URL, suiteName: String) async throws -> Bool {
+        try withAccess(to: folder) {
+            let outcome = try DragonBackup.writeBackupIfChanged(
+                suiteName: suiteName,
+                appName: Constants.displayName,
+                to: folder,
+                appVersion: DragonAbout.versionString(),
+                date: Date()
+            )
+            guard case .written = outcome else {
+                return false
+            }
+            DragonBackup.prune(in: folder, keeping: DragonBackup.defaultRetentionLimit, suiteName: suiteName)
+            return true
+        }
+    }
+
+    /// Replaces the whole suite in one write, or throws before that and changes nothing.
+    nonisolated static func restore(_ file: URL, in folder: URL, suiteName: String) async throws {
+        try withAccess(to: folder) {
+            try DragonBackup.restore(from: file, suiteName: suiteName)
+        }
+    }
+
+    nonisolated static func delete(_ file: URL, in folder: URL) async throws {
+        try withAccess(to: folder) {
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// The access macOS gave with the folder the user chose belongs to the folder, not to the files.
+    private nonisolated static func withAccess<Result>(to folder: URL, _ body: () throws -> Result) rethrows -> Result {
+        let hasAccess = folder.startAccessingSecurityScopedResource()
+        defer {
+            if hasAccess {
+                folder.stopAccessingSecurityScopedResource()
+            }
+        }
+        return try body()
     }
 }
