@@ -3,6 +3,7 @@
 //  IceTests
 //
 
+import DragonKit
 import Foundation
 import SwiftUI
 import Testing
@@ -181,5 +182,13 @@ struct ProfileMovesTests {
         #expect(RowPosition(of: "a", movedFrom: ["a", "b", "c"], to: ["b", "a", "c"]) == RowPosition(place: 2, count: 3))
         #expect(RowPosition(of: "a", movedFrom: ["a", "b", "c"], to: ["a", "b", "c"]) == nil)
         #expect(RowPosition(of: "a", movedFrom: ["a", "b", "c"], to: ["b", "c"]) == nil)
+    }
+
+    @Test @MainActor func theSpokenPositionNamesTheItemItsPlaceAndTheCount() {
+        let position = RowPosition(place: 3, count: 8)
+        withEnglish {
+            // The arguments ItemRowContent passes, in its order.
+            #expect(String(format: L("app.profiles.moved"), "Wi-Fi", position.place, position.count) == "Wi-Fi, 3 of 8")
+        }
     }
 }
