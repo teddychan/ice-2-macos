@@ -251,6 +251,25 @@ struct ProfileBookTests {
         #expect(book == before)
     }
 
+    @Test func a201stProfileIsNotMade() {
+        var book = book()
+        while book.profiles.count < 200, book.canAddProfile {
+            _ = book.addProfile(named: "Another", reserved: reserved)
+        }
+        #expect(book.profiles.count == 200)
+        #expect(!book.canAddProfile)
+        let full = book
+
+        let refused = book.addProfile(named: "One more", reserved: reserved)
+        #expect(refused == nil)
+        #expect(book == full)
+
+        book.delete("work")
+        #expect(book.canAddProfile)
+        let added = book.addProfile(named: "One more", reserved: reserved)
+        #expect(added != nil)
+    }
+
     // MARK: E3: names
 
     @Test func e3NamesAreTrimmedAndAnEmptyOneIsRefused() {

@@ -127,7 +127,8 @@ extension ProfileDraft {
 
     /// Applies what was changed in the sheet to `book`, the newest one, and nothing else, so an
     /// item found while the sheet was open is kept. Returns the profile's id, or nil and no
-    /// change when the name is empty or the profile is gone. A new profile isn't turned on.
+    /// change when the name is empty, the profile is gone or the book has no room for a new one.
+    /// A new profile isn't turned on.
     @discardableResult
     func save(to book: inout ProfileBook, reserved: [String]) -> Profile.ID? {
         guard canSave else {

@@ -169,13 +169,13 @@ extension ProfileBook {
         var shared = settings
         shared.addedApps = addedApps
         let before = shared
-        for profile in profiles {
+        updateSets { profile, set in
             var live = before
-            live.hidden = profile.set.hidden
-            live.invisible = profile.set.invisible
-            live.order = profile.set.order
-            update(&live, profile.id)
-            replaceSet(of: profile.id, with: ProfileSet(liveSet: live))
+            live.hidden = set.hidden
+            live.invisible = set.invisible
+            live.order = set.order
+            update(&live, profile)
+            set = ProfileSet(liveSet: live)
             shared = live
         }
         addedApps = shared.addedApps

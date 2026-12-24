@@ -61,6 +61,9 @@ struct ProfileBook: Equatable, Sendable {
     /// The format this version writes, and the only one it reads.
     static let format = 1
 
+    /// The most profiles a book holds, Normal included.
+    static let maxProfiles = 200
+
     /// Raised with each saved change, so an export can be matched to its book.
     var revision: Int
 
@@ -91,8 +94,9 @@ struct ProfileBook: Equatable, Sendable {
     var hasSavedNormalOrder: Bool
 
     /// Puts a book together, leaving out what can't be used: a profile with no id or name, or
-    /// with an id already taken; a rule that isn't valid or is for a profile that isn't there.
-    /// An unknown choice or "no rule matches" profile becomes Normal.
+    /// with an id already taken; those over ``maxProfiles``, but never Normal; a rule that isn't
+    /// valid or is for a profile that isn't there. An unknown choice or "no rule matches" profile
+    /// becomes Normal.
     init(
         revision: Int = 0,
         profiles: [Profile],
@@ -111,6 +115,11 @@ struct ProfileBook: Equatable, Sendable {
         }
         if ids.insert(Profile.normalID).inserted {
             usable.insert(Profile(id: Profile.normalID, name: Profile.normalName, set: ProfileSet()), at: 0)
+        }
+        if usable.count > Self.maxProfiles {
+            let others = usable.filter { !$0.isNormal }.prefix(Self.maxProfiles - 1)
+            ids = Set(others.map(\.id)).union([Profile.normalID])
+            usable.removeAll { !ids.contains($0.id) }
         }
         var ruleIDs = Set<ProfileRule.ID>()
         self.revision = revision
@@ -174,6 +183,13 @@ extension ProfileBook {
         profiles[index].set = set
     }
 
+    /// Runs `update` on the choices and order of every profile.
+    mutating func updateSets(_ update: (Profile.ID, inout ProfileSet) -> Void) {
+        for index in profiles.indices {
+            update(profiles[index].id, &profiles[index].set)
+        }
+    }
+
     /// Turns a profile on by hand. It stays on, whatever the rules say, until another choice.
     /// Nothing changes when the profile is gone.
     mutating func choose(_ id: Profile.ID) {
@@ -185,11 +201,16 @@ extension ProfileBook {
         hasChosenByHand = true
     }
 
+    /// Whether there is room for another profile.
+    var canAddProfile: Bool {
+        profiles.count < Self.maxProfiles
+    }
+
     /// Adds a profile at the end, with a copy of the choices on now, and returns its id. It is
-    /// not turned on. Nil, and no profile, when the name is empty. `reserved` is as for
-    /// ``availableName(_:reserved:for:)``.
+    /// not turned on. Nil, and no profile, when the name is empty or the book is full. `reserved`
+    /// is as for ``availableName(_:reserved:for:)``.
     mutating func addProfile(named name: String, reserved: [String]) -> Profile.ID? {
-        guard let name = availableName(name, reserved: reserved), let set = profile(active)?.set else {
+        guard canAddProfile, let name = availableName(name, reserved: reserved), let set = profile(active)?.set else {
             return nil
         }
         let profile = Profile(name: name, set: set)

@@ -54,6 +54,18 @@ struct ProfilesPaneStateTests {
         }
     }
 
+    // MARK: As many profiles as a book holds
+
+    @Test func newProfileIsOfferedUntilThereAre200() {
+        func state(_ count: Int) -> ProfilesPaneState {
+            let profiles = (1..<count).map { Profile(id: "p\($0)", name: "Profile \($0)", set: ProfileSet()) }
+            return ProfilesPaneState(book: ProfileBook(profiles: profiles), isIceIconShown: true) { _ in [] }
+        }
+        #expect(state(1).canAddProfile)
+        #expect(state(199).canAddProfile)
+        #expect(!state(200).canAddProfile)
+    }
+
     // MARK: Rows
 
     @Test func normalIsFirstThenEachProfileWithItsCounts() {

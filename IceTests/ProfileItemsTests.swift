@@ -545,6 +545,25 @@ struct ProfileItemsTests {
         #expect(state.choices(agentID) == state.choices("bundle:com.example.suite"))
     }
 
+    // MARK: Many profiles
+
+    /// Timed by the processor time of this thread, so other work on the Mac doesn't count.
+    @Test func aFullBookIsUpdatedInWellUnderASecond() {
+        let order = (0..<50).map { "bundle:com.example.app\($0)" }
+        var book = ProfileBook(profiles: (1..<ProfileBook.maxProfiles).map { number in
+            Profile(id: "p\(number)", name: "Profile \(number)", set: ProfileSet(order: order))
+        })
+        #expect(book.profiles.count == ProfileBook.maxProfiles)
+        var settings = book.exported(into: IceSettings())
+
+        let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        book.merge(discovered: [chat], settings: &settings)
+        let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) / 1e9
+
+        #expect(book.profiles.allSatisfy { $0.set.order.last == chat.id })
+        #expect(seconds < 0.5)
+    }
+
     // MARK: Whichever profile is on
 
     @Test func theResultIsTheSameWhicheverProfileIsOn() {

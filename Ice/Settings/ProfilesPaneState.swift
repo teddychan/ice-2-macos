@@ -38,6 +38,9 @@ struct ProfilesPaneState: Equatable {
     /// Whether the tip about the Ice icon's menu shows.
     let showsTip: Bool
 
+    /// Whether "New Profile…" is enabled: the book isn't full.
+    let canAddProfile: Bool
+
     /// Whether to show "No profiles yet" in place of the Active Profile section and the rows.
     var isEmpty: Bool {
         rows.isEmpty
@@ -75,6 +78,7 @@ struct ProfilesPaneState: Equatable {
         case nil: nil
         }
         showsTip = isIceIconShown && !rows.isEmpty
+        canAddProfile = book.canAddProfile
     }
 }
 

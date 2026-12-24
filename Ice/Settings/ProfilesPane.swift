@@ -40,7 +40,7 @@ private struct ProfilesPaneView: View {
         let state = ProfilesPaneState(book: model.book, isIceIconShown: model.showInMenuBar) { model.listedItems(in: $0) }
         DragonForm {
             if state.isEmpty {
-                emptySection
+                emptySection(state)
             } else {
                 activeSection(state)
                 profilesSection(state)
@@ -59,12 +59,12 @@ private struct ProfilesPaneView: View {
         }
     }
 
-    private var emptySection: some View {
+    private func emptySection(_ state: ProfilesPaneState) -> some View {
         DragonSection {
             Text(L("app.profiles.title"))
         } content: {
             TitleAndDetail(title: L("app.profiles.empty.title"), detail: L("app.profiles.empty.detail"))
-            newProfileButton
+            newProfileButton(state)
         } footer: {
             Text(L("app.profiles.new.hint"))
         }
@@ -119,17 +119,18 @@ private struct ProfilesPaneView: View {
                     .accessibilityLabel(Text(verbatim: "\(L("app.profiles.edit")) \(row.name)"))
                 }
             }
-            newProfileButton
+            newProfileButton(state)
         }
     }
 
-    private var newProfileButton: some View {
+    private func newProfileButton(_ state: ProfilesPaneState) -> some View {
         Button {
             sheet = .profile(model.newProfileDraft())
         } label: {
             Label(L("app.profiles.new"), systemImage: "plus")
         }
         .buttonStyle(.borderless)
+        .disabled(!state.canAddProfile)
     }
 
     private func askToDelete(_ draft: ProfileDraft) {

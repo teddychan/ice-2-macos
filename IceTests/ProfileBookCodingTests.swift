@@ -279,6 +279,38 @@ struct ProfileBookCodingTests {
         #expect(book.profiles.map(\.name) == ["Normal", "Work"])
     }
 
+    /// Stored text of the profiles p1 to p`count`.
+    private func manyProfiles(_ count: Int) -> String {
+        (1...count).map { #"{"id":"p\#($0)","name":"Profile \#($0)","set":{"order":["system:1"]}}"# }.joined(separator: ",")
+    }
+
+    private func rule(_ id: String, uses profile: Profile.ID) -> String {
+        #"{"id":"\#(id)","profile":"\#(profile)","conditions":[{"kind":"powerSource","source":"battery"}]}"#
+    }
+
+    @Test func onlyTheFirst200ProfilesAreReadAndTheOthersRulesGoWithThem() throws {
+        let rules = [rule("kept", uses: "p199"), rule("dropped", uses: "p200")].joined(separator: ",")
+        let book = try read(stored(
+            profiles: "\(Self.normalText),\(manyProfiles(250))",
+            rules: rules,
+            choice: #"{"kind":"profile","profile":"p250"}"#,
+            noMatchProfile: #""p200""#
+        ))
+        #expect(book.profiles.map(\.id) == ["normal"] + (1...199).map { "p\($0)" })
+        #expect(book.rules.map(\.id) == ["kept"])
+        #expect(book.choice == .profile("normal"))
+        #expect(book.noMatchProfile == "normal")
+    }
+
+    @Test func normalIsAmongTheFirst200WhereverItIsStored() throws {
+        let last = try read(stored(profiles: "\(manyProfiles(250)),\(Self.normalText)"))
+        #expect(last.profiles.map(\.id) == (1...199).map { "p\($0)" } + ["normal"])
+        #expect(last.profile("normal")?.set.hidden == ["system:1"])
+        let missing = try read(stored(profiles: manyProfiles(250)))
+        #expect(missing.profiles.count == 200)
+        #expect(missing.profile("normal") != nil)
+    }
+
     @Test func rulesWithoutAnyProfileAreDroppedAsWhenTheLastProfileIsDeleted() throws {
         let rule = #"{"id":"r","profile":"normal","conditions":[{"kind":"powerSource","source":"battery"}]}"#
         let book = try read(stored(profiles: Self.normalText, rules: rule, active: #""normal""#))
