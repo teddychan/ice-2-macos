@@ -50,7 +50,7 @@ struct ProfileBookCodingTests {
     {"active":"5B0C4A0E-7A52-4C1B-9E57-0C1D3F6A2B10",\#
     "addedApps":{"com.example.chat":{"helpers":["com.example.chat.helper"],"iconBundle":"com.example.chat.helper","path":"/Applications/Chat.app"}},\#
     "choice":{"kind":"automatic"},\#
-    "chosenByHand":true,\#
+    "everChosenByHand":true,\#
     "format":1,\#
     "noMatchProfile":"normal",\#
     "normalOrderSaved":true,\#
@@ -151,7 +151,7 @@ struct ProfileBookCodingTests {
     ) -> String {
         """
         {"format":1,"revision":3,"profiles":[\(profiles)],"addedApps":{},"choice":\(choice),"active":\(active),\
-        "chosenByHand":true,"rules":[\(rules)],"noMatchProfile":\(noMatchProfile),\
+        "everChosenByHand":true,"rules":[\(rules)],"noMatchProfile":\(noMatchProfile),\
         "reorderingAllowed":false,"normalOrderSaved":false\(more)}
         """
     }
