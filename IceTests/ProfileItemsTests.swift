@@ -315,6 +315,21 @@ struct ProfileItemsTests {
         #expect(state.book.addedApps.keys.sorted() == ["com.example.notes"])
     }
 
+    @Test(arguments: everyProfile)
+    func locatingAHelperOfAnotherAddedAppSetsThatAppOnlyInTheProfileThatIsOn(active: Profile.ID) {
+        var state = startWithNotes(active: active)
+        // Shown in the other profiles.
+        state.book.add(resolved("com.example.memo", name: "Memo"), as: .invisible, settings: &state.settings)
+        var expected = state.choices(notesID)
+        expected[Self.everyProfile.firstIndex(of: active)!] = .invisible
+
+        state.book.relocate("com.example.memo", to: resolved("com.example.notes.agent", name: "NotesAgent"), settings: &state.settings)
+
+        #expect(state.choices(notesID) == expected)
+        #expect(state.choices(agentID) == expected)
+        #expect(state.settings == state.live(active))
+    }
+
     // MARK: I3: Remove
 
     @Test(arguments: everyProfile)

@@ -56,7 +56,8 @@ extension ProfileBook {
     }
 
     /// Points an added app at a new copy, or at another app that takes its place. Each profile
-    /// keeps its own choice and place. For `discovered` and `hiddenByMacOS`, see
+    /// keeps its own choice and place. When that other app is a helper of an added app, it sets
+    /// that app's choice only in the profile that is on. For `discovered` and `hiddenByMacOS`, see
     /// ``removeAddedApp(_:discovered:hiddenByMacOS:settings:)``.
     mutating func relocate(
         _ bundle: String,
@@ -67,13 +68,20 @@ extension ProfileBook {
     ) {
         let helpers = addedApps[bundle]?.helpers ?? []
         let withRow = Self.idsWithRow(discovered: discovered, hiddenByMacOS: hiddenByMacOS, settings: settings)
-        updateEveryProfile(&settings) { live, _ in
-            let wasOrdered = live.order.contains("bundle:\(app.bundle)")
+        let active = active
+        updateEveryProfile(&settings) { live, profile in
+            let before = live
             live.relocate(bundle, to: app, discovered: discovered)
             live.placeFreed(helpers, after: [bundle, app.bundle], withRow: withRow)
-            // Another added app's helper sets that app's choice, and gets no row of its own.
-            if !wasOrdered, live.helperOwners[app.bundle] != nil {
+            guard let owner = live.helperOwners[app.bundle].map({ "bundle:\($0)" }) else {
+                return
+            }
+            // Another added app's helper gets no row of its own.
+            if !before.order.contains("bundle:\(app.bundle)") {
                 live.order.removeAll { $0 == "bundle:\(app.bundle)" }
+            }
+            if profile != active {
+                live.setVisibility(before.visibility(of: owner), for: owner)
             }
         }
     }
