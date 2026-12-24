@@ -252,7 +252,7 @@ final class ProfileUpgradeTests {
     /// 3.2.0 and older have no field for the added apps, so their save says nothing about them.
     @Test func aSaveWithoutAddedAppsRemovesNone() throws {
         let before = try upgradedWithWorkOn()
-        let set = try #require(set(before.book.active, in: before))
+        let set = try #require(self.set(before.book.active, in: before))
         let object: [String: Any] = ["hidden": Array(set.hidden), "order": set.order]
         defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: "settings.v1")
 
