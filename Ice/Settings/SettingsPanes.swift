@@ -142,12 +142,34 @@ private enum BackupFiles {
                 appVersion: DragonAbout.versionString(),
                 date: Date()
             )
-            guard case .written = outcome else {
+            guard case let .written(file) = outcome else {
                 return false
             }
-            DragonBackup.prune(in: folder, keeping: DragonBackup.defaultRetentionLimit, suiteName: suiteName)
+            prune(folder, keeping: file, suiteName: suiteName)
             return true
         }
+    }
+
+    /// Deletes the oldest backups until ``DragonBackup/defaultRetentionLimit`` are left, `written`
+    /// always among them. DragonKit's own `prune` goes by date alone, so it would delete that one
+    /// when the others have later dates (the clock was wrong, or another Mac wrote them).
+    private nonisolated static func prune(_ folder: URL, keeping written: URL, suiteName: String) {
+        let others = DragonBackup.listBackups(in: folder, suiteName: suiteName).filter {
+            // By name: the list can spell the same folder differently.
+            $0.lastPathComponent != written.lastPathComponent && namesSuiteAndDate($0)
+        }
+        for file in others.dropFirst(DragonBackup.defaultRetentionLimit - 1) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Whether a listed backup says which suite it is of and when it was made. One from before
+    /// backups did is listed too, but only the user may delete it.
+    private nonisolated static func namesSuiteAndDate(_ file: URL) -> Bool {
+        guard let data = try? Data(contentsOf: file), let payload = try? DragonBackup.deserialize(data) else {
+            return false
+        }
+        return payload["suiteName"] is String && DragonBackup.createdDate(of: payload) != nil
     }
 
     /// Replaces the whole suite in one write, or throws before that and changes nothing.

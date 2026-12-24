@@ -386,4 +386,33 @@ final class ProfileUpgradeTests {
         try await operations.delete(newest.url, folder)
         #expect(try await !operations.listBackups(folder).contains(newest))
     }
+
+    /// The clock was ahead when the others were made.
+    @Test func backUpNowKeepsTheBackupItJustWroteBesideTenWithLaterDates() async throws {
+        let operations = operations(launch())
+        let later = Date().addingTimeInterval(86_400)
+        let others = try (0..<10).map { index in
+            try DragonBackup.writeBackup(
+                suiteName: suite, appName: "IceTests", to: folder,
+                appVersion: "3.4.0", date: later.addingTimeInterval(Double(index * 60))
+            ).lastPathComponent
+        }
+        // Never deleted: another app's backup, and one from before backups named their suite.
+        let foreign = try DragonBackup.writeBackup(
+            suiteName: "IceTests.Foreign", appName: "Foreign", to: folder, appVersion: "1", date: Date(timeIntervalSince1970: 0)
+        )
+        var payload = DragonBackup.makePayload(suiteName: suite, appVersion: "2", createdDate: Date(timeIntervalSince1970: 0))
+        payload["suiteName"] = nil
+        let legacy = folder.appending(path: "Legacy.dragonbackup")
+        try DragonBackup.serialize(payload).write(to: legacy)
+
+        defaults.set("changed", forKey: "marker")
+        #expect(try await operations.backUp(folder))
+
+        let kept = try await operations.listBackups(folder).map(\.title)
+        #expect(kept.filter { $0.hasPrefix(Constants.displayName) }.count == 1, "the one just written")
+        #expect(kept.filter(others.contains) == others.dropFirst().reversed(), "the oldest of the others made room")
+        #expect(kept.contains(legacy.lastPathComponent))
+        #expect(FileManager.default.fileExists(atPath: foreign.path))
+    }
 }
