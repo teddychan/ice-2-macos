@@ -114,8 +114,6 @@ struct ItemRowContent<Accessories: View>: View {
         guard let move = moves[direction], let position = RowPosition(of: item.id, movedFrom: rows, to: onMove(move)) else {
             return
         }
-        AccessibilityNotification.Announcement(
-            String(format: L("app.profiles.moved"), ItemAppearance.name(for: item), position.place, position.count)
-        ).post()
+        AccessibilityNotification.Announcement(position.announcement(for: ItemAppearance.name(for: item))).post()
     }
 }

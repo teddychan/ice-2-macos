@@ -3,6 +3,7 @@
 //  Ice
 //
 
+import DragonKit
 import SwiftUI
 
 /// One item's move in a profile's list. It names the profile, the item and the item's new
@@ -158,5 +159,11 @@ struct RowPosition: Equatable, Sendable {
             return nil
         }
         self.init(place: index + 1, count: after.count)
+    }
+
+    /// What VoiceOver says, such as "Wi-Fi, 3 of 8". `name` is the item's.
+    @MainActor
+    func announcement(for name: String) -> String {
+        String(format: L("app.profiles.moved"), name, place, count)
     }
 }

@@ -3,7 +3,6 @@
 //  IceTests
 //
 
-import DragonKit
 import Foundation
 import SwiftUI
 import Testing
@@ -186,9 +185,6 @@ struct ProfileMovesTests {
 
     @Test @MainActor func theSpokenPositionNamesTheItemItsPlaceAndTheCount() {
         let position = RowPosition(place: 3, count: 8)
-        withEnglish {
-            // The arguments ItemRowContent passes, in its order.
-            #expect(String(format: L("app.profiles.moved"), "Wi-Fi", position.place, position.count) == "Wi-Fi, 3 of 8")
-        }
+        #expect(withEnglish { position.announcement(for: "Wi-Fi") } == "Wi-Fi, 3 of 8")
     }
 }
