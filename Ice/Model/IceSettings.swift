@@ -53,6 +53,10 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// signature, see `MenuBarController.build(of:)`). Remembered across launches, because once
     /// Ice hides it can no longer see a newly launched one; forgotten when the build changes.
     var appsMacOSHides: [String: String] = [:]
+
+    /// The export that ``hidden``, ``invisible``, ``order`` and ``addedApps`` came from (see
+    /// ``ProfileStorage``). Nil in settings an older version saved, or from before profiles.
+    var exportedFor: ProfileTag?
 }
 
 // MARK: Language
