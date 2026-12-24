@@ -9,6 +9,7 @@
 #import <dlfcn.h>
 #import <os/log.h>
 #import <objc/message.h>
+#import <stdio.h>
 
 // Runtime selectors and AX tree shape verified by our standalone prototype on
 // 27.0 (26A428). Research: https://github.com/fif7y/pelmet (GPL-3.0).
@@ -237,6 +238,11 @@ static void ICESetFrame(NSMutableDictionary *row, CGRect frame, BOOL hasFrame) {
         row[@"main"] = onMain ? @"1" : @"0";
         row[@"count"] = onMain ? @"1" : @"0";
     } else if (onMain && existingMain) {
+        CGFloat x = 0, y = 0, width = 0, height = 0;
+        if (sscanf([row[@"frame"] UTF8String], "%lf,%lf,%lf,%lf", &x, &y, &width, &height) == 4) {
+            CGRect existing = CGRectMake(x, y, width, height);
+            row[@"frame"] = ICEStringFromFrame(CGRectUnion(existing, frame));
+        }
         row[@"count"] = [NSString stringWithFormat:@"%d", [row[@"count"] intValue] + 1];
     }
 }
