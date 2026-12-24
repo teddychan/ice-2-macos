@@ -509,6 +509,22 @@ struct MenuBarControllerAppMacOSHidesTests {
         #expect(model.isHiddenByMacOS(item))
     }
 
+    /// After a launch, Ice reads once the first assertion has settled: the app is missing only for
+    /// that long, not until the 15 s timer's read.
+    @Test func anAppMissingOnceHidingStartsIsLearnedWithoutWaitingForTheTimer() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, item) = try make(suite, settle: .milliseconds(500))
+        controller.start()
+        defer { controller.quit() }
+
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+
+        #expect(model.settings.appsMacOSHides[bundle] != nil)
+        #expect(agent.isShowingEverything)
+        #expect(model.listedItems.contains { $0.id == item.id })
+    }
+
     /// The row's note and Forget come from the saved list, so the two never disagree.
     @Test func theRowGivesTheCauseOnlyOnceTheAppIsRemembered() throws {
         let (_, suite) = ScratchDefaults.make(label: "Settings")

@@ -168,6 +168,9 @@ final class MenuBarController {
     @ObservationIgnored private var builds: [pid_t: String] = [:]
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
     @ObservationIgnored private var shownRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var firstHidingReadTask: Task<Void, Never>?
+    /// From launch until a settled read has seen Ice hide (see ``scheduleFirstHidingRead()``).
+    @ObservationIgnored private var needsFirstHidingRead = false
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
     /// After ``quit()``: for good.
@@ -199,6 +202,7 @@ final class MenuBarController {
             self?.synchronize()
             self?.scheduleShownRefresh()
         }
+        needsFirstHidingRead = true
         camera.onChange = { [weak self] in self?.synchronize() }
         camera.start()
         NSWorkspace.shared.publisher(for: \.runningApplications)
@@ -352,6 +356,7 @@ final class MenuBarController {
         }
         failedReads = 0
         if unchanged, case .confirmed = hidingBefore {
+            needsFirstHidingRead = false
             // Hiding works again: the next failure counts as a one-off.
             failuresWhileHiding = 0
             hideNotBefore = nil
@@ -720,7 +725,27 @@ final class MenuBarController {
         }
     }
 
+    /// Once the first hiding after launch has settled, reads: an app whose icon macOS removes is
+    /// missing from then on, and would stay so until the 15 s timer's read. A change meanwhile
+    /// settles later, so its confirmation schedules the read again.
+    private func scheduleFirstHidingRead() {
+        guard needsFirstHidingRead, !isHalted else {
+            return
+        }
+        firstHidingReadTask?.cancel()
+        let settleTime = client.settleTime
+        firstHidingReadTask = Task { [weak self] in
+            try? await Task.sleep(for: settleTime)
+            guard !Task.isCancelled, let self, self.needsFirstHidingRead, self.holdsAssertion else {
+                return
+            }
+            await self.refresh()
+        }
+    }
+
     private func cancelRecheck() {
+        firstHidingReadTask?.cancel()
+        firstHidingReadTask = nil
         shownRefreshTask?.cancel()
         shownRefreshTask = nil
         recheckTask?.cancel()
@@ -1064,6 +1089,7 @@ final class MenuBarController {
                     self.pendingAssertion = nil
                     self.errorMessage = nil
                     self.hidingChangedAt = .now
+                    self.scheduleFirstHidingRead()
                 }
             }
         }
