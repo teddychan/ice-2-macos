@@ -135,12 +135,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The standard Dragon app menu, shown from a right-click on the Ice icon.
+    /// The profiles and the standard Dragon app items, shown from a right-click on the Ice icon.
     private func showAppMenu() {
         guard let statusItem else {
             return
         }
-        statusItem.menu = DragonAppMenu.menu(DragonAppMenu.Config(
+        let standard = DragonAppMenu.Config(
             appName: Constants.displayName,
             onAbout: { [weak self] in self?.showSettings(pane: "about") },
             onSettings: { [weak self] in self?.showSettings(pane: nil) },
@@ -148,7 +148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onCheckForUpdates: UpdatesManager.updatingIsDisabled
                 ? nil
                 : { [weak self] in self?.updates.checkForUpdates() }
-        ))
+        )
+        let menu = NSMenu()
+        menu.items = IceMenu.items(model: model, standard: standard) { [weak self] in
+            self?.iceBar.hide()
+        }
+        statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
     }
@@ -163,6 +168,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
         settingsController.show()
     }
+}
+
+// MARK: Ice menu
+
+/// The menu a right-click on the Ice icon opens.
+@MainActor
+enum IceMenu {
+    /// The profiles, if there are any, above the standard Dragon app items. Choosing a profile
+    /// turns it on by hand and closes the Ice Bar.
+    static func items(
+        model: SettingsModel,
+        standard: DragonAppMenu.Config,
+        closeIceBar: @escaping () -> Void
+    ) -> [NSMenuItem] {
+        let standardItems = DragonAppMenu.items(standard)
+        guard let profiles = ProfileMenuModel(book: model.book) else {
+            return standardItems
+        }
+        let profileItems = profiles.items.map { item in
+            ProfileMenuItem(item) {
+                closeIceBar()
+                model.choose(item.id)
+            }
+        }
+        return [.sectionHeader(title: profiles.heading)] + profileItems + [.separator()] + standardItems
+    }
+}
+
+/// A profile in the Ice menu, with a checkmark while it is on.
+private final class ProfileMenuItem: NSMenuItem {
+    private let onChoose: () -> Void
+
+    init(_ item: ProfileMenuModel.Item, onChoose: @escaping () -> Void) {
+        self.onChoose = onChoose
+        super.init(title: item.title, action: #selector(choose), keyEquivalent: "")
+        target = self
+        state = item.isChecked ? .on : .off
+        subtitle = item.subtitle
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func choose() { onChoose() }
 }
 
 #if DEBUG
