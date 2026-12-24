@@ -48,7 +48,7 @@
 "app.backup.contents.order" = "Ice Bar 中項目的順序";
 "app.whatsNew.fixed1" = "macOS 顯示桌面時，Ice Bar 會在選單列下方打開，即使你按一下背景圖片時 Ice Bar 正處於打開狀態。";
 "app.whatsNew.fixed2" = "從 Ice Bar 打開項目時，如果 macOS 沒有回應，Ice 2 會在大約兩秒後重新隱藏該項目。";
-"app.whatsNew.fixed3" = "將 macOS 無法驗證的 App 從「隱藏」改為「顯示」後，它的圖示會重新出現；它在設定中的那一列也始終與 Ice 2 記住的情況一致。";
+"app.whatsNew.fixed3" = "開啟「執行 macOS 無法顯示的 App 時暫停隱藏」後，將 macOS 無法驗證的 App 從「隱藏」改為「顯示」，它的圖示會重新出現，它在設定中的那一列也始終與 Ice 2 記住的情況一致。";
 "app.whatsNew.fixed4" = "打開「指揮中心」或 App Exposé 時，Ice Bar 會關閉，並保持關閉，直到你再次打開它。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";

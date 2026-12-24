@@ -48,7 +48,7 @@
 "app.backup.contents.order" = "Ice Bar 中项目的顺序";
 "app.whatsNew.fixed1" = "macOS 显示桌面时，Ice Bar 会在菜单栏下方打开，即使你点按墙纸时 Ice Bar 正处于打开状态。";
 "app.whatsNew.fixed2" = "从 Ice Bar 打开项目时，如果 macOS 没有回应，Ice 2 会在大约两秒后重新隐藏该项目。";
-"app.whatsNew.fixed3" = "将 macOS 无法验证的 App 从“隐藏”改为“显示”后，它的图标会重新出现；它在设置中的那一行也始终与 Ice 2 记住的情况一致。";
+"app.whatsNew.fixed3" = "开启“运行 macOS 无法显示的 App 时暂停隐藏”后，将 macOS 无法验证的 App 从“隐藏”改为“显示”，它的图标会重新出现，它在设置中的那一行也始终与 Ice 2 记住的情况一致。";
 "app.whatsNew.fixed4" = "打开“调度中心”或 App Exposé 时，Ice Bar 会关闭，并保持关闭，直到你再次打开它。";
 "app.system.inputMenu" = "输入法菜单";
 "app.system.screenSharing" = "屏幕共享";
