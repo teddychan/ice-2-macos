@@ -51,6 +51,8 @@ struct ProfileSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            // The list ends here, also when a row is scrolled halfway out of it.
+            Divider()
             VStack(alignment: .leading, spacing: 6) {
                 Text([L("app.profiles.sheet.dragHint"), L("app.profiles.sheet.iceBarOrder")].joinedSentences)
                 if let appliesOnSave = draft.appliesOnSave(in: model.book) {
@@ -61,6 +63,7 @@ struct ProfileSheet: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 30)
+            .padding(.top, 10)
             HStack {
                 if draft.canDelete {
                     Button(L("app.profiles.sheet.delete")) { onDelete(draft) }
