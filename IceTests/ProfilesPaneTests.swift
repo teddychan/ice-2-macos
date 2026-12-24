@@ -130,6 +130,43 @@ final class ProfilesPaneTests {
         #expect(model.settings.hidden == [bluetooth.id])
     }
 
+    /// The two profiles are made and saved as a person does it, in the sheets.
+    @Test(arguments: [true, false])
+    func deletingOneOfTwoProfilesKeepsTheOther(whileItIsOn: Bool) throws {
+        let model = SettingsModel(suiteName: suite, legacyDefaults: defaults)
+        model.currentRunningApps = { [] }
+        model.update(discovered: [battery, bluetooth, sound, wifi])
+        var ids: [Profile.ID] = []
+        for (name, hidden) in [("Work", sound), ("Travel", wifi)] {
+            var draft = model.newProfileDraft()
+            draft.name = name
+            draft.setVisibility(.invisible, for: hidden.id)
+            draft.move(ProfileMove(profile: draft.id, item: hidden.id, place: .before(battery.id)))
+            ids.append(try #require(model.save(draft)))
+        }
+        let (work, travel) = (ids[0], ids[1])
+        model.choose(whileItIsOn ? work : travel)
+        let normalSet = set(normal, in: model)
+        let travelSet = ProfileSet(
+            hidden: [wifi.id], invisible: [wifi.id], order: [wifi.id, battery.id, bluetooth.id, sound.id]
+        )
+        #expect(set(travel, in: model) == travelSet)
+
+        // Edit…, Delete Profile…, then Delete Profile.
+        let draft = try #require(model.profileDraft(editing: work))
+        #expect(draft.canDelete)
+        #expect(model.deletion(of: draft.id)?.next == (whileItIsOn ? normal : travel))
+        model.deleteProfile(draft.id)
+
+        for model in [model, SettingsModel(suiteName: suite, legacyDefaults: defaults)] {
+            #expect(model.book.profiles.map(\.id) == [normal, travel])
+            #expect(model.book.profile(travel)?.name == "Travel")
+            #expect(set(travel, in: model) == travelSet)
+            #expect(set(normal, in: model) == normalSet)
+            #expect(model.book.active == (whileItIsOn ? normal : travel))
+        }
+    }
+
     /// A book from a later version, where "When no rule matches, use" is Travel.
     @Test func underAutomaticTheSheetNamesTheProfileThatDeletingTurnsOn() throws {
         let rule = ProfileRule(id: "battery", profile: "travel", conditions: [.powerSource(.battery)])
