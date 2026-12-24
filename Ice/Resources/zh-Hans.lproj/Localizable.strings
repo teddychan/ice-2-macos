@@ -48,7 +48,7 @@
 "app.backup.contents.order" = "Ice Bar 中项目的顺序";
 "app.whatsNew.added1" = "在设置的“配置”中新建配置。新配置会从你当前设置的副本开始，并有自己的“显示”“隐藏”和“不可见”设置以及顺序。你原有的设置名为“默认”。";
 "app.whatsNew.added2" = "在设置中点按配置旁边的“使用这个”，或右键点按 Ice 图标并选择一个配置。使用“默认”以外的配置时，“通用”会显示它的名称，你在那里所做的更改会存储到该配置。";
-"app.whatsNew.added3" = "使用 Option-Command-上箭头和 Option-Command-下箭头，或使用旁白，移动菜单栏项目列表中的行。";
+"app.whatsNew.added3" = "右键点按菜单栏项目列表中的行，即可上移或下移。在“系统设置”中打开“键盘导航”后，按 Option-Command-上箭头或 Option-Command-下箭头可移动获得焦点的行。你也可以使用旁白移动。";
 "app.system.inputMenu" = "输入法菜单";
 "app.system.screenSharing" = "屏幕共享";
 "app.general.language" = "语言";

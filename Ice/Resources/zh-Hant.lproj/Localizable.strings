@@ -48,7 +48,7 @@
 "app.backup.contents.order" = "Ice Bar 中項目的順序";
 "app.whatsNew.added1" = "在設定的「設定檔」中新增設定檔。新的設定檔會從你目前設定的副本開始，並有自己的「顯示」、「隱藏」和「不可見」設定以及順序。你原有的設定名為「預設」。";
 "app.whatsNew.added2" = "在設定中按一下設定檔旁的「使用這個」，或在 Ice 圖示上按右鍵並選擇一個設定檔。使用「預設」以外的設定檔時，「一般」會顯示它的名稱，你在那裡所做的更動會儲存到該設定檔。";
-"app.whatsNew.added3" = "使用 Option-Command-向上鍵和 Option-Command-向下鍵，或使用旁白，移動選單列項目列表中的列。";
+"app.whatsNew.added3" = "在選單列項目列表中的列上按右鍵，即可向上或向下移動。在「系統設定」中開啟「鍵盤導覽」後，按 Option-Command-向上鍵或 Option-Command-向下鍵可移動取得焦點的列。你也可以使用旁白移動。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";
 "app.general.language" = "語言";

@@ -22,8 +22,10 @@ the profile that was on.
 - **Settings ▸ General says which profile a change is saved in.** While a profile other than Default
   is on, a notice above the items names it. Changes you make there are saved in that profile, and
   Default and your other profiles stay as they are.
-- **Move items in the list without dragging.** Select a row in Settings ▸ General or in a profile,
-  then press Option-Command-Up or Option-Command-Down. VoiceOver can move rows too.
+- **Move items in the list without dragging.** Right-click a row in Settings ▸ General or in a
+  profile and choose Move Up or Move Down. If Keyboard navigation is on in System Settings,
+  Option-Command-Up and Option-Command-Down move the row that has the focus. VoiceOver can move
+  rows too.
 - **Backup & Restore includes your profiles.** A backup made before 3.4.0 has none, so restoring it
   removes your profiles and its choices become Default.
 

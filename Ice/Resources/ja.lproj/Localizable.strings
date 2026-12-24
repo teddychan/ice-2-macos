@@ -48,7 +48,7 @@
 "app.backup.contents.order" = "Ice Bar の項目の順番";
 "app.whatsNew.added1" = "設定の「プロファイル」でプロファイルを作成できます。現在の設定のコピーから始まり、「表示」「非表示」「不可視」の設定と順番をプロファイルごとに保存します。これまでの設定は「デフォルト」という名前になります。";
 "app.whatsNew.added2" = "設定でプロファイルの横にある「これを使用」をクリックするか、Ice アイコンを右クリックしてプロファイルを選びます。「デフォルト」以外のプロファイルを使用中は、「一般」にその名前が表示され、そこでの変更はそのプロファイルに保存されます。";
-"app.whatsNew.added3" = "メニューバー項目のリストの行を、option＋command＋上矢印キーと option＋command＋下矢印キー、または VoiceOver で移動できます。";
+"app.whatsNew.added3" = "メニューバー項目のリストの行を右クリックすると、上または下に移動できます。システム設定で「キーボードナビゲーション」をオンにすると、フォーカスのある行を option＋command＋上矢印キーと option＋command＋下矢印キーで移動できます。VoiceOver でも移動できます。";
 "app.system.inputMenu" = "入力メニュー";
 "app.system.screenSharing" = "画面共有";
 "app.general.language" = "言語";

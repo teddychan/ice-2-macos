@@ -48,7 +48,7 @@
 "app.backup.contents.order" = "Ice Bar의 항목 순서";
 "app.whatsNew.added1" = "설정의 ‘프로필’에서 프로필을 만들 수 있습니다. 새 프로필은 현재 설정을 복사해 시작하며, 보기, 숨기기, 보이지 않음 설정과 순서를 프로필마다 따로 저장합니다. 지금까지 쓰던 설정의 이름은 ‘기본’입니다.";
 "app.whatsNew.added2" = "설정에서 프로필 옆의 ‘이 프로필 사용’을 클릭하거나 Ice 아이콘을 오른쪽 클릭해 프로필을 선택하세요. ‘기본’이 아닌 프로필을 사용 중이면 ‘일반’에 그 이름이 표시되고, 거기서 변경한 내용은 그 프로필에 저장됩니다.";
-"app.whatsNew.added3" = "메뉴 막대 항목 목록의 행을 Option-Command-위쪽 화살표와 Option-Command-아래쪽 화살표 또는 VoiceOver로 옮길 수 있습니다.";
+"app.whatsNew.added3" = "메뉴 막대 항목 목록의 행을 오른쪽 클릭하면 위나 아래로 옮길 수 있습니다. 시스템 설정에서 ‘키보드 탐색’을 켜면 Option-Command-위쪽 화살표와 Option-Command-아래쪽 화살표로 포커스가 있는 행을 옮길 수 있습니다. VoiceOver로도 옮길 수 있습니다.";
 "app.system.inputMenu" = "입력 메뉴";
 "app.system.screenSharing" = "화면 공유";
 "app.general.language" = "언어";

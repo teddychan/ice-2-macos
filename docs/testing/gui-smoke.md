@@ -55,7 +55,8 @@ matching defaults key. Record the build, pass or fail and observations per step.
    Switch each from Show to Hide and back. Each icon should follow its setting while
    its row stays in the list. This is the only proof for [issue 195](https://github.com/teddychan/ice-2-macos/issues/195)
    because unit tests cannot see which process macOS assigns each real item to.
-   Drag a row and set it to Invisible. Expect it to move and its icon to disappear
+   Drag a row onto another: the row under the pointer should be tinted, and the dragged row should
+   take its place. Set that row to Invisible. Expect its icon to disappear
    from both bars. Watch for at most one brief flash of hidden icons per launch.
    Switch input sources and check the badge updates. Keep both apps running.
 4. **Ice Bar · 1 min**. Use `-IceDebugOpenIceBar`, click the desktop and reopen via
@@ -115,10 +116,13 @@ only Default hides, one only Work hides and one that both show.
    choice and drag one row there, then drag one item in the Ice Bar. Open Work's sheet: all three
    changes should be in it. Open Default's sheet: none should be. Turn Default on: the notice should
    go away.
-7. **Moving rows without dragging**. In General and in the profile sheet, move a row with Move Up
-   and Move Down in its context menu, then with Option-Command-Up and Option-Command-Down while
-   the row has the focus. The first row shouldn't move up, and the last shouldn't move down. Turn on
-   VoiceOver and use the same two actions on a row. VoiceOver should say the new position.
+7. **Moving rows**. In General and in the profile sheet, drag a row up and another down. The row
+   under the pointer should be tinted, and the dragged row should take the place of the row it is
+   dropped on. Then move a row with Move Up and Move Down in its right-click menu. Turn on Keyboard
+   navigation in System Settings ▸ Keyboard, move the focus to a row with Tab and press
+   Option-Command-Up and Option-Command-Down. The first row shouldn't move up, and the last
+   shouldn't move down. Turn on VoiceOver and use Move Up and Move Down on a row. VoiceOver should
+   say the new position. Put Keyboard navigation back as it was.
 8. **Camera**. Turn Work on and start the camera client during the switch. Every item should
    show, with the camera indicator and the pause notice in General. Stop the camera. Hiding should
    resume with Work's choices.
