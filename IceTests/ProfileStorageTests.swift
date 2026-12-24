@@ -122,7 +122,7 @@ final class ProfileStorageTests {
         expectExportedAgain(book, hiding: workSet)
     }
 
-    /// The last three are JSON, but no live set of any version.
+    /// All but the first two are JSON, but no live set of any version.
     @Test(arguments: ["", "not settings", "[]", "{}", #"{"names":{}}"#, #"{"hidden":[],"order":[],"names":5}"#])
     func line2WithAnEmptyOrUnreadableLiveSetTheBookIsExportedAgain(_ stored: String) {
         let book = saved(book(on: "work"))
@@ -182,8 +182,8 @@ final class ProfileStorageTests {
     // MARK: Load table, line 4: any other tag
 
     @Test func line4ATagFromAnOlderRevisionIsExportedAgain() {
-        saved(book(on: normal, revision: 4))
-        let book = saved(book(on: "work", revision: 5), writes: 1)
+        let book = saved(book(on: "work"))
+        tagLiveSet(profile: "work", revision: book.revision - 1, hidden: ["system:0"])
 
         expectExportedAgain(book, hiding: workSet)
     }
@@ -582,13 +582,20 @@ final class ProfileStorageTests {
         }
     }
 
-    /// A number left from the book that is gone must not make the new book's export look finished.
-    @Test func aNewBookNeverReusesARevisionStillStored() {
-        saved(book(on: "work", revision: 1))
-        put("not a book", in: "profiles.v1")
+    /// A mark left in the suite must not make a new revision look exported before it is: the live
+    /// set would then be taken in as an older version's save.
+    @Test func aNewRevisionIsNeverOneTheMarkAlreadyHolds() throws {
+        let book = book(on: "work", revision: 0)
+        try defaults.set(book.encoded(), forKey: "profiles.v1")
+        defaults.set(1, forKey: "profiles.v1.exported")
+        save332 { $0.hidden = ["system:0"] }
         storage(stoppingAfter: 1).finish(load())
 
-        #expect(load().unwritten == [.liveSet, .mark])
+        let start = load()
+
+        #expect(start.book.profiles == book.profiles)
+        #expect(start.settings.hidden == workSet.hidden)
+        expectSettled(start)
     }
 
     // MARK: Writing
