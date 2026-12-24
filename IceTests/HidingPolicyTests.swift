@@ -525,7 +525,39 @@ struct MenuBarControllerAppMacOSHidesTests {
         #expect(model.listedItems.contains { $0.id == item.id })
     }
 
-    /// The row's note and Forget come from the saved list, so the two never disagree.
+    /// Hide and Show again (or the pause off and on) before every recheck: each read is unsettled,
+    /// and none sees the app hidden. That must not use up the check's tries.
+    @Test(arguments: [true, false])
+    func clickingFasterThanTheRechecksDoesNotRuleTheAppOut(hides: Bool) async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, item) = try make(suite, settle: .milliseconds(400))
+        model.setVisibility(.hide, for: item)
+        controller.start()
+        defer { controller.quit() }
+        await waitUntil { agent.isHiding }
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.pausedFor == [bundle] }
+        #expect(model.pausedFor == [bundle])
+
+        let end = ContinuousClock.now + .milliseconds(150) * (MenuBarController.maxRechecks + 3)
+        while ContinuousClock.now < end {
+            if hides {
+                model.setVisibility(.hide, for: item)
+                model.setVisibility(.show, for: item)
+            } else {
+                model.pausesHidingForAppsMacOSHides = false
+                model.pausesHidingForAppsMacOSHides = true
+            }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+        #expect(model.settings.appsMacOSHides[bundle] != nil)
+        #expect(agent.isShowingEverything, "its icon is back")
+    }
+
+    /// With the pause on, the row's note and Forget come from the saved list, so the two never disagree.
     @Test func theRowGivesTheCauseOnlyOnceTheAppIsRemembered() throws {
         let (_, suite) = ScratchDefaults.make(label: "Settings")
         defer { ScratchDefaults.destroy(suite) }

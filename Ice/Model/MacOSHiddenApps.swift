@@ -189,16 +189,20 @@ struct MacOSHiddenApps: Equatable {
         suspects = [:]
     }
 
+    /// Lets go of the suspects no pause can check: those set to Hide, or all while the pause is
+    /// off. They aren't cleared, so they can be suspected again. Returns whether it let any go.
+    mutating func letGoOfSuspects(hidden: Set<String>, pausesForSuspects: Bool) -> Bool {
+        let before = suspects.count
+        suspects = suspects.filter { pausesForSuspects && !hidden.contains("bundle:\($0.key)") }
+        return suspects.count != before
+    }
+
     /// Records one read and returns what it proves.
     mutating func record(_ observation: Observation) -> Verdict {
         // A process that quit or was replaced is no longer under suspicion, nor ruled out.
-        // Hiding doesn't pause for an app set to Hide, so its check can't run: it is let go here,
-        // before ``dropSuspects()`` would rule it out for as long as it runs.
         let alive = observation.alive ?? Set(observation.runningAfter.values)
-        let hiddenBundles = Set(observation.hidden.compactMap { MenuBarItem(id: $0, name: "")?.bundleIdentifier })
-        suspects = suspects.filter {
-            observation.pausesForSuspects && alive.contains($0.value) && !hiddenBundles.contains($0.key)
-        }
+        suspects = suspects.filter { alive.contains($0.value) }
+        _ = letGoOfSuspects(hidden: observation.hidden, pausesForSuspects: observation.pausesForSuspects)
         cleared = cleared.intersection(alive)
         seenSettledWithoutAssertion = seenSettledWithoutAssertion.filter { alive.contains($0.key) }
         newcomerChecks = newcomerChecks.filter { alive.contains($0.key) }
@@ -206,6 +210,7 @@ struct MacOSHiddenApps: Equatable {
             return Verdict()
         }
         let steady = observation.runningBefore.filter { observation.runningAfter[$0.key] == $0.value }
+        let hiddenBundles = Set(observation.hidden.compactMap { MenuBarItem(id: $0, name: "")?.bundleIdentifier })
         switch observation.hiding {
         case .unsettled:
             return Verdict()

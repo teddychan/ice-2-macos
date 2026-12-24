@@ -169,7 +169,8 @@ final class MenuBarController {
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
     @ObservationIgnored private var shownRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var firstHidingReadTask: Task<Void, Never>?
-    /// From launch until a settled read has seen Ice hide (see ``scheduleFirstHidingRead()``).
+    /// From launch, or a check cut short, until a settled read has seen Ice hide (see
+    /// ``scheduleFirstHidingRead()``).
     @ObservationIgnored private var needsFirstHidingRead = false
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
@@ -517,6 +518,7 @@ final class MenuBarController {
 
     /// Brings the assertion in line with the hidden items.
     func synchronize() {
+        letGoOfUncheckableSuspects()
         // Notification Center is open; the bridge re-synchronizes when it closes. Asleep: wake
         // re-synchronizes through refresh().
         // Every early exit clears the pause notes: no pause is why items show then.
@@ -582,6 +584,21 @@ final class MenuBarController {
         )
         setPauses(decision)
         apply(decision.configuration)
+    }
+
+    /// Lets a suspect go the moment it is set to Hide or the pause is turned off: waiting for the
+    /// next read, a quick switch back would go unseen and use up the rechecks. A later check gets
+    /// all its rechecks again, and a read once hiding has settled.
+    private func letGoOfUncheckableSuspects() {
+        guard macOSHiddenApps.letGoOfSuspects(
+            hidden: model.settings.hidden,
+            pausesForSuspects: model.settings.pausesHidingForAppsMacOSHides
+        ) else {
+            return
+        }
+        recheckTask?.cancel()
+        recheckTask = nil
+        needsFirstHidingRead = true
     }
 
     /// Shows why hiding is paused, from the decision that paused it.
@@ -725,21 +742,24 @@ final class MenuBarController {
         }
     }
 
-    /// Once the first hiding after launch has settled, reads: an app whose icon macOS removes is
-    /// missing from then on, and would stay so until the 15 s timer's read. A change meanwhile
-    /// settles later, so its confirmation schedules the read again.
+    /// Once the first hiding after launch, or after a check cut short, has settled, reads: an app
+    /// whose icon macOS removes is missing from then on, and would stay so until the 15 s timer's
+    /// read. While another read is in flight, ``refresh()`` does nothing, so it is tried again, up to
+    /// ``maxRechecks`` times. A change meanwhile settles later, and its confirmation starts this over.
     private func scheduleFirstHidingRead() {
         guard needsFirstHidingRead, !isHalted else {
             return
         }
         firstHidingReadTask?.cancel()
-        let settleTime = client.settleTime
+        let delay = max(client.settleTime, .milliseconds(50))
         firstHidingReadTask = Task { [weak self] in
-            try? await Task.sleep(for: settleTime)
-            guard !Task.isCancelled, let self, self.needsFirstHidingRead, self.holdsAssertion else {
-                return
+            for _ in 0..<Self.maxRechecks {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, self.needsFirstHidingRead, self.holdsAssertion else {
+                    return
+                }
+                await self.refresh()
             }
-            await self.refresh()
         }
     }
 
