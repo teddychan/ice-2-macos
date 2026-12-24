@@ -283,10 +283,11 @@ extension ProfileBook {
 // MARK: Names
 
 extension ProfileBook {
-    /// `typed` as it can be stored: trimmed, and with a number added when the name is in use or
-    /// `reserved` ("Work 2", then "Work 3"). Nil when it is empty. Capitals don't make a name
-    /// different. `reserved` holds the words for Normal and Automatic in the current language;
-    /// `id` is the profile being renamed, which may keep its own name.
+    /// `typed` as it can be stored: trimmed, and with the next free number when the name is in
+    /// use or `reserved` ("Work" and "Work 2" both become "Work 3" while those two are taken).
+    /// Nil when it is empty. Capitals don't make a name different. `reserved` holds the words
+    /// for Normal and Automatic in the current language; `id` is the profile being renamed,
+    /// which may keep its own name.
     func availableName(_ typed: String, reserved: [String], for id: Profile.ID? = nil) -> String? {
         let name = Self.trimmed(typed)
         guard !name.isEmpty else {
@@ -297,12 +298,26 @@ extension ProfileBook {
             taken.contains { $0.caseInsensitiveCompare(candidate) == .orderedSame }
         }
         var candidate = name
-        var number = 2
+        var (base, number) = Self.numbered(name)
         while isTaken(candidate) {
-            candidate = "\(name) \(number)"
             number += 1
+            candidate = "\(base) \(number)"
         }
         return candidate
+    }
+
+    /// "Work 2" as "Work" and 2. A name without a number at its end counts as the first, and so
+    /// does one whose number is too long to be meant as a count.
+    private static func numbered(_ name: String) -> (base: String, number: Int) {
+        guard
+            let space = name.lastIndex(of: " "),
+            case let digits = name[name.index(after: space)...],
+            digits.count <= 9, digits.allSatisfy(\.isNumber),
+            let number = Int(digits)
+        else {
+            return (name, 1)
+        }
+        return (trimmed(String(name[..<space])), number)
     }
 
     private static func trimmed(_ name: String) -> String {

@@ -269,6 +269,21 @@ struct ProfileBookTests {
         #expect(names(book) == ["Normal", "Work", "Travel", "Work 2", "work 3"])
     }
 
+    @Test func e3ATakenNameThatEndsInANumberGetsTheNextFreeNumber() {
+        var book = book()
+        book.rename("work", to: "Work 2", reserved: reserved)
+        #expect(book.availableName("Work 2", reserved: reserved) == "Work 3")
+        book.rename("travel", to: "Work 3", reserved: reserved)
+        #expect(book.availableName("Work 2", reserved: reserved) == "Work 4")
+        #expect(book.availableName("Work 7", reserved: reserved) == "Work 7", "free, so it stays as typed")
+
+        // Numbers that can't be raised, or aren't one, get a number of their own.
+        for name in ["2027", "Work 9223372036854775807", "Work -5"] {
+            book.rename("work", to: name, reserved: reserved)
+            #expect(book.availableName(name, reserved: reserved) == "\(name) 2")
+        }
+    }
+
     @Test func e3TheReservedWordsAreTheOnesTheCallerPasses() {
         let book = book()
         #expect(book.availableName("Normal", reserved: reserved) == "Normal 2")
