@@ -587,8 +587,8 @@ final class MenuBarController {
     }
 
     /// Lets a suspect go the moment it is set to Hide or the pause is turned off: waiting for the
-    /// next read, a quick switch back would go unseen and use up the rechecks. A later check gets
-    /// all its rechecks again, and a read once hiding has settled.
+    /// next read, a quick switch back would go unseen and use up the rechecks. With no suspect left,
+    /// a later check gets all its rechecks again. Hiding is read once it has settled.
     private func letGoOfUncheckableSuspects() {
         guard macOSHiddenApps.letGoOfSuspects(
             hidden: model.settings.hidden,
@@ -596,8 +596,11 @@ final class MenuBarController {
         ) else {
             return
         }
-        recheckTask?.cancel()
-        recheckTask = nil
+        // All suspects share the rechecks: they go on while one remains, to end its pause.
+        if macOSHiddenApps.suspects.isEmpty {
+            recheckTask?.cancel()
+            recheckTask = nil
+        }
         needsFirstHidingRead = true
     }
 

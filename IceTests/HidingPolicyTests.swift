@@ -463,7 +463,9 @@ struct MenuBarControllerAppMacOSHidesTests {
 
     /// Bluetooth is set to Hide. The app's icon is on screen only while Ice holds no assertion.
     private func make(
-        _ suite: String, settle: Duration = .zero
+        _ suite: String,
+        settle: Duration = .zero,
+        otherIcons: @escaping @Sendable (_ hasHidden: Bool) -> [[String: String]] = { _ in [] }
     ) throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, MenuBarItem) {
         let app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first)
         let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
@@ -474,7 +476,10 @@ struct MenuBarControllerAppMacOSHidesTests {
         let clock = FakeMenuBarAgent.complete.rows
         let icon = ["bundle": bundle, "pid": String(app.processIdentifier), "name": "Unverified"]
         client.snapshot = { _ in
-            MenuBarAgentClient.Snapshot(rows: agent.isShowingEverything ? clock + [icon] : clock, isComplete: true)
+            let shown = agent.isShowingEverything ? [icon] : []
+            return MenuBarAgentClient.Snapshot(
+                rows: clock + shown + otherIcons(agent.count("activate") > 0), isComplete: true
+            )
         }
         return (
             MenuBarController(model: model, client: client), agent, model,
@@ -540,8 +545,8 @@ struct MenuBarControllerAppMacOSHidesTests {
         await waitUntil { model.pausedFor == [bundle] }
         #expect(model.pausedFor == [bundle])
 
-        let end = ContinuousClock.now + .milliseconds(150) * (MenuBarController.maxRechecks + 3)
-        while ContinuousClock.now < end {
+        // One click per try, each well inside the settle time, and more of them than tries.
+        for _ in 0..<(MenuBarController.maxRechecks + 3) {
             if hides {
                 model.setVisibility(.hide, for: item)
                 model.setVisibility(.show, for: item)
@@ -549,12 +554,37 @@ struct MenuBarControllerAppMacOSHidesTests {
                 model.pausesHidingForAppsMacOSHides = false
                 model.pausesHidingForAppsMacOSHides = true
             }
-            try await Task.sleep(for: .milliseconds(30))
+            try await Task.sleep(for: .milliseconds(150))
         }
 
         await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
         #expect(model.settings.appsMacOSHides[bundle] != nil)
         #expect(agent.isShowingEverything, "its icon is back")
+    }
+
+    /// Two apps under check at once: hiding one must not end the check of the other, or hiding
+    /// would stay paused for it with nothing left to end the pause.
+    @Test func hidingOneSuspectLeavesTheCheckOfTheOtherRunning() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let other = "com.apple.finder"
+        let finder = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: other).first)
+        let icon = ["bundle": other, "pid": String(finder.processIdentifier), "name": "Other"]
+        let (controller, agent, model, item) = try make(suite, settle: .milliseconds(400)) { hasHidden in
+            // Its icon goes for good once Ice hides: the check finds nothing to bring back.
+            hasHidden ? [] : [icon]
+        }
+        controller.start()
+        defer { controller.quit() }
+        await waitUntil { model.pausedFor == [bundle, other] }
+        #expect(model.pausedFor == [bundle, other])
+
+        model.setVisibility(.hide, for: item)
+        await waitUntil { model.pausedFor.isEmpty && agent.isHiding }
+
+        #expect(model.pausedFor.isEmpty)
+        #expect(agent.isHiding, "the hidden items hide again")
+        #expect(model.settings.appsMacOSHides[other] == nil)
     }
 
     /// With the pause off nothing is learned, but the row still says why the icon is missing.
@@ -574,7 +604,8 @@ struct MenuBarControllerAppMacOSHidesTests {
         // On again: the note waits until the pause acts on the app.
         model.pausesHidingForAppsMacOSHides = true
         #expect(!model.isHiddenByMacOS(item))
-        await controller.refresh()
+        model.setVisibility(.hide, for: item)
+        model.setVisibility(.show, for: item)
         await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
         #expect(model.isHiddenByMacOS(item))
     }
