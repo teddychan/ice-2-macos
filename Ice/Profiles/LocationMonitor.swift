@@ -55,7 +55,10 @@ final class LocationMonitor: NSObject, LocationMonitoring {
     }
 
     func requestAuthorization() {
-        manager.requestWhenInUseAuthorization()
+        guard manager.authorizationStatus == .notDetermined else {
+            return
+        }
+        manager.requestAlwaysAuthorization()
     }
 
     func setConditions(_ conditions: [ProfileCondition]) {

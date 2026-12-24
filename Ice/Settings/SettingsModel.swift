@@ -374,7 +374,10 @@ final class SettingsModel {
             next.order = profile.order + next.order.filter { !ordered.contains($0) }
         }
         let orderChanged = next.order != settings.order
-        if orderChanged {
+        let isNewProfile = activeProfileID != profile.id
+        let shouldArrange = orderChanged
+            || (settings.allowsMenuBarReordering && !profile.order.isEmpty && (manual || isNewProfile))
+        if shouldArrange {
             onProfileOrderChange(ProfileOrderChange(
                 order: next.order,
                 oldHidden: oldHidden,

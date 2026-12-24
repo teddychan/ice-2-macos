@@ -301,15 +301,8 @@ private struct ProfileEditor: View {
     }
 
     private var allItems: [MenuBarItem] {
-        var byID: [String: MenuBarItem] = [:]
-        for id in model.settings.order {
-            if let item = MenuBarItem(id: id, name: model.settings.names[id] ?? "") {
-                byID[id] = item
-            }
-        }
-        for item in model.listedItems where byID[item.id] == nil {
-            byID[item.id] = item
-        }
+        let listed = model.listedItems
+        let byID = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         var items: [MenuBarItem] = []
         for id in draft.order where seen.insert(id).inserted {
@@ -317,12 +310,7 @@ private struct ProfileEditor: View {
                 items.append(item)
             }
         }
-        for id in model.settings.order where seen.insert(id).inserted {
-            if let item = byID[id] {
-                items.append(item)
-            }
-        }
-        for item in model.listedItems where seen.insert(item.id).inserted {
+        for item in listed where seen.insert(item.id).inserted {
             items.append(item)
         }
         return items

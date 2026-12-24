@@ -24,7 +24,7 @@ final class ProfileController {
     @ObservationIgnored private var wakeObserver: AnyCancellable?
     @ObservationIgnored private var appObservers = Set<AnyCancellable>()
     @ObservationIgnored private var resolveTask: Task<Void, Never>?
-    @ObservationIgnored private var focusResolveTask: Task<Void, Never>?
+    @ObservationIgnored private var focusResolveTasks: [Task<Void, Never>] = []
     @ObservationIgnored private var frontmostBundle: String?
     @ObservationIgnored private var frontmostSince = Date()
 
@@ -76,6 +76,9 @@ final class ProfileController {
                 return
             }
             authorizationStatus = status
+            if status != .authorizedAlways {
+                entered.removeAll()
+            }
             refreshPower()
         }
         wakeObserver = NSWorkspace.shared.notificationCenter
@@ -115,8 +118,8 @@ final class ProfileController {
         wakeObserver?.cancel()
         wakeObserver = nil
         appObservers.removeAll()
-        focusResolveTask?.cancel()
-        focusResolveTask = nil
+        focusResolveTasks.forEach { $0.cancel() }
+        focusResolveTasks.removeAll()
         resolveTask?.cancel()
         resolveTask = nil
         model.onAutomationChange = {}
@@ -143,7 +146,10 @@ final class ProfileController {
     }
 
     private func reload() {
-        let conditions = model.triggers.flatMap(\.conditions)
+        let profileIDs = Set(model.profiles.map(\.id))
+        let conditions = model.triggers
+            .filter { $0.isEnabled && profileIDs.contains($0.profileID) }
+            .flatMap(\.conditions)
         let conditionIDs = Set(conditions.map(\.id))
         entered = entered.intersection(conditionIDs)
         locationMonitor.setConditions(conditions)
@@ -187,29 +193,44 @@ final class ProfileController {
     private func applicationActivated() {
         refreshFrontmost()
         scheduleResolve()
-        focusResolveTask?.cancel()
-        let frontmost = frontmostBundle
-        let delay = model.triggers
+        focusResolveTasks.forEach { $0.cancel() }
+        focusResolveTasks.removeAll()
+        let delays = Self.focusedDelays(
+            for: frontmostBundle,
+            triggers: model.triggers,
+            profileIDs: Set(model.profiles.map(\.id))
+        )
+        focusResolveTasks = delays.map { delay in
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else {
+                    return
+                }
+                self?.resolve()
+            }
+        }
+    }
+
+    nonisolated static func focusedDelays(
+        for bundle: String?,
+        triggers: [ProfileTrigger],
+        profileIDs: Set<UUID>
+    ) -> Set<Int> {
+        guard let bundle else {
+            return []
+        }
+        return Set(triggers
+            .filter { $0.isEnabled && profileIDs.contains($0.profileID) }
             .flatMap(\.conditions)
             .compactMap { condition -> Int? in
-                guard case .appFocused(let bundle, let delay) = condition.kind,
-                      bundle == frontmost
+                guard case .appFocused(let target, let delay) = condition.kind,
+                      target == bundle,
+                      delay > 0
                 else {
                     return nil
                 }
                 return delay
-            }
-            .max() ?? 0
-        guard delay > 0 else {
-            return
-        }
-        focusResolveTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled else {
-                return
-            }
-            self?.resolve()
-        }
+            })
     }
 
     func availableWiFiNetworks() async -> [String] {

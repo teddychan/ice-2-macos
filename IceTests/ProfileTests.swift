@@ -425,6 +425,77 @@ struct ProfileApplyTests {
         #expect(change?.order == [third.id, first.id, second.id])
     }
 
+    @Test func applyingAProfileArrangesWhenItsOrderIsAlreadyStored() {
+        let (_, suite) = ScratchDefaults.make(label: "Profiles")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+
+        let first = MenuBarItem(id: "bundle:com.example.first", name: "First")!
+        let second = MenuBarItem(id: "bundle:com.example.second", name: "Second")!
+        model.update(discovered: [first, second])
+        model.setAllowsMenuBarReordering(true)
+        let order = model.settings.order
+        var change: ProfileOrderChange?
+        model.onProfileOrderChange = { change = $0 }
+
+        model.apply(IceProfile(name: "Same", order: order))
+
+        #expect(change?.order == order)
+    }
+
+    @Test func reapplyingTheActiveProfileOnlyArrangesManually() {
+        let (_, suite) = ScratchDefaults.make(label: "Profiles")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: UserDefaults(suiteName: suite)!)
+
+        let first = MenuBarItem(id: "bundle:com.example.first", name: "First")!
+        model.update(discovered: [first])
+        model.setAllowsMenuBarReordering(true)
+        let profile = IceProfile(name: "Same", order: model.settings.order)
+        model.apply(profile)
+
+        var changes = 0
+        model.onProfileOrderChange = { _ in changes += 1 }
+        model.apply(profile)
+        #expect(changes == 0)
+
+        model.applyManually(profile)
+        #expect(changes == 1)
+    }
+
+    @Test func focusedDelaysIgnoreDisabledAndOrphanedTriggers() {
+        let valid = UUID()
+        let orphaned = UUID()
+        let trigger = ProfileTrigger(
+            name: "Valid",
+            profileID: valid,
+            conditions: [
+                ProfileCondition(kind: .appFocused(bundleIdentifier: "com.example.app", delaySeconds: 2)),
+            ]
+        )
+        let disabled = ProfileTrigger(
+            name: "Disabled",
+            profileID: valid,
+            conditions: [
+                ProfileCondition(kind: .appFocused(bundleIdentifier: "com.example.app", delaySeconds: 20)),
+            ],
+            isEnabled: false
+        )
+        let orphan = ProfileTrigger(
+            name: "Orphan",
+            profileID: orphaned,
+            conditions: [
+                ProfileCondition(kind: .appFocused(bundleIdentifier: "com.example.app", delaySeconds: 30)),
+            ]
+        )
+        let delays = ProfileController.focusedDelays(
+            for: "com.example.app",
+            triggers: [trigger, disabled, orphan],
+            profileIDs: [valid]
+        )
+        #expect(delays == [2])
+    }
+
     @Test func addingAProfileSavesIt() {
         let (_, suite) = ScratchDefaults.make(label: "Profiles")
         defer { ScratchDefaults.destroy(suite) }
