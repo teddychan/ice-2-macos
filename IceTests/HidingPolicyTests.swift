@@ -468,12 +468,12 @@ struct MenuBarControllerAppMacOSHidesTests {
         otherIcons: @escaping @Sendable (_ hasHidden: Bool) -> [[String: String]] = { _ in [] },
         adjust: (inout MenuBarAgentClient) -> Void = { _ in }
     ) throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, MenuBarItem) {
-        let app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first)
         let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
         model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
         let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
         agent.confirmsActivations = true
         var client = agent.client(settle: settle, recheck: .milliseconds(150))
+        let app = try #require(client.runningApps().first { $0.bundleIdentifier == bundle })
         let clock = FakeMenuBarAgent.complete.rows
         let icon = ["bundle": bundle, "pid": String(app.processIdentifier), "name": "Unverified"]
         client.snapshot = { _ in
@@ -506,7 +506,8 @@ struct MenuBarControllerAppMacOSHidesTests {
         await waitUntil { agent.isHiding }
         // Past every recheck of the check that Hide cut short.
         try await Task.sleep(for: .milliseconds(150) * (MenuBarController.maxRechecks + 3))
-        #expect(agent.isHiding)
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
 
         model.setVisibility(.show, for: item)
         await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
@@ -577,6 +578,7 @@ struct MenuBarControllerAppMacOSHidesTests {
         )
         let (controller, agent, model, item) = try make(suite, adjust: { [bundle] client in
             let icons = client.snapshot
+            let running = client.runningApps
             client.snapshot = { deadline in
                 var snapshot = icons(deadline)
                 if !started.withLock({ $0 }) {
@@ -585,7 +587,7 @@ struct MenuBarControllerAppMacOSHidesTests {
                 return snapshot
             }
             client.runningApps = {
-                NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier != bundle || started.withLock { $0 } }
+                running().filter { $0.bundleIdentifier != bundle || started.withLock { $0 } }
             }
             client.appsWithoutDockIcon = { started.withLock { $0 } ? [newcomer] : [] }
         })
@@ -594,7 +596,8 @@ struct MenuBarControllerAppMacOSHidesTests {
         await waitUntil { agent.isHiding }
         // Past the reads after a launch.
         try await Task.sleep(for: .milliseconds(600))
-        #expect(agent.isHiding)
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
 
         started.withLock { $0 = true }
         controller.synchronize()
@@ -647,8 +650,8 @@ struct MenuBarControllerAppMacOSHidesTests {
         controller.start()
         defer { controller.quit() }
 
-        await waitUntil { model.hiddenByMacOS == [item.id] }
-        #expect(agent.isHiding)
+        await waitUntil { model.hiddenByMacOS == [item.id] && agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
         #expect(model.settings.appsMacOSHides.isEmpty)
         #expect(model.isHiddenByMacOS(item))
 
@@ -674,6 +677,192 @@ struct MenuBarControllerAppMacOSHidesTests {
         model.recordAppsMacOSHides(learned: [bundle: "1.0"], forgotten: [])
         #expect(model.isHiddenByMacOS(item))
         #expect(model.isAppMacOSHides(item))
+    }
+}
+
+/// Ice holds at most two assertions, the older one only until macOS answers for the newer, and
+/// lets go of both when nothing is to be hidden. One it lost track of would hide items for good.
+@MainActor
+struct MenuBarControllerAssertionTests {
+    /// Assertions numbered in the order taken, whose answers the test gives when and how it likes.
+    private final class LateAgent: @unchecked Sendable {
+        private final class Assertion {
+            let number: Int
+            init(_ number: Int) { self.number = number }
+        }
+
+        private struct State {
+            var held: Set<Int> = []
+            var taken = 0
+        }
+
+        private let state = OSAllocatedUnfairLock(initialState: State())
+        /// The answers not given yet, those of assertions replaced long ago included.
+        var answers: [(Error?) -> Void] = []
+
+        var held: Set<Int> { state.withLock { $0.held } }
+        var newest: Int { state.withLock { $0.taken } }
+
+        func attach(to client: inout MenuBarAgentClient) {
+            client.activate = { [self] _, _, answer in
+                answers.append(answer)
+                return Assertion(state.withLock {
+                    $0.taken += 1
+                    $0.held.insert($0.taken)
+                    return $0.taken
+                })
+            }
+            client.invalidate = { [self] assertion in
+                if let assertion = assertion as? Assertion {
+                    state.withLock { _ = $0.held.remove(assertion.number) }
+                }
+            }
+        }
+    }
+
+    /// SplitMix64: the same steps for the same seed, on every run.
+    private struct SeededGenerator: RandomNumberGenerator {
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    /// Lets the answers' tasks run.
+    private func settle() async {
+        for _ in 0..<12 {
+            await Task.yield()
+        }
+    }
+
+    /// Hide, Show, the pause, Forget, an app quitting and coming back, reads that fail, sleep and
+    /// wake, in a random order, while macOS answers late, out of order or with an error.
+    @Test(arguments: 1...40 as ClosedRange<UInt64>)
+    func theOlderAssertionIsAlwaysLetGo(seed: UInt64) async throws {
+        var random = SeededGenerator(state: seed)
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        let dock = "com.apple.dock", finder = "com.apple.finder"
+        let items = try ["system:0", "system:1", "bundle:\(dock)", "bundle:\(finder)"].map {
+            try #require(MenuBarItem(id: $0, name: "Item"))
+        }
+        model.setHidden(true, for: items[1])
+
+        let agent = LateAgent()
+        let failsReads = OSAllocatedUnfairLock(initialState: false)
+        let finderRuns = OSAllocatedUnfairLock(initialState: true)
+        var client = FakeMenuBarAgent([FakeMenuBarAgent.complete]).client(recheck: .milliseconds(2), backoff: .milliseconds(1))
+        let apps = client.runningApps().filter { [dock, finder].contains($0.bundleIdentifier) }
+        let dockApp = try #require(apps.first { $0.bundleIdentifier == dock })
+        try #require(apps.contains { $0.bundleIdentifier == finder })
+        client.runningApps = { apps.filter { $0.bundleIdentifier == dock || finderRuns.withLock { $0 } } }
+        client.readRetryDelay = .milliseconds(1)
+        agent.attach(to: &client)
+        let icon = ["bundle": dock, "pid": String(dockApp.processIdentifier), "name": "Dock"]
+        client.snapshot = { _ in
+            guard !failsReads.withLock({ $0 }) else {
+                return FakeMenuBarAgent.incomplete
+            }
+            let rows = FakeMenuBarAgent.complete.rows + (agent.held.isEmpty ? [icon] : [])
+            return MenuBarAgentClient.Snapshot(rows: rows, isComplete: true)
+        }
+        let controller = MenuBarController(model: model, client: client)
+        controller.start()
+        defer { controller.quit() }
+
+        for step in 0..<80 {
+            switch Int.random(in: 0..<14, using: &random) {
+            case 0, 1:
+                model.setVisibility(.hide, for: items[Int.random(in: 0..<items.count, using: &random)])
+            case 2, 3:
+                model.setVisibility(.show, for: items[Int.random(in: 0..<items.count, using: &random)])
+            case 4:
+                model.pausesHidingForAppsMacOSHides.toggle()
+            case 5:
+                controller.forget(items[2])
+            case 6:
+                finderRuns.withLock { $0.toggle() }
+                controller.synchronize()
+            case 7:
+                await controller.refresh()
+            case 8:
+                failsReads.withLock { $0 = true }
+                await controller.refresh()
+                failsReads.withLock { $0 = false }
+            case 9:
+                controller.sleep()
+                #expect(agent.held.isEmpty, "asleep, at step \(step)")
+                controller.wake()
+            case 10, 11, 12:
+                if !agent.answers.isEmpty {
+                    let answer = agent.answers.remove(at: Int.random(in: 0..<agent.answers.count, using: &random))
+                    answer(Int.random(in: 0..<6, using: &random) == 0 ? CocoaError(.featureUnsupported) : nil)
+                }
+            default:
+                try await Task.sleep(for: .milliseconds(3))
+            }
+            let held = agent.held
+            #expect(held.count <= 2, "at step \(step)")
+            #expect(held.count < 2 || held.contains(agent.newest), "at step \(step)")
+            if Bool.random(using: &random) {
+                await settle()
+            }
+        }
+
+        // Every answer comes in the end, in any order. One may lead to another assertion.
+        for _ in 0..<200 where !agent.answers.isEmpty {
+            agent.answers.remove(at: Int.random(in: 0..<agent.answers.count, using: &random))(nil)
+            await settle()
+        }
+        #expect(agent.held.isSubset(of: [agent.newest]), "the newest at most")
+
+        for item in items {
+            model.setVisibility(.show, for: item)
+        }
+        #expect(agent.held.isEmpty, "Show All")
+        model.setVisibility(.hide, for: items[1])
+        controller.quit()
+        #expect(agent.held.isEmpty, "quit")
+        agent.answers.forEach { $0(nil) }
+        await settle()
+        #expect(agent.held.isEmpty, "a late answer takes nothing back")
+    }
+
+    /// macOS never answers for the replacement: both go after 5 seconds, and everything shows.
+    @Test func anAssertionMacOSNeverAnswersForIsGivenUpWithTheOlderOne() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        let agent = LateAgent()
+        var client = FakeMenuBarAgent([FakeMenuBarAgent.complete]).client()
+        agent.attach(to: &client)
+        let controller = MenuBarController(model: model, client: client)
+        defer { controller.quit() }
+        await controller.refresh()
+        try #require(agent.answers.count == 1)
+        agent.answers.removeFirst()(nil)
+        await settle()
+
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:0", name: "")))
+        controller.synchronize()
+        #expect(agent.held == [1, 2], "the older one hides until the newer one does")
+
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !agent.held.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(agent.held.isEmpty)
+        #expect(controller.errorMessage != nil)
+        agent.answers.forEach { $0(nil) }
+        await settle()
+        #expect(agent.held.isEmpty, "a late answer takes nothing back")
     }
 }
 
@@ -985,8 +1174,11 @@ private final class FakeMenuBarAgent: @unchecked Sendable {
         client.readWindow = .seconds(30)
         client.installsEventTap = false
         client.camera = camera.hardware
-        // The test Mac's own apps never take part.
+        // The test Mac's own apps never take part, and one that starts or quits during a test must
+        // not make the controller replace its assertion.
         client.appsWithoutDockIcon = { appsWithoutDockIcon }
+        let runningApps = NSWorkspace.shared.runningApplications
+        client.runningApps = { runningApps }
         return client
     }
 
@@ -1807,7 +1999,8 @@ struct MenuBarControllerReadRetryTests {
             // The first read has to answer too, for the pause to begin.
             try await Task.sleep(for: .milliseconds(200))
         }
-        #expect(agent.isHiding, "still hiding when the ending comes")
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled, "still hiding when the ending comes")
 
         switch ending {
         case .sleep:
@@ -2531,7 +2724,10 @@ struct MenuBarControllerNewcomerTests {
 
         await controller.refresh()
 
-        #expect(agent.isHiding, "no check: the helper is set to \(visibility) with its app")
+        // Hiding comes back by itself after a check, so holding one now isn't enough.
+        #expect(!agent.wasEverReleased, "no check: the helper is set to \(visibility) with its app")
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
         controller.quit()
     }
 
@@ -2564,7 +2760,9 @@ struct MenuBarControllerNewcomerTests {
         controller.isIceBarOpen = { isOpen }
 
         await controller.refresh()
-        #expect(agent.isHiding)
+        #expect(!agent.wasEverReleased, "no check while it is open")
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
 
         isOpen = false
         await controller.refresh()
@@ -3259,7 +3457,8 @@ struct MenuBarControllerRevealHoldTests {
         #expect(await pollingStopped(fake))
         #expect(fake.polls == 0, "nobody waits for a menu it opened")
         #expect(controller.revealingForTesting == nil)
-        #expect(agent.isHiding)
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
+        #expect(agent.isHiding && controller.isHidingSettled)
         controller.quit()
     }
 
