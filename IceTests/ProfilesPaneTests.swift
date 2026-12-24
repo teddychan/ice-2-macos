@@ -3,6 +3,7 @@
 //  IceTests
 //
 
+import DragonKit
 import Foundation
 import Testing
 @testable import Ice_2
@@ -85,6 +86,25 @@ final class ProfilesPaneTests {
         #expect(changes == 0)
     }
 
+    @Test func noOtherProfileCanBeCalledDefaultInTheCurrentLanguage() throws {
+        let model = model(choice: .profile(normal), active: normal)
+        func add(_ name: String) throws -> String? {
+            var draft = model.newProfileDraft()
+            draft.name = name
+            let id = try #require(model.save(draft))
+            #expect(id != normal)
+            return model.book.profile(id)?.name
+        }
+
+        #expect(try withEnglish { try add("default") } == "default 2")
+        #expect(try withEnglish { try add("Normal") } == "Normal", "the stored name of the built-in profile isn't taken")
+        #expect(try LocalizationManager.shared.withLanguage(.zhHant) { try add("預設") } == "預設 2")
+
+        let stored = SettingsModel(suiteName: suite, legacyDefaults: defaults).book
+        #expect(stored.profiles.map(\.name) == ["Normal", "Work", "Travel", "default 2", "Normal", "預設 2"])
+        #expect(withEnglish { stored.profiles.filter(\.isNormal).map(\.displayName) } == ["Default"])
+    }
+
     @Test func editingTheProfileThatIsOnAppliesAsOneChange() throws {
         let model = model(choice: .profile("work"), active: "work")
         let others = [set(normal, in: model), set("travel", in: model)]
@@ -123,7 +143,7 @@ final class ProfilesPaneTests {
         let model = model(choice: .profile("work"), active: "work")
 
         let deletion = try #require(withEnglish { model.deletion(of: "work") })
-        #expect(deletion.switchesTo == "Work is on now. Ice 2 will switch to Normal.")
+        #expect(deletion.switchesTo == "Work is on now. Ice 2 will switch to Default.")
         model.deleteProfile("work")
 
         #expect(model.book.active == normal)

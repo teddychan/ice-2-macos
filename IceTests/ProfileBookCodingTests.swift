@@ -111,6 +111,22 @@ struct ProfileBookCodingTests {
         #expect(String(decoding: try read(Self.storedBook).encoded(), as: UTF8.self) == Self.storedBook)
     }
 
+    /// The first test builds of 3.4.0 showed the built-in profile as Normal and stored that name.
+    @MainActor
+    @Test func theBuiltInProfileIsShownAsDefaultAndStoredAsNormal() throws {
+        let stored = #"""
+        {"active":"normal","addedApps":{},"choice":{"kind":"profile","profile":"normal"},"everChosenByHand":true,\#
+        "format":1,"noMatchProfile":"normal","normalOrderSaved":false,"profiles":[\#
+        {"id":"normal","name":"Normal","set":{"hidden":["system:1"],"invisible":[],"order":["system:6","system:1"]}},\#
+        {"id":"5B0C4A0E-7A52-4C1B-9E57-0C1D3F6A2B10","name":"Work","set":{"hidden":[],"invisible":[],"order":[]}}],\#
+        "reorderingAllowed":false,"revision":7,"rules":[]}
+        """#
+        let book = try read(stored)
+        #expect(withEnglish { book.profiles.map(\.displayName) } == ["Default", "Work"])
+        #expect(book.profile("normal")?.set == ProfileSet(hidden: ["system:1"], order: ["system:6", "system:1"]))
+        #expect(String(decoding: try book.encoded(), as: UTF8.self) == stored)
+    }
+
     @Test func aHandChoiceIsStoredWithItsProfile() throws {
         var book = try read(Self.storedBook)
         book.choose("normal")

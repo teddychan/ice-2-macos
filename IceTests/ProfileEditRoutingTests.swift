@@ -247,7 +247,7 @@ final class ProfileEditRoutingTests {
             let notice = ProfileNotice(for: model.book)
             #expect(notice?.title == "These are the choices for Work, which is on now")
             #expect(notice?.detail
-                == "Changes you make here are saved in Work. Normal and your other profiles stay as they are.")
+                == "Changes you make here are saved in Work. Default and your other profiles stay as they are.")
 
             model.choose(normal)
             #expect(ProfileNotice(for: model.book) == nil)

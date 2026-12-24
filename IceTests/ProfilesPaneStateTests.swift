@@ -71,7 +71,7 @@ struct ProfilesPaneStateTests {
     @Test func normalIsFirstThenEachProfileWithItsCounts() {
         let rows = state(book()).rows
         #expect(rows.map(\.id) == [normal, "work", "travel"])
-        #expect(rows.map(\.name) == ["Normal", "Work", "Travel 100%"])
+        #expect(rows.map(\.name) == ["Default", "Work", "Travel 100%"])
         #expect(rows.map(\.detail) == ["Your usual choices", "3 hidden, 1 invisible", "0 hidden, 0 invisible"],
                 "Chat's helper is not a row, and the Invisible item is not also hidden")
     }
@@ -84,7 +84,7 @@ struct ProfilesPaneStateTests {
     @Test func theUsePickerListsNormalAndTheProfilesWithTheOneThatIsOnSelected() {
         let state = state(book(choice: .profile("work"), hasChosenByHand: true))
         #expect(state.choices.map(\.id) == [normal, "work", "travel"])
-        #expect(state.choices.map(\.name) == ["Normal", "Work", "Travel 100%"])
+        #expect(state.choices.map(\.name) == ["Default", "Work", "Travel 100%"])
         #expect(state.selection == "work")
         #expect(state.isOnLine == "Work is on")
     }
@@ -94,7 +94,7 @@ struct ProfilesPaneStateTests {
         let state = LocalizationManager.shared.withLanguage(.ru) {
             ProfilesPaneState(book: book, isIceIconShown: true) { _ in [] }
         }
-        #expect(state.rows.first?.name == "Обычный")
+        #expect(state.rows.first?.name == "По умолчанию")
     }
 
     // MARK: The reason line
@@ -175,12 +175,12 @@ struct ProfilesPaneStateTests {
         #expect(sheet.noMatchBecomesNormal == nil)
         #expect(sheet.lastProfile == nil)
         // With no answer from the rules it is the "no rule matches" profile.
-        #expect(deletion("work", from: book)?.switchesTo == "Work is on now. Ice 2 will switch to Normal.")
+        #expect(deletion("work", from: book)?.switchesTo == "Work is on now. Ice 2 will switch to Default.")
     }
 
     @Test func d2TheSheetSaysWhenNormalTakesOverWhenNoRuleMatches() throws {
         let sheet = try #require(deletion("work", from: book(rules: [rule("r1", uses: "travel")], noMatchProfile: "work")))
-        #expect(sheet.noMatchBecomesNormal == "When no rule matches, Ice 2 will use Normal instead.")
+        #expect(sheet.noMatchBecomesNormal == "When no rule matches, Ice 2 will use Default instead.")
         #expect(sheet.rules == nil)
         #expect(sheet.switchesTo == nil)
     }
@@ -194,7 +194,7 @@ struct ProfilesPaneStateTests {
 
     @Test func d3DeletingTheHandChoiceNamesNormalOrWhatTheRulesAskFor() {
         #expect(deletion("work", from: book(choice: .profile("work"), hasChosenByHand: true))?.switchesTo
-            == "Work is on now. Ice 2 will switch to Normal.")
+            == "Work is on now. Ice 2 will switch to Default.")
         let withRules = book(choice: .profile("work"), rules: [rule("r1", uses: "travel")])
         #expect(deletion("work", from: withRules, automaticProfile: "travel")?.switchesTo
             == "Work is on now. Ice 2 will switch to Travel 100%.")
@@ -215,7 +215,7 @@ struct ProfilesPaneStateTests {
         #expect(sheet.rules == "Its 1 rule is deleted too.")
         #expect(sheet.noMatchBecomesNormal == nil)
         #expect(sheet.next == normal)
-        #expect(sheet.switchesTo == "Work is on now. Ice 2 will switch to Normal.")
+        #expect(sheet.switchesTo == "Work is on now. Ice 2 will switch to Default.")
 
         let noOthers = ProfileBook(profiles: [work], rules: [rule("r2", uses: "work")])
         #expect(deletion("work", from: noOthers)?.lastProfile == nil)

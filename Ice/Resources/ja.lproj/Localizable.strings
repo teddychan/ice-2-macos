@@ -46,8 +46,8 @@
 "app.backup.contents.hidden" = "表示するメニューバー項目と非表示にする項目";
 "app.backup.contents.invisible" = "不可視にするメニューバー項目";
 "app.backup.contents.order" = "Ice Bar の項目の順番";
-"app.whatsNew.added1" = "設定の「プロファイル」でプロファイルを作成できます。現在の設定のコピーから始まり、「表示」「非表示」「不可視」の設定と順番をプロファイルごとに保存します。これまでの設定は「通常」という名前になります。";
-"app.whatsNew.added2" = "設定で切り替えるか、Ice アイコンを右クリックしてプロファイルを選びます。「通常」以外のプロファイルを使用中は、「一般」にその名前が表示され、そこでの変更はそのプロファイルに保存されます。";
+"app.whatsNew.added1" = "設定の「プロファイル」でプロファイルを作成できます。現在の設定のコピーから始まり、「表示」「非表示」「不可視」の設定と順番をプロファイルごとに保存します。これまでの設定は「デフォルト」という名前になります。";
+"app.whatsNew.added2" = "設定で切り替えるか、Ice アイコンを右クリックしてプロファイルを選びます。「デフォルト」以外のプロファイルを使用中は、「一般」にその名前が表示され、そこでの変更はそのプロファイルに保存されます。";
 "app.whatsNew.added3" = "メニューバー項目のリストの行を、option＋command＋上矢印キーと option＋command＋下矢印キー、または VoiceOver で移動できます。";
 "app.system.inputMenu" = "入力メニュー";
 "app.system.screenSharing" = "画面共有";
@@ -90,7 +90,7 @@
 "app.profiles.active" = "使用中のプロファイル";
 "app.profiles.use" = "使用";
 "app.profiles.automatic" = "自動";
-"app.profiles.normal" = "通常";
+"app.profiles.normal" = "デフォルト";
 "app.profiles.isOn" = "「%@」を使用中";
 "app.profiles.reason.chosen" = "自分で選択しました。";
 "app.profiles.normal.detail" = "いつもの設定";
@@ -100,7 +100,7 @@
 "app.profiles.edit" = "編集…";
 "app.profiles.sheet.newTitle" = "新規プロファイル";
 "app.profiles.sheet.editTitle" = "プロファイルを編集";
-"app.profiles.sheet.editNormalTitle" = "「通常」を編集";
+"app.profiles.sheet.editNormalTitle" = "「デフォルト」を編集";
 "app.profiles.sheet.name" = "名前";
 "app.profiles.sheet.dragHint" = "ドラッグで順番を変更できます。";
 "app.profiles.sheet.iceBarOrder" = "Ice Bar では常にこの順番が使われます。";
@@ -111,13 +111,13 @@
 "app.profiles.delete.rules.one" = "このプロファイルのルール %d 件も削除されます。";
 "app.profiles.delete.rules.few" = "このプロファイルのルール %d 件も削除されます。";
 "app.profiles.delete.rules.other" = "このプロファイルのルール %d 件も削除されます。";
-"app.profiles.delete.defaultBecomesNormal" = "一致するルールがないときは、代わりに「通常」が使われます。";
+"app.profiles.delete.defaultBecomesNormal" = "一致するルールがないときは、代わりに「デフォルト」が使われます。";
 "app.profiles.delete.switchesTo" = "「%1$@」を使用中です。Ice 2 は「%2$@」に切り替えます。";
 "app.profiles.delete.cantUndo" = "この操作は取り消せません。";
 "app.profiles.delete.confirm" = "プロファイルを削除";
 "app.profiles.delete.lastProfile" = "プロファイルが残らないため、ほかのルールも削除されます。";
 "app.profiles.notice.title" = "使用中の「%@」の設定です";
-"app.profiles.notice.detail" = "ここでの変更は「%@」に保存されます。「通常」とほかのプロファイルは変わりません。";
+"app.profiles.notice.detail" = "ここでの変更は「%@」に保存されます。「デフォルト」とほかのプロファイルは変わりません。";
 "app.profiles.notice.show" = "プロファイルを表示";
 "app.profiles.menu.chosenByYou" = "自分で選択";
 "app.profiles.moveUp" = "上に移動";

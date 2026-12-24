@@ -43,7 +43,7 @@ struct ProfileMenuModelTests {
         let menu = try #require(self.menu(book()))
         #expect(menu.heading == "Profiles")
         #expect(menu.items.map(\.id) == [normal, "work", "presenting"])
-        #expect(menu.items.map(\.title) == ["Normal", "Work", "Presenting"])
+        #expect(menu.items.map(\.title) == ["Default", "Work", "Presenting"])
     }
 
     @Test func beforeAFirstChoiceNormalIsCheckedWithNoSecondLine() throws {

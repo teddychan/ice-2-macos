@@ -83,12 +83,12 @@ final class ProfileMenuTests {
         let items = menu(model()).items
 
         #expect(lines(items) == [
-            "Profiles", "Normal", "Work", "-",
+            "Profiles", "Default", "Work", "-",
             "About Ice 2", "Check for Updates…", "Settings…", "-", "Quit Ice 2",
         ])
         #expect(items.map(\.isSectionHeader) == [true] + Array(repeating: false, count: 8))
         #expect(items.prefix(4).allSatisfy { $0.keyEquivalent.isEmpty })
-        #expect(items.filter { $0.state == .on }.map(\.title) == ["Normal"])
+        #expect(items.filter { $0.state == .on }.map(\.title) == ["Default"])
         #expect(items.allSatisfy { $0.subtitle == nil }, "nobody has chosen yet")
     }
 
@@ -112,7 +112,7 @@ final class ProfileMenuTests {
         var hidingChanges = 0
         model.onHiddenChange = { hidingChanges += 1 }
 
-        try click("Normal", in: menu(model))
+        try click("Default", in: menu(model))
 
         #expect(model.book.active == normal)
         #expect(model.book.profiles == before)

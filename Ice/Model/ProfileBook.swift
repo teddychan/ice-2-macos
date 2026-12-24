@@ -29,10 +29,12 @@ extension ProfileSet {
 
 /// A named set of choices.
 struct Profile: Equatable, Identifiable, Sendable {
-    /// The id of Normal, the profile everyone has. It can't be renamed or deleted.
+    /// The id of Normal, the profile everyone has. It can't be renamed or deleted. People see it
+    /// as Default; Normal is its name in the code and in stored data.
     static let normalID = "normal"
 
-    /// The name stored for Normal. Screens show its name in the current language instead.
+    /// The name stored for Normal. Never shown: screens show "Default" in the current language (see
+    /// ``displayName``).
     static let normalName = "Normal"
 
     let id: String

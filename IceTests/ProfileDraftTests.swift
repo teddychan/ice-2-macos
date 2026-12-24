@@ -74,7 +74,7 @@ struct ProfileDraftTests {
         #expect(!draft.hasName)
         #expect(!draft.canDelete)
         #expect(draft.canSave)
-        #expect(withEnglish { draft.title } == "Edit Normal")
+        #expect(withEnglish { draft.title } == "Edit Default")
     }
 
     @Test func aNewProfileStartsAsTheChoicesOnNowWithNoNameAndNoDelete() {
@@ -99,7 +99,7 @@ struct ProfileDraftTests {
         #expect(draft.appliesOnSave(in: book()) == nil)
         #expect(ProfileDraft(newIn: on, rows: rows("work", in: on)).appliesOnSave(in: on) == nil)
         #expect(try withEnglish { try edit(normal, in: book()).appliesOnSave(in: book()) }
-            == "Normal is on now, so changes apply when you save.")
+            == "Default is on now, so changes apply when you save.")
     }
 
     // MARK: E2: saving
@@ -303,7 +303,7 @@ struct ProfileDraftTests {
         #expect(book.profile("work")?.name == "Automatisch 2")
     }
 
-    @Test func e3TheReservedWordsAreNormalAndAutomaticInTheCurrentLanguage() {
-        #expect(withEnglish { ProfileDraft.reservedNames } == ["Normal", "Automatic"])
+    @Test func e3TheReservedWordsAreDefaultAndAutomaticInTheCurrentLanguage() {
+        #expect(withEnglish { ProfileDraft.reservedNames } == ["Default", "Automatic"])
     }
 }

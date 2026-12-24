@@ -46,8 +46,8 @@
 "app.backup.contents.hidden" = "哪些選單列項目顯示、哪些隱藏";
 "app.backup.contents.invisible" = "哪些選單列項目不可見";
 "app.backup.contents.order" = "Ice Bar 中項目的順序";
-"app.whatsNew.added1" = "在設定的「設定檔」中新增設定檔。新的設定檔會從你目前設定的副本開始，並有自己的「顯示」、「隱藏」和「不可見」設定以及順序。你原有的設定名為「標準」。";
-"app.whatsNew.added2" = "在設定中切換，或在 Ice 圖示上按右鍵並選擇一個設定檔。使用「標準」以外的設定檔時，「一般」會顯示它的名稱，你在那裡所做的更動會儲存到該設定檔。";
+"app.whatsNew.added1" = "在設定的「設定檔」中新增設定檔。新的設定檔會從你目前設定的副本開始，並有自己的「顯示」、「隱藏」和「不可見」設定以及順序。你原有的設定名為「預設」。";
+"app.whatsNew.added2" = "在設定中切換，或在 Ice 圖示上按右鍵並選擇一個設定檔。使用「預設」以外的設定檔時，「一般」會顯示它的名稱，你在那裡所做的更動會儲存到該設定檔。";
 "app.whatsNew.added3" = "使用 Option-Command-向上鍵和 Option-Command-向下鍵，或使用旁白，移動選單列項目列表中的列。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";
@@ -90,7 +90,7 @@
 "app.profiles.active" = "目前的設定檔";
 "app.profiles.use" = "使用";
 "app.profiles.automatic" = "自動";
-"app.profiles.normal" = "標準";
+"app.profiles.normal" = "預設";
 "app.profiles.isOn" = "正在使用「%@」";
 "app.profiles.reason.chosen" = "由你選擇。";
 "app.profiles.normal.detail" = "你平常的設定";
@@ -100,7 +100,7 @@
 "app.profiles.edit" = "編輯…";
 "app.profiles.sheet.newTitle" = "新增設定檔";
 "app.profiles.sheet.editTitle" = "編輯設定檔";
-"app.profiles.sheet.editNormalTitle" = "編輯「標準」";
+"app.profiles.sheet.editNormalTitle" = "編輯「預設」";
 "app.profiles.sheet.name" = "名稱";
 "app.profiles.sheet.dragHint" = "拖移可更改順序。";
 "app.profiles.sheet.iceBarOrder" = "Ice Bar 一律使用此順序。";
@@ -111,13 +111,13 @@
 "app.profiles.delete.rules.one" = "此設定檔的 %d 條規則也會一併刪除。";
 "app.profiles.delete.rules.few" = "此設定檔的 %d 條規則也會一併刪除。";
 "app.profiles.delete.rules.other" = "此設定檔的 %d 條規則也會一併刪除。";
-"app.profiles.delete.defaultBecomesNormal" = "沒有規則符合時，Ice 2 會改用「標準」。";
+"app.profiles.delete.defaultBecomesNormal" = "沒有規則符合時，Ice 2 會改用「預設」。";
 "app.profiles.delete.switchesTo" = "正在使用「%1$@」。Ice 2 會切換到「%2$@」。";
 "app.profiles.delete.cantUndo" = "此動作無法還原。";
 "app.profiles.delete.confirm" = "刪除設定檔";
 "app.profiles.delete.lastProfile" = "沒有剩下的設定檔，因此你的其他規則也會一併刪除。";
 "app.profiles.notice.title" = "這些是正在使用的「%@」的設定";
-"app.profiles.notice.detail" = "你在這裡所做的更動會儲存到「%@」。「標準」和你的其他設定檔維持不變。";
+"app.profiles.notice.detail" = "你在這裡所做的更動會儲存到「%@」。「預設」和你的其他設定檔維持不變。";
 "app.profiles.notice.show" = "顯示設定檔";
 "app.profiles.menu.chosenByYou" = "由你選擇";
 "app.profiles.moveUp" = "向上移動";
