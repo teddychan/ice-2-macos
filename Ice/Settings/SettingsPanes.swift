@@ -25,7 +25,11 @@ enum SettingsPanes {
         selection: SettingsSelection
     ) -> [AnySettingsPane] {
         [
-            AnySettingsPane(GeneralPane(model: model, menuBar: menuBar)),
+            AnySettingsPane(GeneralPane(
+                model: model,
+                menuBar: menuBar,
+                onShowProfiles: { selection.paneID = ProfilesPane.paneID }
+            )),
             AnySettingsPane(ProfilesPane(model: model)),
             AnySettingsPane(PermissionsSettingsPane(permissions: [.accessibility()])),
             AnySettingsPane(BackupSettingsPane(config: BackupConfig(
