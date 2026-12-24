@@ -16,7 +16,14 @@ struct ProfileSet: Equatable, Sendable {
 extension ProfileSet {
     /// The choices the live set holds now.
     init(liveSet settings: IceSettings) {
-        self.init(hidden: settings.hidden, invisible: settings.invisible, order: settings.order)
+        self.init(hidden: settings.hidden, invisible: settings.invisible, order: Self.withoutRepeats(settings.order))
+    }
+
+    /// `order` with the first of each id. A restored one can repeat an id, and a move is refused
+    /// in an order that does.
+    private static func withoutRepeats(_ order: [String]) -> [String] {
+        var seen = Set<String>()
+        return order.filter { seen.insert($0).inserted }
     }
 }
 
@@ -489,7 +496,7 @@ extension ProfileSet: Codable {
             let stored = (try? container.decode([Readable<String>].self, forKey: key)) ?? []
             return stored.compactMap(\.value).filter { MenuBarItem(id: $0, name: "") != nil }
         }
-        self.init(hidden: Set(ids(.hidden)), invisible: Set(ids(.invisible)), order: ids(.order))
+        self.init(hidden: Set(ids(.hidden)), invisible: Set(ids(.invisible)), order: Self.withoutRepeats(ids(.order)))
     }
 
     func encode(to encoder: any Encoder) throws {

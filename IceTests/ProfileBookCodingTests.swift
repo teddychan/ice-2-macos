@@ -233,6 +233,22 @@ struct ProfileBookCodingTests {
         ))
     }
 
+    /// A move is refused in an order that holds an id twice.
+    @Test func ofAnIdStoredTwiceInAnOrderTheFirstCounts() throws {
+        let order = ["system:6", "system:1", "system:6", "system:5", "system:1"]
+        let work = #"{"id":"work","name":"Work","set":{"order":["system:6","system:1","system:6","system:5","system:1"]}}"#
+        var book = try read(stored(profiles: "\(Self.normalText),\(work)"))
+        #expect(book.profile("work")?.set.order == ["system:6", "system:1", "system:5"])
+
+        book.move(ProfileMove(profile: "work", item: "system:5", place: .before("system:6")), within: ["system:6", "system:1", "system:5"])
+        #expect(book.profile("work")?.set.order == ["system:5", "system:6", "system:1"])
+
+        // The same in settings from before profiles.
+        var settings = IceSettings()
+        settings.order = order
+        #expect(ProfileBook(liveSet: settings).profile("normal")?.set.order == ["system:6", "system:1", "system:5"])
+    }
+
     @Test(arguments: [#""gone""#, "null", "7"])
     func anUnknownNoRuleMatchesProfileBecomesNormal(stored value: String) throws {
         #expect(try read(stored(noMatchProfile: value)).noMatchProfile == "normal")
