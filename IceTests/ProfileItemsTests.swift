@@ -332,6 +332,65 @@ struct ProfileItemsTests {
         #expect(state.orders() == orders, "and keeps its place for when it shows an icon")
     }
 
+    /// ``startWithNotes(active:)`` with Clock listed after Notes, and with Notes' helper learned.
+    private func startWithALearnedHelper(active: Profile.ID) -> State {
+        var state = startWithNotes(active: active)
+        let clock = MenuBarItem(id: "bundle:com.example.clock", name: "Clock")!
+        state.book.merge(discovered: [clock], settings: &state.settings)
+        state.book.recordAppsMacOSHides(learned: ["com.example.notes.agent": "1"], settings: &state.settings)
+        return state
+    }
+
+    /// The learned helper is a row of its own now, and a row without a place can't be moved.
+    @Test(arguments: everyProfile)
+    func i3ALearnedHelperThatRemoveFreesIsPlacedAfterTheAppInEveryProfile(active: Profile.ID) {
+        var state = startWithALearnedHelper(active: active)
+        let clockID = "bundle:com.example.clock"
+
+        state.book.removeAddedApp(notes.bundle, settings: &state.settings)
+
+        #expect(state.orders() == [
+            [chat.id, sound.id, notesID, agentID, clockID],
+            [sound.id, chat.id, notesID, agentID, clockID],
+            [chat.id, notesID, agentID, clockID],
+        ])
+        #expect(state.choices(agentID) == [.show, .show, .show])
+        #expect(state.settings == state.live(active))
+    }
+
+    @Test func i3AFreedHelperThatHasAPlaceKeepsIt() {
+        var state = startWithALearnedHelper(active: Profile.normalID)
+        state.book.replaceSet(of: "work", with: ProfileSet(order: [agentID, sound.id, notesID]))
+
+        state.book.removeAddedApp(notes.bundle, settings: &state.settings)
+
+        #expect(state.orders()[1] == [agentID, sound.id, notesID])
+    }
+
+    @Test(arguments: everyProfile)
+    func i3ALearnedHelperThatLocateFreesIsPlacedAfterItsAppInEveryProfile(active: Profile.ID) {
+        var state = startWithALearnedHelper(active: active)
+        let memoID = "bundle:com.example.memo"
+        let clockID = "bundle:com.example.clock"
+
+        state.book.relocate(notes.bundle, to: resolved("com.example.memo", name: "Memo"), settings: &state.settings)
+
+        #expect(state.orders() == [
+            [chat.id, sound.id, memoID, notesID, agentID, clockID],
+            [sound.id, chat.id, memoID, notesID, agentID, clockID],
+            [chat.id, memoID, notesID, agentID, clockID],
+        ])
+    }
+
+    @Test func i3AFreedHelperWhoseAppHasNoPlaceAnyMoreIsPlacedAfterTheLocatedApp() {
+        var state = startWithALearnedHelper(active: Profile.normalID)
+        let suite = resolved("com.example.suite", name: "Suite", helpers: [notes.bundle])
+
+        state.book.relocate(notes.bundle, to: suite, settings: &state.settings)
+
+        #expect(state.orders().allSatisfy { $0.suffix(3) == ["bundle:com.example.suite", agentID, "bundle:com.example.clock"] })
+    }
+
     // MARK: I3: helpers
 
     @Test(arguments: everyProfile)

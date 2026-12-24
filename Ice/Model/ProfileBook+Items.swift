@@ -56,16 +56,21 @@ extension ProfileBook {
     }
 
     /// Points an added app at a new copy, or at another app that takes its place. Each profile
-    /// keeps its own choice and place.
+    /// keeps its own choice and place. For `discovered` and `hiddenByMacOS`, see
+    /// ``removeAddedApp(_:discovered:hiddenByMacOS:settings:)``.
     mutating func relocate(
         _ bundle: String,
         to app: ResolvedApp,
         discovered: [MenuBarItem] = [],
+        hiddenByMacOS: Set<String> = [],
         settings: inout IceSettings
     ) {
+        let helpers = addedApps[bundle]?.helpers ?? []
+        let withRow = Self.idsWithRow(discovered: discovered, hiddenByMacOS: hiddenByMacOS, settings: settings)
         updateEveryProfile(&settings) { live, _ in
             let wasOrdered = live.order.contains("bundle:\(app.bundle)")
             live.relocate(bundle, to: app, discovered: discovered)
+            live.placeFreed(helpers, after: [bundle, app.bundle], withRow: withRow)
             // Another added app's helper sets that app's choice, and gets no row of its own.
             if !wasOrdered, live.helperOwners[app.bundle] != nil {
                 live.order.removeAll { $0 == "bundle:\(app.bundle)" }
@@ -75,10 +80,33 @@ extension ProfileBook {
 
     /// Takes an added app out of the list and shows it and its helpers, in every profile. It keeps
     /// its place in each.
-    mutating func removeAddedApp(_ bundle: String, settings: inout IceSettings) {
+    ///
+    /// A helper that has a row of its own from then on goes right after the app, because a row
+    /// without a place in the order can't be moved. Those are the helpers on screen (`discovered`)
+    /// and those macOS hides: the remembered apps and `hiddenByMacOS`, as in
+    /// ``IceSettings/listedItems(discovered:hiddenByMacOS:pendingShown:)``.
+    mutating func removeAddedApp(
+        _ bundle: String,
+        discovered: [MenuBarItem] = [],
+        hiddenByMacOS: Set<String> = [],
+        settings: inout IceSettings
+    ) {
+        let helpers = addedApps[bundle]?.helpers ?? []
+        let withRow = Self.idsWithRow(discovered: discovered, hiddenByMacOS: hiddenByMacOS, settings: settings)
         updateEveryProfile(&settings) { live, _ in
             live.removeAddedApp(bundle)
+            live.placeFreed(helpers, after: [bundle], withRow: withRow)
         }
+    }
+
+    private static func idsWithRow(
+        discovered: [MenuBarItem],
+        hiddenByMacOS: Set<String>,
+        settings: IceSettings
+    ) -> Set<String> {
+        hiddenByMacOS
+            .union(settings.rememberedAppsMacOSHides.keys.map { "bundle:\($0)" })
+            .union(discovered.map(\.id))
     }
 
     /// Adds helpers found later to their apps, whose choice they follow in every profile. Returns
@@ -148,6 +176,18 @@ extension ProfileBook {
 }
 
 private extension IceSettings {
+    /// Gives each of `helpers` that isn't part of an added app any more, is in `withRow` and has no
+    /// place in the order one right after the first of `apps` that has a place.
+    mutating func placeFreed(_ helpers: [String], after apps: [String], withRow: Set<String>) {
+        let owners = helperOwners
+        let ids = helpers
+            .filter { addedApps[$0] == nil && owners[$0] == nil }
+            .map { "bundle:\($0)" }
+            .filter { withRow.contains($0) && !order.contains($0) }
+        let slot = apps.lazy.compactMap { [order] in order.firstIndex(of: "bundle:\($0)") }.first
+        order.insert(contentsOf: ids, at: slot.map { $0 + 1 } ?? order.endIndex)
+    }
+
     /// The choice `app` gets when it is added while another profile is on: its own (or that of
     /// the added app it is part of) when it is listed, else that of the first of its helpers
     /// listed, whose place it takes, else the default for new items.

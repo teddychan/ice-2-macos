@@ -604,6 +604,78 @@ final class ProfileModelTests {
         #expect(choices(notesHelperID, in: model) == [.show, .show, .show])
         expectSaved(model)
     }
+
+    // MARK: A learned helper after Remove
+
+    /// Notes was added and shown, Ice learned its helper, Notes quit, and Remove freed the helper,
+    /// which has a row of its own from then on. Normal is on.
+    private func modelWithAFreedHelper() -> SettingsModel {
+        let model = model()
+        model.add(notes, as: .show)
+        model.recordAppsMacOSHides(learned: ["com.example.notes.agent": "1"], forgotten: [])
+        model.update(discovered: [battery, sound])
+        model.removeAddedApp(notesItem)
+        return model
+    }
+
+    private func rows(_ profile: Profile.ID, in model: SettingsModel) -> [String] {
+        model.listedItems(in: profile).map(\.id)
+    }
+
+    @Test(arguments: [Profile.normalID, "work"])
+    func afterRemoveFreedALearnedHelperTheRowsCanStillBeMoved(in profile: Profile.ID) throws {
+        let model = modelWithAFreedHelper()
+        let before = rows(profile, in: model)
+        #expect(before.contains(notesHelperID))
+        let last = try #require(before.last)
+
+        model.move(ProfileMove(profile: profile, item: last, place: .before(before[0])))
+
+        #expect(rows(profile, in: model) == [last] + before.dropLast())
+        expectSaved(model)
+    }
+
+    @Test(arguments: [Profile.normalID, "work"])
+    func aFreedHelperSetToHideAndForgottenKeepsItsRow(in profile: Profile.ID) throws {
+        let model = modelWithAFreedHelper()
+        let helper = try #require(MenuBarItem(id: notesHelperID, name: ""))
+
+        model.setVisibility(.hide, for: helper, in: profile)
+        model.forgetAppMacOSHides("com.example.notes.agent")
+
+        #expect(set(profile, in: model)?.hidden.contains(notesHelperID) == true)
+        let withoutRow = set(profile, in: model)?.hidden.subtracting(rows(profile, in: model))
+        #expect(withoutRow == [], "nothing could show it again")
+    }
+
+    @Test(arguments: [Profile.normalID, "work"])
+    func afterRemoveFreedALearnedHelperAnOrderMadeInTheSheetIsSaved(in profile: Profile.ID) throws {
+        let model = modelWithAFreedHelper()
+        var draft = try #require(model.profileDraft(editing: profile))
+        let last = try #require(draft.rows.last)
+        draft.move(ProfileMove(profile: profile, item: last.id, place: .before(draft.rows[0].id)))
+        #expect(draft.rows.first == last)
+
+        model.save(draft)
+
+        #expect(rows(profile, in: model) == draft.rows.map(\.id))
+        expectSaved(model)
+    }
+
+    /// With the pause off nothing is learned, but what macOS hides has a row all the same.
+    @Test func aFreedHelperMacOSHidesWithThePauseOffHasAPlaceToo() {
+        let model = model()
+        model.pausesHidingForAppsMacOSHides = false
+        model.add(notes, as: .show)
+        model.update(discovered: [battery, sound], hiddenByMacOS: [notesHelperID])
+
+        model.removeAddedApp(notesItem)
+
+        #expect(model.listedItems.map(\.id).contains(notesHelperID))
+        for profile in [normal, "work", "travel"] {
+            #expect(set(profile, in: model)?.order.suffix(2) == [notesItem.id, notesHelperID])
+        }
+    }
 }
 
 /// Stands in for MenuBarAgent: confirms each assertion at once, and records the system items each
