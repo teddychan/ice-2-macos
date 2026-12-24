@@ -78,6 +78,58 @@ matching defaults key. Record the build, pass or fail and observations per step.
 Always clean up on failure too. Quit only the owned Debug process, restore both domains
 and the original backups, and compare decoded settings and file bytes to the snapshots.
 
+## Profiles on screen
+
+Run these after the six steps for a release that changes Profiles, in the same isolated session and
+with the same snapshots and cleanup. They aren't part of the ten minutes. Record pass, fail or
+unverified for each step. Use at least four test items: one that Normal and Work both hide, one
+only Normal hides, one only Work hides and one that both show.
+
+1. **No profiles**. Start from settings that never had a profile. Settings ▸ Profiles should say
+   “No profiles yet” with a New Profile… button. General should have no notice, and the Ice icon's
+   right-click menu should have no profile items. Hiding, the Ice Bar, the order and Add App should
+   work as in 3.3.2.
+2. **New, Edit and Delete**. Click New Profile…. The sheet should start as a copy of the choices
+   that are on now. Name it Work, change two choices and the order, then save. Work should be
+   listed but not turned on, and the menu bar shouldn't change. Edit Work, cancel once and save
+   once. Edit Normal: the sheet should have no name field and no delete button. Make a second
+   profile, turn it on and delete it. The delete sheet should say that Ice 2 will switch to Normal,
+   and Normal's choices should be as they were.
+3. **Appearance**. Set the Settings window to 800 by 560. Check the pane without profiles, the pane
+   with enough profiles to scroll, the profile sheet and the delete sheet, in light and in dark.
+   Repeat with Increase Contrast and with Reduce Transparency. Text, checkmarks and selected
+   rows should stay readable, and every control should be reachable by scrolling.
+4. **Languages**. Choose each of the eight languages in General. Look at the pane with and without
+   profiles, both sheets, the General notice and the Ice icon's menu. No text should be clipped, in
+   the wrong language or shown as a key.
+5. **Switching**. While items are hidden, switch between Normal and Work under Use in Settings,
+   then from the Ice icon's right-click menu. Record the screen. An icon that both profiles
+   hide should never appear, not even for one frame. The other icons should follow the profile that is
+   on. The menu should check that profile, and an open Ice Bar should close. Quit and reopen Ice 2
+   Debug: the same profile should be on. macOS can drop the Debug icon while something is hidden
+   (see [Debug routes](debug-launch-routes.md)). If it does, record the menu switch as unverified.
+6. **The General notice**. Turn Work on. General should name Work above the item rows. Change one
+   choice and drag one row there, then drag one item in the Ice Bar. Open Work's sheet: all three
+   changes should be in it. Open Normal's sheet: none should be. Turn Normal on: the notice should
+   go away.
+7. **Moving rows without dragging**. In General and in the profile sheet, move a row with Move Up
+   and Move Down in its context menu, then with Option-Command-Up and Option-Command-Down while
+   the row has the focus. The first row shouldn't move up, and the last shouldn't move down. Turn on
+   VoiceOver and use the same two actions on a row. VoiceOver should say the new position.
+8. **Camera**. Turn Work on and start the camera client during the switch. Every item should
+   show, with the camera indicator and the pause notice in General. Stop the camera. Hiding should
+   resume with Work's choices.
+9. **Taking turns with 3.3.2**. Use a Debug build of the `v3.3.2` tag, never the release app, and run
+   one build at a time on the same Debug settings. With Work on, quit the new build and open 3.3.2.
+   It should use Work's choices. Change one choice there and quit. In the new build Work should
+   have that change, and Normal and the other profiles should be as they were. Repeat with Normal
+   on.
+10. **Backup, restore and relaunch**. With Work on, back up to the empty folder. Change a choice in
+    Work, delete the second profile and turn Normal on. Restore the backup and let it relaunch
+    Debug once. Work should be on again, and every profile should have its backed-up name, choices
+    and order. Then restore a backup made by the 3.3.2 Debug build. The pane should say “No
+    profiles yet”, and General should show the choices from that backup.
+
 ## Coverage
 
 | Check | Run | Why |
@@ -103,7 +155,12 @@ and the original backups, and compare decoded settings and file bytes to the sna
 | Panel position, VoiceOver labels, outside click, reopening and unsupported reveal | GUI 4 | Requires live focus and MenuBarAgent. |
 | Real reveal, last close, camera indicator, prompts and paused click | GUI 5 | Requires another app's windows and system privacy UI. |
 | Restore all four rows in one relaunch | GUI 6 | The replacement process must reconnect saved settings to live items. |
+| Profile storage, edits, moves, delete text and menu items | Headless | Plain values and scratch suites cover them. |
+| Profiles pane, sheets, notice and menu in both appearances and eight languages | Profiles 1 to 4 and 6 | Only rendered windows show clipping and contrast. |
+| Switching with no flash, and a camera starting during a switch | Profiles 5 and 8 | Only the actual menu bar shows transient frames. |
+| Row moves from the keyboard and with VoiceOver | Profiles 7 | Requires real focus and speech. |
+| 3.3.2 and the new build on the same settings, and a real restore | Profiles 9 and 10 | Requires two real builds and a relaunch. |
 
-The v2 Layout, profiles, spacers, Screen Recording checks and standalone prototype are
+The v2 Layout, v2 profiles, spacers, Screen Recording checks and standalone prototype are
 historical. This version has no global Ice Bar hotkey. Check reopening with step 4.
 Ice appears disabled in the running list. Apple apps are omitted.
