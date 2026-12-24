@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Cachés y archivos de soporte";
 "app.settings.windowTitle" = "Ajustes de %@";
 "app.general.startup" = "Inicio";
-"app.whatsNew.summary" = "La Ice Bar se abre en su sitio mientras macOS muestra el escritorio, y un elemento que abres desde ella ya no se queda en la barra de menús cuando macOS no responde.";
+"app.whatsNew.summary" = "Guarda tus opciones de la barra de menús como perfiles y cambia de uno a otro en Ajustes o desde el icono de Ice.";
 "app.menuBar.unavailable" = "No se pueden ocultar elementos en esta versión de macOS. Se muestra todo.";
 "app.menuBar.needsAccessibility" = "Ice 2 necesita el permiso de Accesibilidad para ocultar elementos de la barra de menús. Se muestra todo hasta que lo concedas.";
 "app.menuBar.timeout" = "macOS no confirmó la ocultación, así que se muestra todo. Ice 2 lo volverá a intentar.";
@@ -46,10 +46,9 @@
 "app.backup.contents.hidden" = "Qué elementos de la barra de menús se muestran y cuáles se ocultan";
 "app.backup.contents.invisible" = "Qué elementos de la barra de menús son invisibles";
 "app.backup.contents.order" = "El orden de los elementos en la Ice Bar";
-"app.whatsNew.fixed1" = "La Ice Bar se abre debajo de la barra de menús mientras macOS muestra el escritorio, aunque estuviera abierta al hacer clic en el fondo de pantalla.";
-"app.whatsNew.fixed2" = "Si macOS no responde cuando abres un elemento desde la Ice Bar, Ice 2 vuelve a ocultarlo al cabo de unos dos segundos.";
-"app.whatsNew.fixed3" = "Con «Pausar la ocultación mientras se ejecuta una app que macOS no puede mostrar» activado, una app que macOS no puede verificar recupera su icono cuando la cambias de Ocultar a Mostrar, y su fila en Ajustes siempre coincide con lo que Ice 2 recuerda de ella.";
-"app.whatsNew.fixed4" = "La Ice Bar se cierra cuando se abre Mission Control o App Exposé, y permanece cerrada hasta que vuelves a abrirla.";
+"app.whatsNew.added1" = "Crea un perfil en Ajustes, en la sección Perfiles. Empieza como una copia de las opciones que tienes ahora y guarda qué elementos están en Mostrar, Ocultar o Invisible, y su orden. Las opciones que ya tenías se llaman Normal.";
+"app.whatsNew.added2" = "Cambia de perfil en Ajustes, o haz clic con el botón derecho en el icono de Ice y elige uno. Mientras está activo un perfil distinto de Normal, General indica cuál es, y los cambios que hagas ahí se guardan en él.";
+"app.whatsNew.added3" = "Mueve una fila de la lista de elementos de la barra de menús con Opción-Comando-Flecha arriba y Opción-Comando-Flecha abajo, o con VoiceOver.";
 "app.system.inputMenu" = "Menú de teclado";
 "app.system.screenSharing" = "Compartir pantalla";
 "app.general.language" = "Idioma";

@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Caches et fichiers de prise en charge";
 "app.settings.windowTitle" = "Réglages de %@";
 "app.general.startup" = "Démarrage";
-"app.whatsNew.summary" = "La Ice Bar s’ouvre au bon endroit lorsque macOS affiche le bureau, et un élément que vous ouvrez depuis celle-ci ne reste plus dans la barre des menus lorsque macOS ne répond pas.";
+"app.whatsNew.summary" = "Enregistrez vos choix pour la barre des menus sous forme de profils, et passez de l’un à l’autre dans les Réglages ou depuis l’icône d’Ice.";
 "app.menuBar.unavailable" = "Le masquage n’est pas disponible sur cette version de macOS. Tout est affiché.";
 "app.menuBar.needsAccessibility" = "Ice 2 a besoin de l’autorisation Accessibilité pour masquer des éléments de la barre des menus. Tout reste affiché tant que vous ne l’accordez pas.";
 "app.menuBar.timeout" = "macOS n’a pas confirmé le masquage, tout est donc affiché. Ice 2 réessaiera.";
@@ -46,10 +46,9 @@
 "app.backup.contents.hidden" = "Les éléments de la barre des menus affichés et ceux masqués";
 "app.backup.contents.invisible" = "Les éléments de la barre des menus invisibles";
 "app.backup.contents.order" = "L’ordre des éléments dans la Ice Bar";
-"app.whatsNew.fixed1" = "La Ice Bar s’ouvre sous la barre des menus lorsque macOS affiche le bureau, même si elle était ouverte quand vous avez cliqué sur le fond d’écran.";
-"app.whatsNew.fixed2" = "Si macOS ne répond pas lorsque vous ouvrez un élément depuis la Ice Bar, Ice 2 le masque à nouveau au bout d’environ deux secondes.";
-"app.whatsNew.fixed3" = "Lorsque « Suspendre le masquage pendant qu’une app que macOS ne peut pas afficher est ouverte » est activé, une app que macOS ne peut pas vérifier retrouve son icône quand vous la passez de Masquer à Afficher, et sa ligne dans les réglages correspond toujours à ce qu’Ice 2 a retenu à son sujet.";
-"app.whatsNew.fixed4" = "La Ice Bar se ferme à l’ouverture de Mission Control ou d’App Exposé, et reste fermée jusqu’à ce que vous l’ouvriez à nouveau.";
+"app.whatsNew.added1" = "Créez un profil dans les Réglages, sous Profils. Il commence par une copie de vos choix actuels et possède ses propres choix Afficher, Masquer et Invisible, ainsi que son propre ordre. Les choix que vous aviez déjà s’appellent Normal.";
+"app.whatsNew.added2" = "Changez de profil dans les Réglages, ou faites un clic droit sur l’icône d’Ice et choisissez-en un. Quand un autre profil que Normal est actif, Général indique lequel, et les modifications que vous y faites sont enregistrées dans ce profil.";
+"app.whatsNew.added3" = "Déplacez une ligne de la liste des éléments de la barre des menus avec Option-Commande-Flèche vers le haut et Option-Commande-Flèche vers le bas, ou avec VoiceOver.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
 "app.general.language" = "Langue";
