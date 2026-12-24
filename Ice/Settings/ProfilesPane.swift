@@ -12,7 +12,7 @@ struct ProfilesPane: SettingsPane {
 
     let id = ProfilesPane.paneID
     let title = "app.profiles.title"
-    let systemImage = "square.3.layers.3d"
+    let systemImage = "square.stack.3d.up"
     let model: SettingsModel
 
     var paneBody: some View { ProfilesPaneView(model: model) }
