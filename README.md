@@ -80,6 +80,8 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
   icons are shown or hidden together.
 - The Ice Bar: click the Ice icon to see the hidden items, and click one to open its menu.
 - One order for the Ice Bar and Settings; drag in either to change it.
+- Profiles: named sets of Show, Hide and Invisible choices, each with its own order. Switch between
+  them in Settings or from the Ice icon's right-click menu.
 - Launch at login, Settings in eight languages, and a switch to hide the Ice icon from the
   menu bar.
 - Updates through [Sparkle](https://sparkle-project.org).
@@ -91,8 +93,12 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
   to close it.
 - **Click an item in the Ice Bar** to open its menu. Ice 2 shows the item in the menu bar for as
   long as its menu is open, so the menu opens at the item's own place in the menu bar.
-- **Right-click** the Ice icon for About, Check for Updates, Settings and Quit.
+- **Right-click** the Ice icon for About, Check for Updates, Settings and Quit, and to switch
+  profiles once you have made one.
 - Choose Show or Hide for each item in **Settings ▸ General**. New apps start as Show.
+- Make a profile in **Settings ▸ Profiles**. It starts as a copy of the choices you have now. The
+  choices you already had are called Normal. While another profile is on, changes in General are
+  saved in that profile.
 - Ice 2 can't change the order of the menu bar itself. **Command-drag** hidden apps next to the
   Ice icon so their menus open close by.
 - The clock and Control Center can't be hidden on macOS 27, so they aren't listed.
@@ -127,8 +133,8 @@ updating keeps working.
 
 Yes. Open **Settings ▸ Backup & Restore** and choose a backup folder. **Back Up Now** saves
 every setting: launch at login, the language, whether the Ice icon shows in the menu bar, which
-items are shown or hidden, and their order. Restore any backup with one click; Ice 2 relaunches
-to apply it.
+items are shown or hidden, their order, and your profiles. Restore any backup with one click;
+Ice 2 relaunches to apply it.
 
 To **sync across Macs** or move to a new Mac, point the backup folder at a synced location such
 as Dropbox, iCloud Drive, or Google Drive, then restore the backup on the other Mac.
