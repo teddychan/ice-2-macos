@@ -241,6 +241,32 @@ struct ProfileDraftTests {
         #expect(book.profile(other)?.set == work)
     }
 
+    /// A backup can hold a profile with any id.
+    @Test func aRestoredProfileWithTheIdNewIsEditedAndNotAddedAgain() throws {
+        var book = book()
+        book = ProfileBook(
+            profiles: book.profiles + [Profile(id: "new", name: "Travel", set: ProfileSet(order: [battery, bluetooth]))],
+            choice: .profile("new")
+        )
+        var draft = try edit("new", in: book)
+        #expect(withEnglish { draft.title } == "Edit Profile")
+        #expect(draft.canDelete)
+        draft.name = "Holiday"
+        draft.setVisibility(.hide, for: battery)
+
+        #expect(draft.save(to: &book, reserved: reserved) == "new")
+        #expect(book.profiles.map(\.name) == ["Normal", "Work", "Holiday"])
+        #expect(book.profile("new")?.set.hidden == [battery])
+
+        // And a new profile isn't taken for that one.
+        var new = ProfileDraft(newIn: book, rows: rows("new", in: book))
+        #expect(new.appliesOnSave(in: book) == nil)
+        #expect(!new.canDelete)
+        new.name = "Fourth"
+        new.save(to: &book, reserved: reserved)
+        #expect(book.profiles.map(\.name) == ["Normal", "Work", "Holiday", "Fourth"])
+    }
+
     // MARK: E3: names
 
     @Test func e3SaveIsDisabledWhileTheNameIsEmpty() throws {

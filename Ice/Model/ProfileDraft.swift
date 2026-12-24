@@ -9,10 +9,13 @@ import Foundation
 /// What the profile sheet edits (New Profile, Edit Profile, Edit Normal), apart from the book
 /// until ``save(to:reserved:)``.
 struct ProfileDraft: Equatable, Sendable {
-    /// The id a new profile's moves name; the profile gets its own when it is saved.
+    /// The id a new profile's moves name; the profile gets its own when it is saved. A restored
+    /// profile can have this id too, so ``isNew`` is what tells a new one.
     private static let newID = "new"
 
     let id: Profile.ID
+
+    private let isNew: Bool
 
     /// The name as typed.
     var name: String
@@ -32,7 +35,14 @@ struct ProfileDraft: Equatable, Sendable {
     /// A new profile: the choices on now, and no name. `rows` are the rows of the profile that
     /// is on (see ``ProfileBook/listedItems(in:settings:discovered:hiddenByMacOS:pendingShown:)``).
     init(newIn book: ProfileBook, rows: [MenuBarItem]) {
-        self.init(id: Self.newID, name: "", rows: rows, set: book.profile(book.active)?.set ?? ProfileSet(), source: book.active)
+        self.init(
+            id: Self.newID,
+            isNew: true,
+            name: "",
+            rows: rows,
+            set: book.profile(book.active)?.set ?? ProfileSet(),
+            source: book.active
+        )
     }
 
     /// The profile `id`, with its own `rows`. Nil when it is gone.
@@ -40,11 +50,12 @@ struct ProfileDraft: Equatable, Sendable {
         guard let profile = book.profile(id) else {
             return nil
         }
-        self.init(id: id, name: profile.name, rows: rows, set: profile.set, source: id)
+        self.init(id: id, isNew: false, name: profile.name, rows: rows, set: profile.set, source: id)
     }
 
-    private init(id: Profile.ID, name: String, rows: [MenuBarItem], set: ProfileSet, source: Profile.ID) {
+    private init(id: Profile.ID, isNew: Bool, name: String, rows: [MenuBarItem], set: ProfileSet, source: Profile.ID) {
         self.id = id
+        self.isNew = isNew
         self.name = name
         self.rows = rows
         self.set = set
@@ -52,10 +63,6 @@ struct ProfileDraft: Equatable, Sendable {
         originalName = name
         originalRows = rows.map(\.id)
         originalSet = set
-    }
-
-    private var isNew: Bool {
-        id == Self.newID
     }
 
     /// Whether the sheet has a Name field: not for Normal.
@@ -92,7 +99,7 @@ extension ProfileDraft {
 
     /// "%@ is on now, so changes apply when you save.", only for the profile that is on.
     func appliesOnSave(in book: ProfileBook) -> String? {
-        guard id == book.active, let profile = book.profile(id) else {
+        guard !isNew, id == book.active, let profile = book.profile(id) else {
             return nil
         }
         return String(format: L("app.profiles.sheet.appliesOnSave"), profile.displayName)
