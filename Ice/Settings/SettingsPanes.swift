@@ -26,6 +26,7 @@ enum SettingsPanes {
     ) -> [AnySettingsPane] {
         [
             AnySettingsPane(GeneralPane(model: model, menuBar: menuBar)),
+            AnySettingsPane(ProfilesPane(model: model)),
             AnySettingsPane(PermissionsSettingsPane(permissions: [.accessibility()])),
             AnySettingsPane(BackupSettingsPane(config: BackupConfig(
                 appName: Constants.displayName,
