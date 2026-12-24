@@ -3,6 +3,7 @@
 //  IceTests
 //
 
+import AppKit
 import ApplicationServices
 import CoreMediaIO
 import DragonKit
@@ -197,6 +198,7 @@ struct PauseForAppsMacOSHidesTests {
         hiding: MacOSHiddenApps.Hiding,
         isComplete: Bool = true,
         runningAfter: [String: Int32]? = nil,
+        hidden: Set<String> = ["bundle:com.getdropbox.dropbox"],
         learned: Set<String> = []
     ) -> MacOSHiddenApps.Observation {
         MacOSHiddenApps.Observation(
@@ -205,7 +207,7 @@ struct PauseForAppsMacOSHidesTests {
             hiding: hiding,
             runningBefore: running.mapValues(proc),
             runningAfter: (runningAfter ?? running).mapValues(proc),
-            hidden: ["bundle:\(dropbox)"],
+            hidden: hidden,
             learned: learned,
             settled: Set(running.values.map(proc))
         )
@@ -298,6 +300,47 @@ struct PauseForAppsMacOSHidesTests {
         _ = apps.record(observation(onScreen: [unverified: pid, stats: 700], hiding: .nothing))
         _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
         #expect(apps.suspects.isEmpty, "a cleared process is never suspected again")
+    }
+
+    /// Set to Hide while its check waits, the app can't be checked: that says nothing about it, so
+    /// the next Show starts over (issue 276).
+    @Test func aSuspectSetToHideBeforeItsCheckIsLearnedAtTheNextShow() {
+        var apps = MacOSHiddenApps()
+        let everything = [unverified: pid, stats: 700, dropbox: 600]
+        _ = apps.record(observation(onScreen: everything, hiding: .nothing))
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
+        #expect(apps.suspects == [unverified: proc(pid)])
+
+        // Hide: Ice hides again, so no recheck sees the app without an assertion.
+        _ = apps.record(observation(
+            onScreen: [stats: 700],
+            hiding: .confirmed(allowed: [stats]),
+            hidden: ["bundle:\(dropbox)", "bundle:\(unverified)"]
+        ))
+        apps.dropSuspects()
+
+        // Show.
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
+        #expect(apps.suspects == [unverified: proc(pid)], "so hiding pauses for it")
+        let after = apps.record(observation(onScreen: everything, hiding: .nothing))
+        #expect(after.learn == [unverified: proc(pid)])
+    }
+
+    /// With the pause off no check can run either, so turning it on later still learns the app.
+    @Test func anAppMissingWhileThePauseIsOffIsLearnedOnceItIsOn() {
+        var apps = MacOSHiddenApps()
+        let everything = [unverified: pid, stats: 700, dropbox: 600]
+        _ = apps.record(observation(onScreen: everything, hiding: .nothing))
+        var off = observation(onScreen: [stats: 700], hiding: allowed)
+        off.pausesForSuspects = false
+        _ = apps.record(off)
+        #expect(apps.suspects.isEmpty, "nothing to recheck")
+        #expect(apps.bundles == [unverified], "its row stays listed")
+        apps.dropSuspects()
+
+        _ = apps.record(observation(onScreen: [stats: 700], hiding: allowed))
+        #expect(apps.suspects == [unverified: proc(pid)])
+        #expect(apps.record(observation(onScreen: everything, hiding: .nothing)).learn == [unverified: proc(pid)])
     }
 
     @Test func incompleteOrUnsettledReadsAreNoEvidence() {
@@ -402,6 +445,83 @@ struct PauseForAppsMacOSHidesTests {
 
         settings.recordAppsMacOSHides(learned: [:], forgotten: [unverified])
         #expect(settings.appsMacOSHides.isEmpty)
+    }
+}
+
+/// An app whose icon macOS removes, through the controller and the settings (issue 276). The Dock
+/// stands in for it: a real running app, which macOS 27's rules for the icon don't touch.
+@MainActor
+struct MenuBarControllerAppMacOSHidesTests {
+    private let bundle = "com.apple.dock"
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// Bluetooth is set to Hide. The app's icon is on screen only while Ice holds no assertion.
+    private func make(
+        _ suite: String, settle: Duration = .zero
+    ) throws -> (MenuBarController, FakeMenuBarAgent, SettingsModel, MenuBarItem) {
+        let app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first)
+        let model = SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
+        model.setHidden(true, for: try #require(MenuBarItem(id: "system:1", name: "")))
+        let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
+        agent.confirmsActivations = true
+        var client = agent.client(settle: settle, recheck: .milliseconds(150))
+        let clock = FakeMenuBarAgent.complete.rows
+        let icon = ["bundle": bundle, "pid": String(app.processIdentifier), "name": "Unverified"]
+        client.snapshot = { _ in
+            MenuBarAgentClient.Snapshot(rows: agent.isShowingEverything ? clock + [icon] : clock, isComplete: true)
+        }
+        return (
+            MenuBarController(model: model, client: client), agent, model,
+            try #require(MenuBarItem(id: "bundle:\(bundle)", name: "Unverified"))
+        )
+    }
+
+    @Test func showBringsBackAnAppThatWasHiddenDuringItsCheck() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, item) = try make(suite)
+        model.setVisibility(.hide, for: item)
+        controller.start()
+        defer { controller.quit() }
+        await waitUntil { agent.isHiding }
+
+        // Show, and Hide again while hiding is paused to check the app.
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.pausedFor == [bundle] }
+        #expect(model.pausedFor == [bundle])
+        model.setVisibility(.hide, for: item)
+        await waitUntil { agent.isHiding }
+        // Past every recheck of the check that Hide cut short.
+        try await Task.sleep(for: .milliseconds(150) * (MenuBarController.maxRechecks + 3))
+        #expect(agent.isHiding)
+
+        model.setVisibility(.show, for: item)
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+
+        #expect(model.settings.appsMacOSHides[bundle] != nil)
+        #expect(agent.isShowingEverything, "its icon is back")
+        #expect(model.isHiddenByMacOS(item))
+    }
+
+    /// The row's note and Forget come from the saved list, so the two never disagree.
+    @Test func theRowGivesTheCauseOnlyOnceTheAppIsRemembered() throws {
+        let (_, suite) = ScratchDefaults.make(label: "Settings")
+        defer { ScratchDefaults.destroy(suite) }
+        let (_, _, model, item) = try make(suite)
+
+        model.update(discovered: [], hiddenByMacOS: [item.id])
+        #expect(model.listedItems.contains { $0.id == item.id }, "the row stays, so it can be set")
+        #expect(!model.isHiddenByMacOS(item))
+
+        model.recordAppsMacOSHides(learned: [bundle: "1.0"], forgotten: [])
+        #expect(model.isHiddenByMacOS(item))
+        #expect(model.isAppMacOSHides(item))
     }
 }
 

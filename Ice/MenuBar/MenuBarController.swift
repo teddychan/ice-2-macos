@@ -331,6 +331,7 @@ final class MenuBarController {
             runningAfter: Self.runningProcesses(runningApps),
             alive: Set(runningApps.map(Self.process)),
             hidden: model.settings.hidden,
+            pausesForSuspects: model.settings.pausesHidingForAppsMacOSHides,
             learned: Set(model.settings.rememberedAppsMacOSHides.keys),
             settled: Self.settledProcesses(runningApps)
         ))
