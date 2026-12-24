@@ -281,6 +281,44 @@ struct ProfileBookTests {
         #expect(names(book) == ["Normal", "Office", "Travel"])
     }
 
+    /// Names as typed or stored, and as they are kept.
+    static let uncleanNames: [(raw: String, clean: String)] = [
+        ("Work\nand\r\nhome", "Work and home"),
+        ("a\u{2028}b\u{2029}c\u{85}d\u{0}e\tf\u{7F}g", "a b c d e f g"),
+        ("  Work \n\n  late  ", "Work late"),
+        (String(repeating: "x", count: 51), String(repeating: "x", count: 50)),
+        // The cut falls on the space.
+        (String(repeating: "x", count: 49) + " yz", String(repeating: "x", count: 49)),
+        // Each is one character made of several parts.
+        (String(repeating: "👩‍👩‍👧", count: 60), String(repeating: "👩‍👩‍👧", count: 50)),
+        (String(repeating: "e\u{301}", count: 60), String(repeating: "e\u{301}", count: 50)),
+    ]
+
+    @Test(arguments: uncleanNames.indices)
+    func e3ATypedNameIsCleanedAndCutTo50Characters(index: Int) throws {
+        let (raw, clean) = Self.uncleanNames[index]
+        var book = book()
+        let added = book.addProfile(named: raw, reserved: reserved)
+        let id = try #require(added)
+        #expect(book.profile(id)?.name == clean)
+        book.delete(id)
+        book.rename("work", to: raw, reserved: reserved)
+        #expect(book.profile("work")?.name == clean)
+    }
+
+    @Test func e3ANumberStillFitsALongName() {
+        var book = book()
+        let long = String(repeating: "x", count: 60)
+        for _ in 0..<10 {
+            _ = book.addProfile(named: long, reserved: reserved)
+        }
+        let added = names(book).dropFirst(3)
+        #expect(added.first == String(repeating: "x", count: 50))
+        #expect(added.dropFirst().first == String(repeating: "x", count: 48) + " 2")
+        #expect(added.last == String(repeating: "x", count: 47) + " 10")
+        #expect(Set(added).count == 10)
+    }
+
     @Test func e3ANameInUseGetsTheNextFreeNumber() {
         var book = book()
         _ = book.addProfile(named: "Work", reserved: reserved)

@@ -75,9 +75,9 @@ struct ProfileDraft: Equatable, Sendable {
         !isNew && hasName
     }
 
-    /// Whether Save is enabled: the trimmed name isn't empty.
+    /// Whether Save is enabled: the name isn't empty (see ``Profile/cleaned(_:)``).
     var canSave: Bool {
-        !hasName || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !hasName || !Profile.cleaned(name).isEmpty
     }
 }
 

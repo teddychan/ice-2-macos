@@ -284,6 +284,8 @@ struct ProfileDraftTests {
         #expect(!new.canSave)
         #expect(new.save(to: &book, reserved: reserved) == nil)
         #expect(book == before)
+        new.name = "\u{0} \u{7}"
+        #expect(!new.canSave, "nothing is left of it")
         new.name = "x"
         #expect(new.canSave)
     }

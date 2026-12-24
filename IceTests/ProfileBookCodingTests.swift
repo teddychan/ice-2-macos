@@ -295,6 +295,19 @@ struct ProfileBookCodingTests {
         #expect(book.profiles.map(\.name) == ["Normal", "Work"])
     }
 
+    @Test(arguments: ProfileBookTests.uncleanNames.indices)
+    func aStoredNameIsCleanedAndCutTo50Characters(index: Int) throws {
+        let (raw, clean) = ProfileBookTests.uncleanNames[index]
+        let name = String(decoding: try JSONEncoder().encode(raw), as: UTF8.self)
+        let book = try read(stored(profiles: #"\#(Self.normalText),{"id":"work","name":\#(name),"set":{}}"#))
+        #expect(book.profile("work")?.name == clean)
+    }
+
+    @Test func aStoredNameOfControlCharactersIsNone() throws {
+        let blank = #"{"id":"blank","name":"\u0000 \n","set":{}}"#
+        #expect(try read(stored(profiles: "\(Self.normalText),\(Self.workText),\(blank)")).profiles.map(\.name) == ["Normal", "Work"])
+    }
+
     /// Stored text of the profiles p1 to p`count`.
     private func manyProfiles(_ count: Int) -> String {
         (1...count).map { #"{"id":"p\#($0)","name":"Profile \#($0)","set":{"order":["system:1"]}}"# }.joined(separator: ",")

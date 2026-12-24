@@ -39,10 +39,36 @@ struct Profile: Equatable, Identifiable, Sendable {
     fileprivate(set) var name: String
     fileprivate(set) var set: ProfileSet
 
-    /// Normal always gets its own name, whatever `name` says.
+    /// The most characters a name has.
+    static let maxNameLength = 50
+
+    /// `name` as it is kept, whether typed or stored: line breaks and other control characters
+    /// become spaces, only the first of several spaces in a row stays, none is left at either end,
+    /// and what is over ``maxNameLength`` is cut off. Empty when nothing is left.
+    static func cleaned(_ name: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in name.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator: scalars.append(" ")
+            default: scalars.append(scalar)
+            }
+        }
+        var single = ""
+        for character in String(scalars) where !(character.isWhitespace && single.last?.isWhitespace == true) {
+            single.append(character)
+        }
+        // Trimmed again, because the cut can fall right after a space.
+        return trimmed(String(trimmed(single).prefix(maxNameLength)))
+    }
+
+    private static func trimmed(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Normal always gets its own name, whatever `name` says. Any other name is ``cleaned(_:)``.
     init(id: String = UUID().uuidString, name: String, set: ProfileSet) {
         self.id = id
-        self.name = id == Self.normalID ? Self.normalName : name
+        self.name = id == Self.normalID ? Self.normalName : Self.cleaned(name)
         self.set = set
     }
 
@@ -118,7 +144,7 @@ struct ProfileBook: Equatable, Sendable {
     ) {
         var ids = Set<Profile.ID>()
         var usable = profiles.filter { profile in
-            !profile.id.isEmpty && !Self.trimmed(profile.name).isEmpty && ids.insert(profile.id).inserted
+            !profile.id.isEmpty && !profile.name.isEmpty && ids.insert(profile.id).inserted
         }
         if ids.insert(Profile.normalID).inserted {
             usable.insert(Profile(id: Profile.normalID, name: Profile.normalName, set: ProfileSet()), at: 0)
@@ -311,13 +337,14 @@ extension ProfileBook {
 // MARK: Names
 
 extension ProfileBook {
-    /// `typed` as it can be stored: trimmed, and with the next free number when the name is in
-    /// use or `reserved` ("Work" and "Work 2" both become "Work 3" while those two are taken).
+    /// `typed` as it can be stored: cleaned (see ``Profile/cleaned(_:)``), and with the next free
+    /// number when the name is in use or `reserved` ("Work" and "Work 2" both become "Work 3"
+    /// while those two are taken). A long name is shortened to make room for the number.
     /// Nil when it is empty. Capitals don't make a name different. `reserved` holds the words
     /// for Normal and Automatic in the current language; `id` is the profile being renamed,
     /// which may keep its own name.
     func availableName(_ typed: String, reserved: [String], for id: Profile.ID? = nil) -> String? {
-        let name = Self.trimmed(typed)
+        let name = Profile.cleaned(typed)
         guard !name.isEmpty else {
             return nil
         }
@@ -329,7 +356,8 @@ extension ProfileBook {
         var (base, number) = Self.numbered(name)
         while isTaken(candidate) {
             number += 1
-            candidate = "\(base) \(number)"
+            let suffix = " \(number)"
+            candidate = Profile.cleaned(String(base.prefix(Profile.maxNameLength - suffix.count))) + suffix
         }
         return candidate
     }
@@ -345,11 +373,7 @@ extension ProfileBook {
         else {
             return (name, 1)
         }
-        return (trimmed(String(name[..<space])), number)
-    }
-
-    private static func trimmed(_ name: String) -> String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (String(name[..<space]), number)
     }
 }
 
