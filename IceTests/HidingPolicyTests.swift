@@ -557,6 +557,28 @@ struct MenuBarControllerAppMacOSHidesTests {
         #expect(agent.isShowingEverything, "its icon is back")
     }
 
+    /// With the pause off nothing is learned, but the row still says why the icon is missing.
+    @Test func theRowGivesTheCauseWhileThePauseIsOff() async throws {
+        let (_, suite) = ScratchDefaults.make(label: "MenuBar")
+        defer { ScratchDefaults.destroy(suite) }
+        let (controller, agent, model, item) = try make(suite)
+        model.pausesHidingForAppsMacOSHides = false
+        controller.start()
+        defer { controller.quit() }
+
+        await waitUntil { model.hiddenByMacOS == [item.id] }
+        #expect(agent.isHiding)
+        #expect(model.settings.appsMacOSHides.isEmpty)
+        #expect(model.isHiddenByMacOS(item))
+
+        // On again: the note waits until the pause acts on the app.
+        model.pausesHidingForAppsMacOSHides = true
+        #expect(!model.isHiddenByMacOS(item))
+        await controller.refresh()
+        await waitUntil { model.settings.appsMacOSHides[bundle] != nil }
+        #expect(model.isHiddenByMacOS(item))
+    }
+
     /// With the pause on, the row's note and Forget come from the saved list, so the two never disagree.
     @Test func theRowGivesTheCauseOnlyOnceTheAppIsRemembered() throws {
         let (_, suite) = ScratchDefaults.make(label: "Settings")
