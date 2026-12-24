@@ -15,16 +15,73 @@ struct GeneralPane: SettingsPane {
     let systemImage = "gearshape"
     let model: SettingsModel
     let menuBar: MenuBarController
+    /// Opens the Profiles pane.
+    var onShowProfiles: () -> Void = {}
 
-    var paneBody: some View { GeneralPaneView(model: model, menuBar: menuBar) }
+    var paneBody: some View {
+        GeneralPaneView(model: model, menuBar: menuBar, onShowProfiles: onShowProfiles)
+    }
+}
+
+/// The item rows General shows and the profile they are for, as they are when the rows are drawn.
+/// A click or a drag is for these, even when another profile was turned on, or the list changed,
+/// just before it landed.
+@MainActor
+struct GeneralRows {
+    let profile: Profile.ID
+    let items: [MenuBarItem]
+    private let model: SettingsModel
+
+    init(of model: SettingsModel) {
+        profile = model.book.active
+        items = model.listedItems
+        self.model = model
+    }
+
+    var ids: [String] { items.map(\.id) }
+
+    func choose(_ visibility: ItemVisibility, for item: MenuBarItem) {
+        model.setVisibility(visibility, for: item, in: profile)
+    }
+
+    /// Applies a drag, as `onMove` reports it.
+    func drag(from source: IndexSet, to destination: Int) {
+        if let move = ProfileMove(dragging: source, to: destination, rows: ids, profile: profile) {
+            model.move(move)
+        }
+    }
+
+    /// Applies a move and returns the ids of the profile's rows as they are then.
+    func move(_ move: ProfileMove) -> [String] {
+        model.move(move)
+        return model.listedItems(in: move.profile).map(\.id)
+    }
+}
+
+/// What General says above the item rows while a profile other than Normal is on.
+struct ProfileNotice: Equatable {
+    let title: String
+    let detail: String
+
+    /// Nil while Normal is on.
+    @MainActor
+    init?(for book: ProfileBook) {
+        guard book.active != Profile.normalID, let profile = book.profile(book.active) else {
+            return nil
+        }
+        title = String(format: L("app.profiles.notice.title"), profile.name)
+        detail = String(format: L("app.profiles.notice.detail"), profile.name)
+    }
 }
 
 private struct GeneralPaneView: View {
     @Bindable var model: SettingsModel
     let menuBar: MenuBarController
+    let onShowProfiles: () -> Void
     @State private var isAddingApp = false
 
     var body: some View {
+        let rows = GeneralRows(of: model)
         DragonForm {
             DragonSection {
                 Text(L("app.general.startup"))
@@ -89,14 +146,17 @@ private struct GeneralPaneView: View {
                     Label(L("app.general.items.pausedForAppsMacOSHides"), systemImage: "pause.circle")
                         .foregroundStyle(.secondary)
                 }
-                if model.listedItems.isEmpty {
+                if let notice = ProfileNotice(for: model.book) {
+                    ProfileNoticeRow(notice: notice, onShowProfiles: onShowProfiles)
+                }
+                if rows.items.isEmpty {
                     Text(L("app.general.items.empty"))
                         .foregroundStyle(.secondary)
                 }
-                ForEach(model.listedItems) { item in
-                    ItemRow(item: item, model: model, menuBar: menuBar)
+                ForEach(rows.items) { item in
+                    ItemRow(item: item, rows: rows, model: model, menuBar: menuBar)
                 }
-                .onMove { model.moveListed(fromOffsets: $0, toOffset: $1) }
+                .onMove { rows.drag(from: $0, to: $1) }
                 Button {
                     isAddingApp = true
                 } label: {
@@ -134,33 +194,54 @@ private struct GeneralPaneView: View {
     #endif
 }
 
+private struct ProfileNoticeRow: View {
+    let notice: ProfileNotice
+    let onShowProfiles: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "square.3.layers.3d")
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(notice.title)
+                    .fontWeight(.semibold)
+                Text(notice.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(L("app.profiles.notice.show"), action: onShowProfiles)
+        }
+        .listRowBackground(Color.accentColor.opacity(0.12))
+    }
+}
+
 private struct ItemRow: View {
     let item: MenuBarItem
+    let rows: GeneralRows
     let model: SettingsModel
     let menuBar: MenuBarController
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-            ItemIcon(item: item, size: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ItemAppearance.name(for: item))
-                if model.isHiddenByMacOS(item) {
-                    Text(L("app.general.items.hiddenByMacOS"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                if let status = model.addedAppStatus(item) {
-                    Text(L(Self.statusKey(status)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
+        let status = model.addedAppStatus(item)
+        ItemRowContent(
+            item: item,
+            profile: rows.profile,
+            rows: rows.ids,
+            visibility: Binding(
+                get: { model.visibility(of: item) },
+                set: { rows.choose($0, for: item) }
+            ),
+            captions: [
+                model.isHiddenByMacOS(item) ? L("app.general.items.hiddenByMacOS") : nil,
+                status.map { L(Self.statusKey($0)) },
+            ].compactMap { $0 },
+            // The Delete key removes a selected added row.
+            onRemove: model.isAdded(item) ? { model.removeAddedApp(item) } : nil,
+            onMove: rows.move
+        ) {
             if model.isAdded(item) {
-                if model.addedAppStatus(item) == .notFound {
+                if status == .notFound {
                     Button(L("app.general.items.locate")) { locate() }
                 }
                 Button(L("app.general.items.remove")) { model.removeAddedApp(item) }
@@ -174,26 +255,7 @@ private struct ItemRow: View {
                 }
                 .help(L("app.general.items.forgetHelp"))
             }
-            Picker(ItemAppearance.name(for: item), selection: Binding(
-                get: { model.visibility(of: item) },
-                set: { model.setVisibility($0, for: item) }
-            )) {
-                Text(L("app.general.items.show")).tag(ItemVisibility.show)
-                Text(L("app.general.items.hide")).tag(ItemVisibility.hide)
-                Text(L("app.general.items.invisible")).tag(ItemVisibility.invisible)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
         }
-        .contextMenu {
-            if model.isAdded(item) {
-                Button(L("app.general.items.remove")) { model.removeAddedApp(item) }
-            }
-        }
-        // The Delete key removes a selected added row.
-        .focusable(model.isAdded(item))
-        .onDeleteCommand { model.removeAddedApp(item) }
     }
 
     private static func statusKey(_ status: SettingsModel.AddedAppStatus) -> String {
