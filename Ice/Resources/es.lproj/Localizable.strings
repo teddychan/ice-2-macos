@@ -83,16 +83,12 @@
 "app.iceBar.keyedByName" = "macOS no permite mostrar esta app desde la Ice Bar";
 "app.backup.contents.addedApps" = "Apps añadidas en Elementos de la barra de menús";
 "app.profiles.title" = "Perfiles";
-"app.profiles.empty.title" = "Aún no hay perfiles";
 "app.profiles.empty.detail" = "Un perfil guarda qué elementos están en Mostrar, Ocultar o Invisible, y el orden de los iconos. Crea uno para el trabajo, para presentaciones o para cuando quede poca batería, y cambia cuando lo necesites.";
 "app.profiles.new" = "Nuevo perfil…";
 "app.profiles.new.hint" = "Un perfil nuevo empieza como una copia de las opciones que tienes ahora.";
-"app.profiles.active" = "Perfil activo";
-"app.profiles.use" = "Usar";
+"app.profiles.useThis" = "Usar este";
 "app.profiles.automatic" = "Automático";
 "app.profiles.normal" = "Predeterminado";
-"app.profiles.isOn" = "%@ está activo";
-"app.profiles.reason.chosen" = "Lo has elegido tú.";
 "app.profiles.normal.detail" = "Tus opciones habituales";
 "app.profiles.tip" = "Consejo: haz clic con el botón derecho en el icono de Ice para cambiar de perfil sin abrir Ajustes.";
 "app.profiles.counts" = "Ocultos: %d, invisibles: %d";

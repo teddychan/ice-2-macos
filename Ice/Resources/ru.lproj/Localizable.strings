@@ -83,16 +83,12 @@
 "app.iceBar.keyedByName" = "macOS не позволяет показать это приложение из Ice Bar";
 "app.backup.contents.addedApps" = "Приложения, добавленные в «Объекты строки меню»";
 "app.profiles.title" = "Профили";
-"app.profiles.empty.title" = "Профилей пока нет";
 "app.profiles.empty.detail" = "Профиль хранит ваш выбор «Показать», «Скрыть» и «Невидимый» для объектов и порядок значков. Создайте профиль для работы, для презентаций или для низкого заряда аккумулятора и переключайтесь, когда нужно.";
 "app.profiles.new" = "Новый профиль…";
 "app.profiles.new.hint" = "Новый профиль начинается с копии вашего текущего выбора.";
-"app.profiles.active" = "Активный профиль";
-"app.profiles.use" = "Использовать";
+"app.profiles.useThis" = "Использовать";
 "app.profiles.automatic" = "Автоматически";
 "app.profiles.normal" = "По умолчанию";
-"app.profiles.isOn" = "Профиль «%@» включён";
-"app.profiles.reason.chosen" = "Вы выбрали его сами.";
 "app.profiles.normal.detail" = "Ваш обычный выбор";
 "app.profiles.tip" = "Совет: нажмите значок Ice правой кнопкой мыши, чтобы переключить профиль, не открывая Настройки.";
 "app.profiles.counts" = "Скрыто: %d, невидимых: %d";

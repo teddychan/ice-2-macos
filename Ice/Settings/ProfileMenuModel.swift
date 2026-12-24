@@ -21,21 +21,20 @@ struct ProfileMenuModel: Equatable {
     /// Normal, then each profile.
     let items: [Item]
 
-    /// Nil when there are no profiles: the menu then has nothing about them.
+    /// Nil while Normal is the only profile: the menu then has nothing about them.
     @MainActor
     init?(book: ProfileBook) {
-        let profiles = book.listedProfiles
-        guard !profiles.isEmpty else {
+        guard book.hasOtherProfiles else {
             return nil
         }
         heading = L("app.profiles.title")
-        items = profiles.map { profile in
+        items = book.listedProfiles.map { profile in
             let isOn = profile.id == book.active
             return Item(
                 id: profile.id,
                 title: profile.displayName,
                 isChecked: isOn,
-                subtitle: isOn && book.reason == .chosenByHand ? L("app.profiles.menu.chosenByYou") : nil
+                subtitle: isOn && book.isChosenByHand ? L("app.profiles.menu.chosenByYou") : nil
             )
         }
     }

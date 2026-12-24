@@ -6,7 +6,7 @@
 import DragonKit
 import SwiftUI
 
-/// The Profiles pane: which profile is on, and the profiles.
+/// The Profiles pane: the profiles, and which one is on.
 struct ProfilesPane: SettingsPane {
     static let paneID = "profiles"
 
@@ -39,12 +39,7 @@ private struct ProfilesPaneView: View {
     var body: some View {
         let state = ProfilesPaneState(book: model.book, isIceIconShown: model.showInMenuBar) { model.listedItems(in: $0) }
         DragonForm {
-            if state.isEmpty {
-                emptySection(state)
-            } else {
-                activeSection(state)
-                profilesSection(state)
-            }
+            profilesSection(state)
         }
         // On the form, not a button: the form builds rows only as they scroll in.
         .sheet(item: $sheet) { sheet in
@@ -59,67 +54,22 @@ private struct ProfilesPaneView: View {
         }
     }
 
-    private func emptySection(_ state: ProfilesPaneState) -> some View {
-        DragonSection {
-            Text(L("app.profiles.title"))
-        } content: {
-            TitleAndDetail(title: L("app.profiles.empty.title"), detail: L("app.profiles.empty.detail"))
-            newProfileButton(state)
-        } footer: {
-            Text(L("app.profiles.new.hint"))
-        }
-    }
-
-    private func activeSection(_ state: ProfilesPaneState) -> some View {
-        DragonSection {
-            Text(L("app.profiles.active"))
-        } content: {
-            Picker(L("app.profiles.use"), selection: Binding(
-                get: { state.selection },
-                set: { model.choose($0) }
-            )) {
-                ForEach(state.choices) { choice in
-                    Text(choice.name).tag(choice.id)
-                }
-            }
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill")
-                    .accessibilityHidden(true)
-                TitleAndDetail(title: state.isOnLine, detail: state.reason)
-            }
-        } footer: {
-            if state.showsTip {
-                Text(L("app.profiles.tip"))
-            }
-        }
-    }
-
     private func profilesSection(_ state: ProfilesPaneState) -> some View {
         DragonSection {
             Text(L("app.profiles.title"))
         } content: {
             ForEach(state.rows) { row in
-                HStack(spacing: 10) {
-                    TitleAndDetail(title: row.name, detail: row.detail)
-                    Spacer()
-                    if row.isOn {
-                        HStack(spacing: 5) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .accessibilityHidden(true)
-                            Text(L("app.profiles.onNow"))
-                        }
-                        .font(.callout.weight(.semibold))
-                        .fixedSize()
-                    }
-                    Button(L("app.profiles.edit")) {
-                        sheet = model.profileDraft(editing: row.id).map(Sheet.profile)
-                    }
-                    .fixedSize()
-                    // Every row has the same button, so VoiceOver adds whose it is.
-                    .accessibilityLabel(Text(verbatim: "\(L("app.profiles.edit")) \(row.name)"))
+                ProfileRow(row: row) {
+                    model.choose(row.id)
+                } onEdit: {
+                    sheet = model.profileDraft(editing: row.id).map(Sheet.profile)
                 }
             }
             newProfileButton(state)
+        } footer: {
+            if let footer = state.footer {
+                Text(footer)
+            }
         }
     }
 
@@ -140,20 +90,39 @@ private struct ProfilesPaneView: View {
     }
 }
 
-/// A row's title with a smaller line under it.
-private struct TitleAndDetail: View {
-    let title: String
-    let detail: String?
+/// A profile, with "Use this" or "On now", then "Edit…". A name too long for them is cut.
+struct ProfileRow: View {
+    let row: ProfilesPaneState.Row
+    let onUse: () -> Void
+    let onEdit: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            if let detail {
-                Text(detail)
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.name)
+                    .lineLimit(1)
+                Text(row.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .combine)
+            Spacer()
+            if let spokenUse = row.spokenUse {
+                Button(L("app.profiles.useThis"), action: onUse)
+                    .fixedSize()
+                    .accessibilityLabel(Text(verbatim: spokenUse))
+            } else {
+                HStack(spacing: 5) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .accessibilityHidden(true)
+                    Text(L("app.profiles.onNow"))
+                }
+                .font(.callout.weight(.semibold))
+                .fixedSize()
+            }
+            Button(L("app.profiles.edit"), action: onEdit)
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: row.spokenEdit))
         }
-        .accessibilityElement(children: .combine)
     }
 }

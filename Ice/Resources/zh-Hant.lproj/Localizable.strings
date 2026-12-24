@@ -83,16 +83,12 @@
 "app.iceBar.keyedByName" = "macOS 不允許從 Ice Bar 顯示這個 App";
 "app.backup.contents.addedApps" = "在「選單列項目」中加入的 App";
 "app.profiles.title" = "設定檔";
-"app.profiles.empty.title" = "尚無設定檔";
 "app.profiles.empty.detail" = "設定檔會儲存一組「顯示」、「隱藏」和「不可見」設定，以及圖示的順序。你可以為工作、簡報或電池電量低時各建立一個，需要時切換。";
 "app.profiles.new" = "新增設定檔…";
 "app.profiles.new.hint" = "新的設定檔會從你目前設定的副本開始。";
-"app.profiles.active" = "目前的設定檔";
-"app.profiles.use" = "使用";
+"app.profiles.useThis" = "使用這個";
 "app.profiles.automatic" = "自動";
 "app.profiles.normal" = "預設";
-"app.profiles.isOn" = "正在使用「%@」";
-"app.profiles.reason.chosen" = "由你選擇。";
 "app.profiles.normal.detail" = "你平常的設定";
 "app.profiles.tip" = "提示：在 Ice 圖示上按右鍵，不必打開設定即可切換。";
 "app.profiles.counts" = "隱藏 %d 個，不可見 %d 個";

@@ -83,16 +83,12 @@
 "app.iceBar.keyedByName" = "macOS では、このアプリを Ice Bar から表示できません";
 "app.backup.contents.addedApps" = "「メニューバー項目」で追加したアプリ";
 "app.profiles.title" = "プロファイル";
-"app.profiles.empty.title" = "プロファイルはまだありません";
 "app.profiles.empty.detail" = "プロファイルには、「表示」「非表示」「不可視」の設定とアイコンの順番が保存されます。仕事用、プレゼンテーション用、バッテリー残量が少ないとき用などに作成し、必要なときに切り替えられます。";
 "app.profiles.new" = "新規プロファイル…";
 "app.profiles.new.hint" = "新規プロファイルは、現在の設定のコピーから始まります。";
-"app.profiles.active" = "使用中のプロファイル";
-"app.profiles.use" = "使用";
+"app.profiles.useThis" = "これを使用";
 "app.profiles.automatic" = "自動";
 "app.profiles.normal" = "デフォルト";
-"app.profiles.isOn" = "「%@」を使用中";
-"app.profiles.reason.chosen" = "自分で選択しました。";
 "app.profiles.normal.detail" = "いつもの設定";
 "app.profiles.tip" = "ヒント：Ice アイコンを右クリックすると、設定を開かずに切り替えられます。";
 "app.profiles.counts" = "非表示 %d、不可視 %d";

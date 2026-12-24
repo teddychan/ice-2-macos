@@ -83,16 +83,12 @@
 "app.iceBar.keyedByName" = "macOS에서는 이 앱을 Ice Bar에서 표시할 수 없습니다";
 "app.backup.contents.addedApps" = "'메뉴 막대 항목'에서 추가한 앱";
 "app.profiles.title" = "프로필";
-"app.profiles.empty.title" = "아직 프로필이 없습니다";
 "app.profiles.empty.detail" = "프로필에는 보기, 숨기기, 보이지 않음 설정과 아이콘 순서가 저장됩니다. 업무용, 발표용, 배터리가 부족할 때 쓸 프로필을 만들고 필요할 때 전환하세요.";
 "app.profiles.new" = "새 프로필…";
 "app.profiles.new.hint" = "새 프로필은 현재 설정을 복사해 시작합니다.";
-"app.profiles.active" = "사용 중인 프로필";
-"app.profiles.use" = "사용";
+"app.profiles.useThis" = "이 프로필 사용";
 "app.profiles.automatic" = "자동";
 "app.profiles.normal" = "기본";
-"app.profiles.isOn" = "'%@' 사용 중";
-"app.profiles.reason.chosen" = "직접 선택했습니다.";
 "app.profiles.normal.detail" = "평소 설정";
 "app.profiles.tip" = "팁: Ice 아이콘을 오른쪽 클릭하면 설정을 열지 않고 전환할 수 있습니다.";
 "app.profiles.counts" = "숨김 %d개, 보이지 않음 %d개";

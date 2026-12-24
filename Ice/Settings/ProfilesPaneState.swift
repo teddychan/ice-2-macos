@@ -8,12 +8,6 @@ import DragonKit
 /// What the Profiles pane shows, in the current language. It only reads the book, so rules and
 /// Automatic from a later version stay in it unshown.
 struct ProfilesPaneState: Equatable {
-    /// One entry of the "Use" picker.
-    struct Choice: Equatable, Identifiable {
-        let id: Profile.ID
-        let name: String
-    }
-
     struct Row: Equatable, Identifiable {
         let id: Profile.ID
         let name: String
@@ -21,35 +15,22 @@ struct ProfilesPaneState: Equatable {
         let detail: String
         /// Whether the row says "On now".
         let isOn: Bool
+        /// What VoiceOver says for "Use this". Every row has the same buttons, so it adds whose they
+        /// are. Nil for the profile that is on, which has no such button.
+        let spokenUse: String?
+        /// What VoiceOver says for "Edit…".
+        let spokenEdit: String
     }
 
-    /// Normal, then each profile. Empty when there are no profiles.
+    /// Normal, then each profile.
     let rows: [Row]
 
-    /// The id selected in "Use": the profile that is on.
-    let selection: Profile.ID
-
-    /// "%@ is on"
-    let isOnLine: String
-
-    /// The line under it, if any (see ``ProfileBook/reason``).
-    let reason: String?
-
-    /// Whether the tip about the Ice icon's menu shows.
-    let showsTip: Bool
+    /// The text under the list: what a profile is while Normal is the only one, otherwise the tip
+    /// about the Ice icon's menu, if the icon is shown.
+    let footer: String?
 
     /// Whether "New Profile…" is enabled: the book isn't full.
     let canAddProfile: Bool
-
-    /// Whether to show "No profiles yet" in place of the Active Profile section and the rows.
-    var isEmpty: Bool {
-        rows.isEmpty
-    }
-
-    /// The entries of the "Use" picker.
-    var choices: [Choice] {
-        rows.map { Choice(id: $0.id, name: $0.name) }
-    }
 
     /// `listedItems` gives the rows Settings lists for a profile (see
     /// ``ProfileBook/listedItems(in:settings:discovered:hiddenByMacOS:pendingShown:)``), which
@@ -68,45 +49,41 @@ struct ProfilesPaneState: Equatable {
                     choices.filter { $0 == .invisible }.count
                 )
             }
-            return Row(id: profile.id, name: profile.displayName, detail: detail, isOn: profile.id == book.active)
+            let name = profile.displayName
+            let isOn = profile.id == book.active
+            return Row(
+                id: profile.id,
+                name: name,
+                detail: detail,
+                isOn: isOn,
+                spokenUse: isOn ? nil : "\(L("app.profiles.useThis")) \(name)",
+                spokenEdit: "\(L("app.profiles.edit")) \(name)"
+            )
         }
-        selection = book.active
-        isOnLine = String(format: L("app.profiles.isOn"), book.profile(book.active)?.displayName ?? "")
-        reason = switch book.reason {
-        case .usualChoices: L("app.profiles.normal.detail")
-        case .chosenByHand: L("app.profiles.reason.chosen")
-        case nil: nil
+        if !book.hasOtherProfiles {
+            footer = [L("app.profiles.empty.detail"), L("app.profiles.new.hint")].joinedSentences
+        } else {
+            footer = isIceIconShown ? L("app.profiles.tip") : nil
         }
-        showsTip = isIceIconShown && !rows.isEmpty
         canAddProfile = book.canAddProfile
     }
 }
 
-/// Why a profile is on.
-enum ProfileReason: Equatable, Sendable {
-    /// Nobody ever chose a profile, so Normal is on.
-    case usualChoices
-    case chosenByHand
-}
-
 extension ProfileBook {
-    /// Why the profile that is on is on, when this version can say. Nil in a book with rules,
-    /// which a later version made, and for a profile that came on without a choice.
-    var reason: ProfileReason? {
-        guard rules.isEmpty else {
-            return nil
-        }
-        if hasChosenByHand {
-            return .chosenByHand
-        }
-        return active == Profile.normalID ? .usualChoices : nil
+    /// Whether the profile that is on was chosen by hand, when this version can say. Not in a book
+    /// with rules, which a later version made.
+    var isChosenByHand: Bool {
+        rules.isEmpty && hasChosenByHand
     }
 
-    /// The profiles as the pane and the Ice menu list them: Normal first. None while Normal is
-    /// the only one.
+    /// Whether there is a profile besides Normal.
+    var hasOtherProfiles: Bool {
+        profiles.contains { !$0.isNormal }
+    }
+
+    /// The profiles as the pane and the Ice menu list them: Normal first.
     var listedProfiles: [Profile] {
-        let others = profiles.filter { !$0.isNormal }
-        return others.isEmpty ? [] : profiles.filter(\.isNormal) + others
+        profiles.filter(\.isNormal) + profiles.filter { !$0.isNormal }
     }
 }
 

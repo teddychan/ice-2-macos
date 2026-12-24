@@ -83,16 +83,12 @@
 "app.iceBar.keyedByName" = "macOS 不允许从 Ice Bar 显示这个 App";
 "app.backup.contents.addedApps" = "在“菜单栏项目”中添加的 App";
 "app.profiles.title" = "配置";
-"app.profiles.empty.title" = "还没有配置";
 "app.profiles.empty.detail" = "配置会保存一组“显示”“隐藏”和“不可见”设置，以及图标的顺序。你可以为工作、演示或电池电量低时各建一个，需要时切换。";
 "app.profiles.new" = "新建配置…";
 "app.profiles.new.hint" = "新配置会从你当前设置的副本开始。";
-"app.profiles.active" = "当前配置";
-"app.profiles.use" = "使用";
+"app.profiles.useThis" = "使用这个";
 "app.profiles.automatic" = "自动";
 "app.profiles.normal" = "默认";
-"app.profiles.isOn" = "正在使用“%@”";
-"app.profiles.reason.chosen" = "由你选择。";
 "app.profiles.normal.detail" = "你平时的设置";
 "app.profiles.tip" = "提示：右键点按 Ice 图标，无需打开设置即可切换。";
 "app.profiles.counts" = "隐藏 %d 个，不可见 %d 个";

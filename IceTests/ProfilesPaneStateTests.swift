@@ -81,12 +81,31 @@ struct ProfilesPaneStateTests {
         #expect(state(book(choice: .profile("travel"))).rows.filter(\.isOn).map(\.id) == ["travel"])
     }
 
-    @Test func theUsePickerListsNormalAndTheProfilesWithTheOneThatIsOnSelected() {
-        let state = state(book(choice: .profile("work"), hasChosenByHand: true))
-        #expect(state.choices.map(\.id) == [normal, "work", "travel"])
-        #expect(state.choices.map(\.name) == ["Default", "Work", "Travel 100%"])
-        #expect(state.selection == "work")
-        #expect(state.isOnLine == "Work is on")
+    @Test func everyProfileButTheOneThatIsOnOffersUseThis() {
+        #expect(state(book()).rows.filter { $0.spokenUse != nil }.map(\.id) == ["work", "travel"])
+        #expect(state(book(choice: .profile("work"))).rows.filter { $0.spokenUse != nil }.map(\.id) == [normal, "travel"])
+    }
+
+    @Test func voiceOverHearsWhoseButtonItIs() {
+        let rows = state(book()).rows
+        #expect(rows.map(\.spokenUse) == [nil, "Use this Work", "Use this Travel 100%"])
+        #expect(rows.map(\.spokenEdit) == ["Edit… Default", "Edit… Work", "Edit… Travel 100%"])
+    }
+
+    @Test func defaultIsListedAndOnWhenItIsTheOnlyProfile() {
+        for book in [ProfileBook(liveSet: IceSettings()), afterDeletingTheOnlyOther()] {
+            let rows = state(book).rows
+            #expect(rows.map(\.id) == [normal])
+            #expect(rows.map(\.name) == ["Default"])
+            #expect(rows.map(\.detail) == ["Your usual choices"])
+            #expect(rows.map(\.isOn) == [true])
+        }
+    }
+
+    private func afterDeletingTheOnlyOther() -> ProfileBook {
+        var book = ProfileBook(profiles: [Profile(id: "work", name: "Work", set: ProfileSet())], choice: .profile("work"))
+        book.delete("work")
+        return book
     }
 
     @Test func normalIsShownInTheCurrentLanguage() {
@@ -97,51 +116,37 @@ struct ProfilesPaneStateTests {
         #expect(state.rows.first?.name == "По умолчанию")
     }
 
-    // MARK: The reason line
+    // MARK: Under the list
 
-    @Test func theReasonIsYourUsualChoicesUntilAFirstChoiceWasMadeByHand() {
-        var book = book()
-        #expect(state(book).reason == "Your usual choices")
-        book.choose("work")
-        #expect(state(book).reason == "You chose it.")
-        book.choose(normal)
-        #expect(state(book).reason == "You chose it.")
+    @Test func withDefaultAloneTheTextUnderTheListSaysWhatAProfileIs() {
+        let book = ProfileBook(liveSet: IceSettings())
+        for isIceIconShown in [true, false] {
+            #expect(state(book, isIceIconShown: isIceIconShown).footer == """
+            A profile is a saved set of Show, Hide and Invisible choices, and an icon order. \
+            Make one for work, for presenting or for a low battery, and switch when you need it. \
+            A new profile starts as a copy of the choices you have now.
+            """)
+        }
     }
 
-    @Test func aProfileNobodyChoseHasNoReason() {
-        // Left on when the last rule went: neither the usual choices nor chosen.
-        #expect(state(book(choice: .profile("work"))).reason == nil)
-    }
-
-    // MARK: The tip and the empty state
-
-    @Test func theTipShowsOnlyWhileTheIceIconIsShown() {
-        #expect(state(book()).showsTip)
-        #expect(!state(book(), isIceIconShown: false).showsTip)
-    }
-
-    @Test func withNoProfilesThePaneIsEmpty() {
-        let state = state(ProfileBook(liveSet: IceSettings()))
-        #expect(state.isEmpty)
-        #expect(state.rows.isEmpty)
-        #expect(!state.showsTip, "it belongs to the Active Profile section, which isn't there")
-        #expect(!self.state(book()).isEmpty)
+    @Test func withMoreProfilesItIsTheTipWhileTheIceIconIsShown() {
+        #expect(state(book()).footer == "Tip: Right-click the Ice icon to switch without opening Settings.")
+        #expect(state(book(), isIceIconShown: false).footer == nil)
     }
 
     // MARK: A later version's book
 
-    @Test func aBookWithRulesOrAutomaticShowsTheProfileThatIsOnWithNoReason() {
+    @Test func aBookWithRulesOrAutomaticMarksTheProfileThatIsOnAndNothingElse() {
         let rules = [rule("r1", uses: "travel")]
-        let automatic = state(book(choice: .automatic, active: "travel", hasChosenByHand: true, rules: rules))
-        #expect(automatic.choices.map(\.id) == [normal, "work", "travel"], "Automatic is not offered")
-        #expect(automatic.selection == "travel")
-        #expect(automatic.isOnLine == "Travel 100% is on")
-        #expect(automatic.reason == nil)
-        #expect(automatic.rows.filter(\.isOn).map(\.id) == ["travel"])
-
-        let byHand = state(book(choice: .profile("work"), hasChosenByHand: true, rules: rules))
-        #expect(byHand.selection == "work")
-        #expect(byHand.reason == nil)
+        for (book, active) in [
+            (book(choice: .automatic, active: "travel", hasChosenByHand: true, rules: rules), "travel"),
+            (book(choice: .profile("work"), hasChosenByHand: true, rules: rules), "work"),
+        ] {
+            let rows = state(book).rows
+            #expect(rows.map(\.id) == [normal, "work", "travel"], "Automatic is not listed")
+            #expect(rows.filter(\.isOn).map(\.id) == [active])
+            #expect(rows.filter { $0.spokenUse == nil }.map(\.id) == [active])
+        }
     }
 
     // MARK: The delete sheet
