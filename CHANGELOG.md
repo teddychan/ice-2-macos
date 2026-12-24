@@ -13,8 +13,8 @@
 - **An app that macOS can't verify comes back when you set it from Hide to Show.** Before, its icon
   could stay missing until you restarted Ice 2 or the app. With automatic pausing on, switching
   quickly from Hide to Show brings the icon back, and the app's row in Settings always matches what
-  Ice 2 remembers about it. After a launch, Ice 2 no longer waits up to 15 seconds to look for such
-  apps ([#276](https://github.com/teddychan/ice-2-macos/issues/276)).
+  Ice 2 remembers about it. Ice 2 now looks for such apps sooner after a launch
+  ([#276](https://github.com/teddychan/ice-2-macos/issues/276)).
 - **The Ice Bar closes when Mission Control or App Exposé opens.** It stays closed until you open it
   again.
 
