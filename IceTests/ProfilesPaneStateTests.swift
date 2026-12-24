@@ -1,0 +1,240 @@
+//
+//  ProfilesPaneStateTests.swift
+//  IceTests
+//
+
+import DragonKit
+import Foundation
+import Testing
+@testable import Ice_2
+
+/// What the Profiles pane and the delete sheet show, worked out from the book.
+@MainActor
+struct ProfilesPaneStateTests {
+    private let normal = Profile.normalID
+    private let chat = "bundle:com.example.chat"
+    private let chatHelper = "bundle:com.example.chat.helper"
+
+    private func rule(_ id: String, uses profile: Profile.ID) -> ProfileRule {
+        ProfileRule(id: id, profile: profile, conditions: [.powerSource(.battery)])
+    }
+
+    /// Work, Normal and Travel, stored in that order.
+    private func book(
+        choice: ProfileChoice = .profile(Profile.normalID),
+        active: Profile.ID = Profile.normalID,
+        hasChosenByHand: Bool = false,
+        rules: [ProfileRule] = [],
+        noMatchProfile: Profile.ID = Profile.normalID
+    ) -> ProfileBook {
+        ProfileBook(
+            profiles: [
+                Profile(id: "work", name: "Work", set: ProfileSet(
+                    hidden: ["system:0", "system:1", "system:5", chat, chatHelper],
+                    invisible: ["system:5"],
+                    order: ["system:0", "system:1", "system:5", "system:6", chat]
+                )),
+                Profile(id: normal, name: "Normal", set: ProfileSet()),
+                Profile(id: "travel", name: "Travel 100%", set: ProfileSet(order: ["system:0"])),
+            ],
+            addedApps: ["com.example.chat": AddedApp(path: "/Applications/Chat.app", helpers: ["com.example.chat.helper"])],
+            choice: choice,
+            active: active,
+            hasChosenByHand: hasChosenByHand,
+            rules: rules,
+            noMatchProfile: noMatchProfile
+        )
+    }
+
+    private func state(_ book: ProfileBook, isIceIconShown: Bool = true) -> ProfilesPaneState {
+        withEnglish {
+            ProfilesPaneState(book: book, isIceIconShown: isIceIconShown) { id in
+                book.listedItems(in: id, settings: IceSettings(), discovered: [])
+            }
+        }
+    }
+
+    // MARK: Rows
+
+    @Test func normalIsFirstThenEachProfileWithItsCounts() {
+        let rows = state(book()).rows
+        #expect(rows.map(\.id) == [normal, "work", "travel"])
+        #expect(rows.map(\.name) == ["Normal", "Work", "Travel 100%"])
+        #expect(rows.map(\.detail) == ["Your usual choices", "3 hidden, 1 invisible", "0 hidden, 0 invisible"],
+                "Chat's helper is not a row, and the Invisible item is not also hidden")
+    }
+
+    @Test func onNowMarksTheProfileThatIsOn() {
+        #expect(state(book()).rows.filter(\.isOn).map(\.id) == [normal])
+        #expect(state(book(choice: .profile("travel"))).rows.filter(\.isOn).map(\.id) == ["travel"])
+    }
+
+    @Test func theUsePickerListsNormalAndTheProfilesWithTheOneThatIsOnSelected() {
+        let state = state(book(choice: .profile("work"), hasChosenByHand: true))
+        #expect(state.choices.map(\.id) == [normal, "work", "travel"])
+        #expect(state.choices.map(\.name) == ["Normal", "Work", "Travel 100%"])
+        #expect(state.selection == "work")
+        #expect(state.isOnLine == "Work is on")
+    }
+
+    @Test func normalIsShownInTheCurrentLanguage() {
+        let book = book()
+        let state = LocalizationManager.shared.withLanguage(.ru) {
+            ProfilesPaneState(book: book, isIceIconShown: true) { _ in [] }
+        }
+        #expect(state.rows.first?.name == "Обычный")
+    }
+
+    // MARK: The reason line
+
+    @Test func theReasonIsYourUsualChoicesUntilAFirstChoiceWasMadeByHand() {
+        var book = book()
+        #expect(state(book).reason == "Your usual choices")
+        book.choose("work")
+        #expect(state(book).reason == "You chose it.")
+        book.choose(normal)
+        #expect(state(book).reason == "You chose it.")
+    }
+
+    @Test func aProfileNobodyChoseHasNoReason() {
+        // Left on when the last rule went: neither the usual choices nor chosen.
+        #expect(state(book(choice: .profile("work"))).reason == nil)
+    }
+
+    // MARK: The tip and the empty state
+
+    @Test func theTipShowsOnlyWhileTheIceIconIsShown() {
+        #expect(state(book()).showsTip)
+        #expect(!state(book(), isIceIconShown: false).showsTip)
+    }
+
+    @Test func withNoProfilesThePaneIsEmpty() {
+        let state = state(ProfileBook(liveSet: IceSettings()))
+        #expect(state.isEmpty)
+        #expect(state.rows.isEmpty)
+        #expect(!state.showsTip, "it belongs to the Active Profile section, which isn't there")
+        #expect(!self.state(book()).isEmpty)
+    }
+
+    // MARK: A later version's book
+
+    @Test func aBookWithRulesOrAutomaticShowsTheProfileThatIsOnWithNoReason() {
+        let rules = [rule("r1", uses: "travel")]
+        let automatic = state(book(choice: .automatic, active: "travel", hasChosenByHand: true, rules: rules))
+        #expect(automatic.choices.map(\.id) == [normal, "work", "travel"], "Automatic is not offered")
+        #expect(automatic.selection == "travel")
+        #expect(automatic.isOnLine == "Travel 100% is on")
+        #expect(automatic.reason == nil)
+        #expect(automatic.rows.filter(\.isOn).map(\.id) == ["travel"])
+
+        let byHand = state(book(choice: .profile("work"), hasChosenByHand: true, rules: rules))
+        #expect(byHand.selection == "work")
+        #expect(byHand.reason == nil)
+    }
+
+    // MARK: The delete sheet
+
+    private func deletion(_ id: Profile.ID, from book: ProfileBook, automaticProfile: Profile.ID? = nil) -> ProfileDeletion? {
+        withEnglish { ProfileDeletion(of: id, in: book, automaticProfile: automaticProfile) }
+    }
+
+    @Test func deletingAProfileThatIsNotOnWithNoRulesSaysNothingMore() throws {
+        let sheet = try #require(deletion("work", from: book()))
+        #expect(sheet.title == "Delete “Work”?")
+        #expect(sheet.rules == nil)
+        #expect(sheet.lastProfile == nil)
+        #expect(sheet.noMatchBecomesNormal == nil)
+        #expect(sheet.switchesTo == nil)
+        #expect(sheet.next == normal)
+    }
+
+    @Test func normalOrAProfileThatIsGoneHasNoDeleteSheet() {
+        #expect(deletion(normal, from: book()) == nil)
+        #expect(deletion("gone", from: book()) == nil)
+    }
+
+    @Test func d1TheSheetCountsTheProfilesRulesAndNamesTheProfileOnNext() throws {
+        let rules = [rule("r1", uses: "work"), rule("r2", uses: "travel"), rule("r3", uses: "work")]
+        let book = book(choice: .automatic, active: "work", rules: rules)
+        let sheet = try #require(deletion("work", from: book, automaticProfile: "travel"))
+        #expect(sheet.rules == "Its 2 rules are deleted too.")
+        #expect(sheet.next == "travel")
+        #expect(sheet.switchesTo == "Work is on now. Ice 2 will switch to Travel 100%.")
+        #expect(sheet.noMatchBecomesNormal == nil)
+        #expect(sheet.lastProfile == nil)
+        // With no answer from the rules it is the "no rule matches" profile.
+        #expect(deletion("work", from: book)?.switchesTo == "Work is on now. Ice 2 will switch to Normal.")
+    }
+
+    @Test func d2TheSheetSaysWhenNormalTakesOverWhenNoRuleMatches() throws {
+        let sheet = try #require(deletion("work", from: book(rules: [rule("r1", uses: "travel")], noMatchProfile: "work")))
+        #expect(sheet.noMatchBecomesNormal == "When no rule matches, Ice 2 will use Normal instead.")
+        #expect(sheet.rules == nil)
+        #expect(sheet.switchesTo == nil)
+    }
+
+    @Test func theNoRuleMatchesLineNeedsRulesThatStay() {
+        #expect(deletion("work", from: book(noMatchProfile: "work"))?.noMatchBecomesNormal == nil)
+        let onlyItsOwn = book(rules: [rule("r1", uses: "work")], noMatchProfile: "work")
+        #expect(deletion("work", from: onlyItsOwn)?.noMatchBecomesNormal == nil)
+        #expect(deletion("work", from: onlyItsOwn)?.rules == "Its 1 rule is deleted too.")
+    }
+
+    @Test func d3DeletingTheHandChoiceNamesNormalOrWhatTheRulesAskFor() {
+        #expect(deletion("work", from: book(choice: .profile("work"), hasChosenByHand: true))?.switchesTo
+            == "Work is on now. Ice 2 will switch to Normal.")
+        let withRules = book(choice: .profile("work"), rules: [rule("r1", uses: "travel")])
+        #expect(deletion("work", from: withRules, automaticProfile: "travel")?.switchesTo
+            == "Work is on now. Ice 2 will switch to Travel 100%.")
+    }
+
+    @Test func d4WhenTheLastRuleGoesTheNoRuleMatchesProfileIsOnNext() {
+        let book = book(choice: .automatic, active: "work", rules: [rule("r1", uses: "work")], noMatchProfile: "travel")
+        #expect(deletion("work", from: book)?.next == "travel")
+        #expect(deletion("work", from: book)?.switchesTo == "Work is on now. Ice 2 will switch to Travel 100%.")
+    }
+
+    @Test func d5DeletingTheLastProfileSaysThatTheOtherRulesGoToo() throws {
+        let work = Profile(id: "work", name: "Work", set: ProfileSet())
+        let rules = [rule("r1", uses: normal), rule("r2", uses: "work")]
+        let last = ProfileBook(profiles: [work], choice: .automatic, active: "work", rules: rules, noMatchProfile: "work")
+        let sheet = try #require(deletion("work", from: last))
+        #expect(sheet.lastProfile == "No profiles are left, so your other rules are deleted too.")
+        #expect(sheet.rules == "Its 1 rule is deleted too.")
+        #expect(sheet.noMatchBecomesNormal == nil)
+        #expect(sheet.next == normal)
+        #expect(sheet.switchesTo == "Work is on now. Ice 2 will switch to Normal.")
+
+        let noOthers = ProfileBook(profiles: [work], rules: [rule("r2", uses: "work")])
+        #expect(deletion("work", from: noOthers)?.lastProfile == nil)
+        #expect(deletion("work", from: ProfileBook(profiles: [work]))?.lastProfile == nil)
+    }
+
+    // MARK: Count forms
+
+    private func ruleLine(_ count: Int, in language: DragonLanguage) -> String? {
+        let book = book(rules: (1...count).map { rule("r\($0)", uses: "work") })
+        return LocalizationManager.shared.withLanguage(language) { ProfileDeletion(of: "work", in: book)?.rules }
+    }
+
+    @Test func russianHasThreeCountForms() {
+        for count in [1, 21, 31, 101] {
+            #expect(ruleLine(count, in: .ru)?.contains("удалено \(count) правило ") == true)
+        }
+        for count in [2, 3, 4, 22, 24] {
+            #expect(ruleLine(count, in: .ru)?.contains("удалены \(count) правила ") == true)
+        }
+        for count in [5, 10, 11, 12, 13, 14, 20, 25, 111, 112] {
+            #expect(ruleLine(count, in: .ru)?.contains("удалено \(count) правил ") == true)
+        }
+    }
+
+    @Test func otherLanguagesHaveAFormForOneAndOneForTheRest() {
+        #expect(ruleLine(1, in: .en) == "Its 1 rule is deleted too.")
+        for count in [2, 5, 21] {
+            #expect(ruleLine(count, in: .en) == "Its \(count) rules are deleted too.")
+        }
+        #expect(ruleLine(1, in: .fr)?.hasPrefix("1 règle ") == true)
+        #expect(ruleLine(21, in: .fr)?.hasPrefix("21 règles ") == true)
+    }
+}
