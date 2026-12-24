@@ -454,13 +454,6 @@ struct PauseForAppsMacOSHidesTests {
 struct MenuBarControllerAppMacOSHidesTests {
     private let bundle = "com.apple.dock"
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     /// Bluetooth is set to Hide. The app's icon is on screen only while Ice holds no assertion.
     private func make(
         _ suite: String,
@@ -854,10 +847,7 @@ struct MenuBarControllerAssertionTests {
         controller.synchronize()
         #expect(agent.held == [1, 2], "the older one hides until the newer one does")
 
-        let deadline = ContinuousClock.now + .seconds(15)
-        while !agent.held.isEmpty, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await waitUntil { agent.held.isEmpty }
         #expect(agent.held.isEmpty)
         #expect(controller.errorMessage != nil)
         agent.answers.forEach { $0(nil) }
@@ -1210,13 +1200,6 @@ struct MenuBarControllerLifecycleTests {
         return model
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     @Test func hidingWaitsForACompleteSettledReadAtStartup() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
@@ -1545,13 +1528,6 @@ struct MenuBarControllerStopAndBackoffTests {
         return model
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     /// Hides once and lets the fake confirm it.
     private func hide(_ controller: MenuBarController, _ agent: FakeMenuBarAgent) async throws {
         let before = agent.count("activate")
@@ -1761,13 +1737,6 @@ struct MenuBarControllerStopAndBackoffTests {
 /// (#266), a few times and for about a second at most, with MenuBarAgent faked.
 @MainActor
 struct MenuBarControllerReadRetryTests {
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     /// A controller hiding Bluetooth, settled.
     private func hiding(
         _ suite: String,
@@ -2264,10 +2233,7 @@ struct MenuBarAgentFailedReadTests {
         agent.confirmsActivations = true
         let controller = MenuBarController(model: model, client: agent.client(recheck: .seconds(30)))
         await controller.refresh()
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !(agent.isHiding && controller.isHidingSettled), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { agent.isHiding && controller.isHidingSettled }
         #expect(agent.isHiding)
         let before = agent.count("read")
         nonisolated(unsafe) let tree = tree
@@ -2672,13 +2638,6 @@ struct MenuBarControllerNewcomerTests {
         bundle: "com.example.helper",
         process: MacOSHiddenApps.Process(pid: 99_001, launched: Date(timeIntervalSinceNow: -60))
     )
-
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
 
     /// Two hidden items, so revealing one still hides the other; hiding confirmed and settled.
     private func hiding(
@@ -3103,13 +3062,6 @@ struct MenuBarControllerCameraTests {
         return model
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     @Test func aCameraInUsePausesHidingAndSaysWhyUntilItTurnsOff() async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
@@ -3219,25 +3171,19 @@ struct MenuBarControllerRevealHoldTests {
         /// Whether a popover the press opened is on screen.
         var isOpen = true
 
+        /// The controller keeps the fake: its wait can still poll after a test that failed has ended.
         func attach(to controller: MenuBarController) {
-            controller.revealPress = { [unowned self] _ in
+            controller.revealPress = { [self] _ in
                 presses += 1
                 return owner
             }
-            controller.revealWindows = { [unowned self] onScreenOnly in
+            controller.revealWindows = { [self] onScreenOnly in
                 guard onScreenOnly else {
                     return []
                 }
                 polls += 1
                 return isOpen ? [RevealHold.Window(number: 77, owner: owner, layer: 3)] : []
             }
-        }
-    }
-
-    private func waitUntil(within limit: Duration = .seconds(3), _ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + limit
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
         }
     }
 
@@ -3330,7 +3276,7 @@ struct MenuBarControllerRevealHoldTests {
             }
             event.yield(deadline <= .now + .milliseconds(1500) ? "searching" : "no deadline")
             // Well past the reveal's own 1.5 s: only the cancellation can end it in time.
-            let limit = ContinuousClock.now + .seconds(10)
+            let limit = ContinuousClock.now + testTimeLimit
             while !isCancelled(), ContinuousClock.now < limit {
                 usleep(1000)
             }
@@ -3392,7 +3338,7 @@ struct MenuBarControllerRevealHoldTests {
             gate.withLock {
                 started += 1
                 pressDeadline = deadline
-                let limit = Date(timeIntervalSinceNow: 10)
+                let limit = Date(timeIntervalSinceNow: testTimeLimit / .seconds(1))
                 while isHeld, gate.wait(until: limit) {}
                 wereCanceled.append(isCancelled())
             }
@@ -3445,7 +3391,7 @@ struct MenuBarControllerRevealHoldTests {
         controller.reveal(bluetooth)
         await waitUntil { hung.startedCount == 1 }
         #expect(controller.revealingForTesting == bluetooth.id)
-        await waitUntil(within: .seconds(8)) { controller.revealingForTesting == nil }
+        await waitUntil { controller.revealingForTesting == nil }
         #expect(controller.revealingForTesting == nil, "the item hides again with the press still out")
         #expect(MenuBarController.pressAnswerGrace == .milliseconds(500))
         #expect(try #require(hung.deadline) + .milliseconds(500) <= .now, "but not before the grace time is over")
@@ -3484,7 +3430,7 @@ struct MenuBarControllerRevealHoldTests {
         controller.revealPress = nil
         await controller.refresh()
         controller.reveal(bluetooth)
-        await waitUntil(within: .seconds(8)) { fake.polls > 0 }
+        await waitUntil { fake.polls > 0 }
         #expect(fake.polls > 0, "its menu is waited for")
         #expect(controller.revealingForTesting == bluetooth.id)
         controller.quit()
@@ -3503,7 +3449,7 @@ struct MenuBarControllerRevealHoldTests {
         }
         controller.reveal(battery)
         #expect(controller.revealingForTesting == battery.id)
-        await waitUntil(within: .seconds(8)) { controller.revealingForTesting == nil }
+        await waitUntil { controller.revealingForTesting == nil }
         #expect(controller.revealingForTesting == nil, "given up on")
         #expect(hung.otherCount == 0, "and never pressed")
         #expect(fake.polls == 0)

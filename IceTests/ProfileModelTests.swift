@@ -69,15 +69,6 @@ final class ProfileModelTests {
         #expect(start.unwritten.isEmpty, sourceLocation: sourceLocation)
     }
 
-    /// A minute, though what these tests wait for takes milliseconds: it runs on the main actor,
-    /// which the tests running beside them can hold for seconds on a loaded Mac.
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(60)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     // MARK: Switching
 
     @Test func choosingAProfileTurnsItOnAndIsSaved() {

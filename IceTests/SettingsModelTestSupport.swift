@@ -3,7 +3,22 @@
 //  IceTests
 //
 
+import Foundation
 @testable import Ice_2
+
+/// How long a test waits for something that is due within milliseconds. All tests start at once, and
+/// on a Mac with few cores they take every place the shared queues have, so a menu bar read or a task
+/// can wait for many seconds before it begins. A wait ends as soon as it can, so this costs nothing.
+let testTimeLimit: Duration = .seconds(60)
+
+/// Waits until `condition` holds, for ``testTimeLimit`` at most. The test checks the condition after.
+@MainActor
+func waitUntil(_ condition: () -> Bool) async {
+    let deadline = ContinuousClock.now + testTimeLimit
+    while !condition(), ContinuousClock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
 
 /// Choices for the profile that is on. The app has no such functions: a change there always names
 /// the profile whose rows were on screen.

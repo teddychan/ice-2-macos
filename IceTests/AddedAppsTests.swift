@@ -651,13 +651,6 @@ struct AddedAppStatusTests {
         SettingsModel(suiteName: suite, legacyDefaults: try #require(UserDefaults(suiteName: suite)))
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     /// Finding 3: the row reads no disk; the check off the main actor says the app is gone.
     @Test func anAppThatIsNowhereIsNotFoundOnceTheDiskCheckRan() async throws {
         let (_, suite) = ScratchDefaults.make(label: "AddedApps")
@@ -899,7 +892,7 @@ struct AddAppRequestTests {
         let log = Lines()
         let sheet = Task { @MainActor in
             // Stands in for the sheet: takes the pick and starts its Add, which stalls.
-            guard await DebugLaunchRoute.wait(timeout: .seconds(5), until: { requests.pick != nil }), let pick = requests.pick else {
+            guard await DebugLaunchRoute.wait(timeout: testTimeLimit, until: { requests.pick != nil }), let pick = requests.pick else {
                 return
             }
             requests.pick = nil
@@ -915,7 +908,7 @@ struct AddAppRequestTests {
             switch route {
             case let .addApp(path, visibility):
                 let pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: path), visibility: visibility)
-                let taken = await requests.submit(pick, timeout: .seconds(5))
+                let taken = await requests.submit(pick, timeout: testTimeLimit)
                 log.all.append("taken \(taken)")
             default:
                 log.all.append("next route")
@@ -924,12 +917,12 @@ struct AddAppRequestTests {
 
         queue.enqueue(.addApp(path: "/Volumes/Stalled/App.app", visibility: .hide))
         queue.enqueue(.openIceBar)
-        let started = await DebugLaunchRoute.wait(timeout: .seconds(5)) { log.started }
+        let started = await DebugLaunchRoute.wait(timeout: testTimeLimit) { log.started }
         #expect(started)
         await settle()
         #expect(log.all.isEmpty, "the route waits while the pick is resolving")
         request.cancel()   // the sheet closes
-        let advanced = await DebugLaunchRoute.wait(timeout: .seconds(5)) { !queue.isRunning }
+        let advanced = await DebugLaunchRoute.wait(timeout: testTimeLimit) { !queue.isRunning }
         #expect(advanced)
         gate.open()
         await settle()
@@ -1051,13 +1044,6 @@ struct AddedRowGenerationTests {
         model.update(discovered: [])
         let target = model.settings.revealTarget(for: item, runningBundles: ["com.google.GeminiMacOS", "com.google.GeminiAppLauncher"])
         #expect(target.id == launcher.id)
-    }
-
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
     }
 
     /// Round 3: a helper that launched inside the app, outside the scanned helper folders, after

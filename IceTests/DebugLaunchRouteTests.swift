@@ -98,7 +98,7 @@ struct DebugLaunchRouteTests {
             switch route {
             case let .addApp(path, visibility):
                 let pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: path), visibility: visibility)
-                let finished = await requests.submit(pick, timeout: .seconds(5))
+                let finished = await requests.submit(pick, timeout: testTimeLimit)
                 #expect(finished)
             case .openIceBar:
                 try? await Task.sleep(for: .milliseconds(60))
@@ -113,7 +113,7 @@ struct DebugLaunchRouteTests {
         queue.enqueue(.openIceBar)
         queue.enqueue(.reveal("Clock"))
 
-        let ended = await DebugLaunchRoute.wait(timeout: .seconds(10)) { !queue.isRunning }
+        let ended = await DebugLaunchRoute.wait(timeout: testTimeLimit) { !queue.isRunning }
         #expect(ended)
         #expect(recorder.log == [
             "start add A.app", "take A.app", "end add A.app",
@@ -143,7 +143,7 @@ struct DebugLaunchRouteTests {
         let pick = DebugAddAppRequests.Pick(url: URL(fileURLWithPath: "/Applications/Slow.app"), visibility: .hide)
         let sheet = Task { @MainActor in
             // Takes the pick at once; resolving it then outlasts the 100 ms take deadline.
-            let taken = await DebugLaunchRoute.wait(timeout: .seconds(5)) { requests.pick != nil }
+            let taken = await DebugLaunchRoute.wait(timeout: testTimeLimit) { requests.pick != nil }
             #expect(taken)
             requests.pick = nil
             try? await Task.sleep(for: .milliseconds(400))

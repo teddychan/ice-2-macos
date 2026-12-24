@@ -252,10 +252,12 @@ struct ProfileBookTests {
     }
 
     @Test func a201stProfileIsNotMade() {
-        var book = book()
-        while book.profiles.count < 200, book.canAddProfile {
-            _ = book.addProfile(named: "Another", reserved: reserved)
-        }
+        var book = ProfileBook(profiles: [Profile(id: "work", name: "Work", set: workSet)] + (3..<200).map { number in
+            Profile(id: "p\(number)", name: "Profile \(number)", set: ProfileSet())
+        })
+        #expect(book.profiles.count == 199, "Normal included")
+        let last = book.addProfile(named: "The last", reserved: reserved)
+        #expect(last != nil)
         #expect(book.profiles.count == 200)
         #expect(!book.canAddProfile)
         let full = book

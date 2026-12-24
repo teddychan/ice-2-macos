@@ -650,7 +650,8 @@ struct ProfileItemsTests {
         let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) / 1e9
 
         #expect(book.profiles.allSatisfy { $0.set.order.last == items.last?.id })
-        #expect(seconds < 1.5)
+        // GitHub's runner needs 1.9. Working the owners out again for each item took 11 here.
+        #expect(seconds < 5)
     }
 
     /// Timed by the processor time of this thread, so other work on the Mac doesn't count.

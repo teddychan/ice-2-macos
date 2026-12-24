@@ -98,13 +98,6 @@ struct MissionControlWatchTests {
         return watch
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     @Test func readsAtMostFourTimesASecond() {
         #expect(MissionControlWatch.interval >= 0.25)
     }
