@@ -71,6 +71,10 @@ only the choices of the profile that was on.
 
 - **“Pause hiding while an app macOS can't show is running” and “Forget”.** They are no longer needed.
 
+### Internal
+
+Updated to DragonKit 4.7.0, the shared toolkit behind Settings and Backup & Restore.
+
 ## 3.3.2 - 2026-12-24
 
 ### Fixed
