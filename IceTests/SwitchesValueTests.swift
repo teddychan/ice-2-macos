@@ -44,7 +44,7 @@ struct SwitchesValueTests {
 
     @Test func matchesOnlyForCertain() throws {
         let path: [String: Any] = ["path": ["_0": "/x"]]
-        let list = try #require(list(
+        let switches = try #require(list(
             switchKey("a"), switchEntry("a", programs: ["a.helper", "shared", "own.entry"]),
             switchKey("b"), switchEntry("b", programs: ["shared", "in.path"]),
             switchKey("own.entry"), switchEntry("own.entry"),
@@ -53,18 +53,18 @@ struct SwitchesValueTests {
             switchKey("none"), ["location": switchKey("none")],
             path, ["isAllowed": true, "menuItemLocations": [switchKey("in.path"), switchKey("only.path")]] as [String: Any]
         ))
-        #expect(list.entry(for: "a") == "a")
-        #expect(list.entry(for: "a.helper") == "a")
-        #expect(list.entry(for: "own.entry") == "own.entry")
+        #expect(switches.entry(for: "a") == "a")
+        #expect(switches.entry(for: "a.helper") == "a")
+        #expect(switches.entry(for: "own.entry") == "own.entry")
         for app in ["shared", "twice", "number", "number.helper", "none", "in.path", "only.path", "unknown"] {
-            #expect(list.entry(for: app) == nil, "\(app)")
+            #expect(switches.entry(for: app) == nil, "\(app)")
         }
-        #expect(list.helpers == ["a.helper": "a"])
-        #expect(list.status(of: "a") == .on)
-        #expect(list.status(of: "unknown") == .gone)
-        #expect(list.status(of: "twice") == .unclear)
-        #expect(list.status(of: "number") == .unclear)
-        #expect(PlistValue.same(list.setting(["twice": false, "number": false, "none": false]).list, list.list))
+        #expect(switches.helpers == ["a.helper": "a"])
+        #expect(switches.status(of: "a") == .on)
+        #expect(switches.status(of: "unknown") == .gone)
+        #expect(switches.status(of: "twice") == .unclear)
+        #expect(switches.status(of: "number") == .unclear)
+        #expect(PlistValue.same(switches.setting(["twice": false, "number": false, "none": false]).list, switches.list))
     }
 
     // MARK: macOS items
