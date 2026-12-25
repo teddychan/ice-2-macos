@@ -249,6 +249,13 @@ final class MenuBarController {
         guard !isStopped else {
             return
         }
+        // A pre-sleep failure streak can otherwise delay hiding for up to five minutes
+        // or exhaust the rechecks for the new baseline. Give each wake a fresh attempt.
+        if isSuspendedForSleep {
+            failedReads = 0
+            failuresWhileHiding = 0
+            hideNotBefore = nil
+        }
         isSuspendedForSleep = false
         macOSHiddenApps.requireBaseline()
         restore()

@@ -1681,7 +1681,8 @@ struct MenuBarControllerStopAndBackoffTests {
         controller.quit()
     }
 
-    @Test func hidingResumesOnceTheBackoffRunsOut() async throws {
+    @Test(arguments: [false, true])
+    func hidingResumesAfterBackoffOrSleep(sleepDuringBackoff: Bool) async throws {
         let (_, suite) = ScratchDefaults.make(label: "MenuBar")
         defer { ScratchDefaults.destroy(suite) }
         let agent = FakeMenuBarAgent([FakeMenuBarAgent.complete])
@@ -1713,11 +1714,18 @@ struct MenuBarControllerStopAndBackoffTests {
         await controller.refresh()
         #expect(agent.isShowingEverything, "still backing off")
 
-        // ...and the first read after it hides again.
-        now += .seconds(2)
-        await controller.refresh()
+        let beforeRecovery = agent.count("read")
+        if sleepDuringBackoff {
+            // Keep the clock frozen. Wake needs a fresh baseline but no stale cooldown.
+            controller.sleep()
+            controller.wake()
+        } else {
+            now += .seconds(2)
+            await controller.refresh()
+        }
         await waitUntil(isHiding)
-        #expect(isHiding(), "the cooldown ran out")
+        #expect(isHiding())
+        #expect(agent.count("read") > beforeRecovery)
         controller.quit()
     }
 
