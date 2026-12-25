@@ -7,43 +7,11 @@ import AppKit
 import DragonKit
 import SwiftUI
 
-/// Icons or List. Remembered on this Mac, and not part of a profile or a backup.
-enum StripsDisplay: String, CaseIterable {
-    case icons
-    case list
-
-    static let key = "MenuBarItemsDisplay"
-
-    @MainActor var title: String { L("app.strips.\(rawValue)") }
-}
-
-/// The section's title with the switch between Icons and List, for the section's header.
-struct MenuBarStripsHeader: View {
-    @AppStorage(StripsDisplay.key) private var display = StripsDisplay.icons
-
-    var body: some View {
-        HStack {
-            Text(L("app.general.items"))
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            Picker(L("app.general.items"), selection: $display) {
-                ForEach(StripsDisplay.allCases, id: \.self) { display in
-                    Text(display.title).tag(display)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-        }
-    }
-}
-
-/// The menu bar items of one profile as three strips, or as a list. Its parts are rows of the form
-/// section it stands in, under a ``MenuBarStripsHeader``.
+/// The menu bar items of one profile as three strips. Its parts are rows of the form section it
+/// stands in.
 struct MenuBarStripsView: View {
     let content: StripsContent
     let actions: StripsActions
-    @AppStorage(StripsDisplay.key) private var display = StripsDisplay.icons
     /// The id of the icon the line under the strips is for.
     @State var selected: String?
 
@@ -51,13 +19,8 @@ struct MenuBarStripsView: View {
         if let notice = content.notice {
             StripsNoticeRow(notice: notice, actions: actions)
         }
-        switch display {
-        case .icons:
-            StripsIcons(content: content, actions: actions, selected: $selected)
-            StripSelectionLine(content: content, actions: actions, selected: selected)
-        case .list:
-            StripsList(content: content, actions: actions)
-        }
+        StripsIcons(content: content, actions: actions, selected: $selected)
+        StripSelectionLine(content: content, actions: actions, selected: selected)
     }
 }
 
@@ -72,7 +35,7 @@ private struct StripSelectionLine: View {
     var body: some View {
         Group {
             if let item = selected.flatMap({ content[$0] }) {
-                line(StripCommands(item: item, content: content, actions: actions, inList: false))
+                line(StripCommands(item: item, content: content, actions: actions))
             } else {
                 Text(L("app.strips.hint"))
                     .foregroundStyle(.secondary)
@@ -485,7 +448,7 @@ private struct StripsIcons: View {
     // MARK: Selecting and keys
 
     private func commands(_ item: StripItem) -> StripCommands {
-        StripCommands(item: item, content: content, actions: actions, inList: false)
+        StripCommands(item: item, content: content, actions: actions)
     }
 
     private func selectedItem(in place: StripPlace) -> StripItem? {

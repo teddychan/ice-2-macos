@@ -44,7 +44,7 @@ enum StripMark: Equatable, Sendable {
     case didNotMove(rightOf: String?)
 }
 
-/// One icon in a strip, or one row in the list.
+/// One icon in a strip.
 struct StripItem: Identifiable, Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case item(MenuBarItem)
@@ -126,13 +126,11 @@ struct StripItem: Identifiable, Equatable, Sendable {
 enum StripsNotice: Equatable, Sendable {
     /// The order file isn't chosen: "Change the order in the menu bar too", with Allow….
     case orderNotAllowed
-    /// The menu bar has another order now. `profile` is the name of the profile that is on.
-    case movedElsewhere(profile: String)
     case menuBarFull
     case iceIconOff
 }
 
-/// One change made in the strips or the list. It names items, never positions, so it still means
+/// One change made in the strips. It names items, never positions, so it still means
 /// the same when the list changed before it is applied.
 struct StripsChange: Equatable, Sendable {
     let profile: Profile.ID
@@ -143,7 +141,7 @@ struct StripsChange: Equatable, Sendable {
     var move: ProfileMove?
 }
 
-/// What the strips and the list show, for one profile. A value: each change gives new content.
+/// What the strips show, for one profile. A value: each change gives new content.
 struct StripsContent: Equatable, Sendable {
     let profile: Profile.ID
     /// Every item but the clock and Control Center, in the profile's order.
@@ -212,9 +210,9 @@ extension StripsContent {
 
 extension StripsContent {
     enum Step: Equatable, Sendable {
-        /// Left in a strip, up in the list.
+        /// Left.
         case back
-        /// Right in a strip, down in the list.
+        /// Right.
         case forward
     }
 
@@ -267,22 +265,7 @@ extension StripsContent {
         return after.position(of: id).map { $0.place - 1 }
     }
 
-    /// Dropping an item onto another one: it takes that one's place.
-    func dropping(_ id: String, onto target: String) -> StripsChange? {
-        guard id != target, let item = items.first(where: { $0.id == id }), let other = self[target] else {
-            return nil
-        }
-        let strip = items(in: other.place)
-        // The clock and Control Center end the strip.
-        guard let to = strip.firstIndex(where: { $0.id == target }) else {
-            return dropping(id, in: other.place, at: strip.count)
-        }
-        // Without the item, everything after it is one place further left, so its old index means
-        // "after the target" when it comes from the left, and "before it" otherwise.
-        return dropping(item.id, in: other.place, at: to)
-    }
-
-    /// Move Left and Move Right, or Move Up and Move Down in the list. Nil at that end.
+    /// Move Left and Move Right. Nil at that end.
     func stepping(_ id: String, _ step: Step) -> StripsChange? {
         guard let item = self[id], let position = position(of: id) else {
             return nil
@@ -330,6 +313,4 @@ struct StripsActions {
     var allow: (() -> Void)?
     /// Try Again, for an icon macOS didn't move. Nil leaves the button out.
     var tryAgain: (() -> Void)?
-    var keepNewOrder: () -> Void = {}
-    var useProfileOrder: () -> Void = {}
 }

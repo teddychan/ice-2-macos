@@ -32,8 +32,8 @@ struct ProfileDraft: Equatable, Sendable {
 
     // As it was when the sheet opened, to tell what was changed in it.
     private let originalName: String
-    private let originalPlaces: [String]
-    private let originalSet: ProfileSet
+    private var originalPlaces: [String]
+    private var originalSet: ProfileSet
     /// The profile the choices come from: the one edited, or the one that was on.
     private let source: Profile.ID
 
@@ -158,7 +158,28 @@ extension ProfileDraft {
         places = arrangement
     }
 
-    /// Applies a change made in the strips or the list.
+    /// Takes the order the profile has in `book` now, because an icon moved in the menu bar changes
+    /// it while the sheet is open. Not when something was rearranged in the sheet: that wins.
+    mutating func followOrder(in book: ProfileBook) {
+        guard places == originalPlaces, let order = book.profile(source)?.set.order else {
+            return
+        }
+        let ice = SettingsModel.iceIconID
+        if order.contains(ice), !set.order.contains(ice) {
+            set.order.append(ice)
+            originalSet.order.append(ice)
+        }
+        let ranks = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        // A row stands at its own app's place, and at its helper's only when it has none.
+        let rank = { [groups] (id: String) in ranks[id] ?? groups.members(of: id).compactMap { ranks[$0] }.min() ?? order.count }
+        rows = rows.enumerated()
+            .sorted { (rank($0.element.id), $0.offset) < (rank($1.element.id), $1.offset) }
+            .map(\.element)
+        places = order.placingIceIcon(among: rows.map(\.id))
+        originalPlaces = places
+    }
+
+    /// Applies a change made in the strips.
     mutating func apply(_ change: StripsChange) {
         guard change.profile == id else {
             return

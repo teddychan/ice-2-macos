@@ -23,7 +23,6 @@ import Observation
         case waitingForItem
         /// The icons that didn't follow, each with the icon it is right of now (nil: the leftmost).
         case didNotMove([String: String?])
-        case movedElsewhere
         /// The menu bar can't be read, or macOS folded icons away.
         case cannotCheck
         case iceIconOff
@@ -37,7 +36,7 @@ import Observation
     private(set) var originalIsLost = false
     /// Items without a certain name in macOS's table, which Ice 2 can't move.
     private(set) var unmatched: Set<String> = []
-    /// Item ids left to right, from the last menu bar read.
+    /// Item ids left to right, from the last menu bar read. Icons whose place isn't known are left out.
     private(set) var realOrder: [String] = []
     /// Whether macOS had folded icons away at the last read, so the order can't be checked.
     private(set) var isMenuBarFull = false
@@ -422,21 +421,49 @@ import Observation
         }
     }
 
-    /// `ids` from left to right by macOS's numbers, for icons whose places can't be seen. Those
-    /// without a number, and all of them without access, come first and keep their order.
-    func tableOrder(of ids: [String]) -> [String] {
-        guard hasAccess, !ids.isEmpty, let table = OrderTable(store.read(.order)) else {
-            return ids
+    /// Whether an order is being written, checked or put back, so that the menu bar shows Ice 2's
+    /// own work.
+    var isBusy: Bool { isApplying || isPuttingBack }
+
+    /// The icons that may stand elsewhere than the profile has them, because macOS didn't move them
+    /// or Ice 2 can't.
+    var heldBack: Set<String> { marked.union(unmatched) }
+
+    /// Those of `folded`, icons whose places can't be seen, whose place macOS's numbers tell, from
+    /// left to right. They stand left of `visible`, which is in the order seen.
+    ///
+    /// An icon is left out when nothing certain is known: without a number, with several that others
+    /// stand between, or with one that would put it among the icons in sight. When the numbers of
+    /// those don't say what is seen, macOS hasn't written its table yet, and all are left out.
+    func places(of folded: [String], leftOf visible: [String]) -> [String] {
+        guard hasAccess, !folded.isEmpty, let table = OrderTable(store.read(.order)) else {
+            return []
         }
-        let numbers = ids.map { names(of: $0, in: table).compactMap { table.numbers[$0] }.max() ?? .infinity }
-        return zip(ids, numbers).enumerated()
-            .sorted { ($1.element.1, $0.offset) < ($0.element.1, $1.offset) }
-            .map(\.element.0)
+        var spans: [String: ClosedRange<Double>] = [:]
+        for id in Set(folded + visible) {
+            let numbers = names(of: id, in: table).compactMap { table.numbers[$0] }
+            if let low = numbers.min(), let high = numbers.max() {
+                spans[id] = low...high
+            }
+        }
+        spans = spans.filter { id, span in
+            !spans.contains { $0.key != id && $0.value.overlaps(span) }
+        }
+        let inSight = visible.filter { !marked.contains($0) }.compactMap { spans[$0]?.lowerBound }
+        guard zip(inSight, inSight.dropFirst()).allSatisfy(>) else {
+            return []
+        }
+        return OrderCheck.unique(folded)
+            .compactMap { id in spans[id].map { (id: id, number: $0.lowerBound) } }
+            .filter { $0.number > inSight.first ?? -1 }
+            .sorted { $0.number > $1.number }
+            .map(\.id)
     }
 
     // MARK: Watching
 
-    /// Takes a later read of the menu bar and says when its order is another one. Never writes.
+    /// Takes a later read of the menu bar: which icons stand where the profile has them now. Never
+    /// writes. What the user moved is in the profile by then (see ``OrderMoves``).
     func observe(realOrder real: [String]?, wanted: [String], isFull: Bool) {
         let old = realOrder
         if let real {
@@ -445,7 +472,7 @@ import Observation
         if isMenuBarFull != isFull {
             isMenuBarFull = isFull
         }
-        guard hasAccess, !isApplying, !isPuttingBack, iceIconIsOn else {
+        guard hasAccess, !isBusy, iceIconIsOn else {
             return
         }
         guard let real, !isFull else {
@@ -457,15 +484,8 @@ import Observation
         if !ids.isSubset(of: matchedFor) || (!unmatched.isEmpty && old != realOrder), let table = OrderTable(store.read(.order)) {
             match(ids, in: table)
         }
-        let wanted = wanted.filter { !unmatched.contains($0) }
-        if OrderCheck.misplaced(real: real, wanted: wanted).isEmpty {
-            marked = []
-            set(.idle)
-        } else if OrderCheck.misplaced(real: real, wanted: wanted.filter { !marked.contains($0) }).isEmpty {
-            // Icons that are known not to have followed are no news.
-            set(.didNotMove(OrderCheck.places(of: marked, in: real)))
-        } else {
-            set(.movedElsewhere)
-        }
+        let wrong = OrderCheck.misplaced(real: real, wanted: wanted.filter { !unmatched.contains($0) }, suspects: marked)
+        marked.formIntersection(wrong)
+        set(marked.isEmpty ? .idle : .didNotMove(OrderCheck.places(of: marked, in: real)))
     }
 }

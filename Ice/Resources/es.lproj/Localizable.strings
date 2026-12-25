@@ -20,7 +20,7 @@
 "app.settings.windowTitle" = "Ajustes de %@";
 "app.general.startup" = "Inicio";
 "app.whatsNew.summary" = "Oculta iconos con los interruptores de macOS, elige el orden de la barra de menús y guarda tus opciones como perfiles.";
-"app.menuBar.needsAccessibility" = "Ice 2 necesita el permiso de Accesibilidad para ocultar elementos de la barra de menús. Se muestra todo hasta que lo concedas.";
+"app.menuBar.needsAccessibility" = "Ice 2 necesita el permiso «%@» para ocultar elementos de la barra de menús. Se muestra todo hasta que lo concedas.";
 "app.general.items" = "Elementos de la barra de menús";
 "app.general.items.show" = "Mostrar";
 "app.general.items.hide" = "Ocultar";
@@ -43,7 +43,7 @@
 "app.backup.contents.order" = "El orden de los elementos de la barra de menús";
 "app.whatsNew.added1" = "Crea un perfil en Ajustes, en la sección Perfiles. Empieza como una copia de las opciones que tienes ahora y guarda qué elementos están en Mostrar, Ocultar o Invisible, y su orden. Las opciones que ya tenías forman el perfil «Predeterminado».";
 "app.whatsNew.added2" = "Haz clic en «Usar este» junto a un perfil en Ajustes, o haz clic con el botón derecho en el icono de Ice y elige uno. Mientras está activo un perfil distinto de «Predeterminado», General indica cuál es, y los cambios que hagas ahí se guardan en él.";
-"app.whatsNew.added3" = "Arrastra los iconos en Ajustes, en General, y la barra de menús cambia igual. Para ello tienes que elegir una segunda carpeta, una sola vez. También puedes mover los iconos con el teclado y con VoiceOver.";
+"app.whatsNew.added3" = "Arrastra los iconos en Ajustes, en General, y la barra de menús cambia igual. Para ello tienes que elegir una segunda carpeta, una sola vez. También puedes mover los iconos con el teclado y con VoiceOver. Si mueves un icono en la barra de menús arrastrándolo con la tecla Comando, tu perfil también cambia.";
 "app.whatsNew.changed1" = "Ice 2 ahora oculta los iconos con los interruptores de Ajustes del Sistema ▸ Barra de menús, así que solo desaparecen los que elijas. Para ocultar apps, abre General en Ajustes y elige una carpeta, una sola vez.";
 "app.whatsNew.changed2" = "Si Ice 2 se bloquea o fuerzas su salida, los iconos ocultos siguen ocultos. Vuelve a abrirlo y reaparecerán cuando salgas. Antes de volver a una versión anterior, abre esta, elige el perfil «Predeterminado» y sal.";
 "app.system.inputMenu" = "Menú de teclado";
@@ -104,18 +104,12 @@
 "app.profiles.notice.detail" = "Los cambios que hagas aquí se guardan en «%@». «Predeterminado» y tus otros perfiles se quedan como están.";
 "app.profiles.notice.show" = "Mostrar perfiles";
 "app.profiles.menu.chosenByYou" = "Elegido por ti";
-"app.profiles.moveUp" = "Subir";
-"app.profiles.moveDown" = "Bajar";
-"app.profiles.moved" = "%1$@, %2$d de %3$d";
 "app.backup.contents.profiles" = "Perfiles";
 
 /* The strips and the order in the menu bar */
-"app.strips.icons" = "Iconos";
-"app.strips.list" = "Lista";
 "app.strips.shown" = "Visibles";
 "app.strips.shown.detail" = "En la barra de menús";
 "app.strips.shown.locked" = "En la barra de menús, en el orden que macOS tiene ahora";
-"app.strips.shown.listDetail" = "En la barra de menús. Lo primero de la lista está a la izquierda.";
 "app.strips.orderLocked" = "Orden bloqueado";
 "app.strips.lockedNote" = "El orden de Visibles está bloqueado. Aun así, puedes ocultarlo.";
 "app.strips.hidden" = "Ocultos";
@@ -144,15 +138,11 @@
 "app.order.didNotMove" = "macOS no movió este icono.";
 "app.order.tryAgain" = "Reintentar";
 "app.order.cannotMove" = "Ice 2 no puede mover este icono.";
-"app.order.moved.title" = "La barra de menús tiene ahora otro orden";
-"app.order.moved.detail" = "Se movieron iconos fuera de Ice 2. Nada cambia hasta que elijas.";
-"app.order.moved.keep" = "Conservar el orden nuevo";
-"app.order.moved.use" = "Usar el orden de %@";
 "app.order.full.title" = "La barra de menús está llena";
 "app.order.full.detail" = "macOS guarda algunos iconos detrás de su botón «, así que Ice 2 no puede comprobar su orden. Mueve algunos a Ocultos para hacer sitio.";
 "app.order.iceIconOff" = "Activa «Mostrar en la barra de menús» para cambiar el orden.";
-"app.order.permission.title" = "Orden de la barra de menús";
-"app.order.permission.detail" = "Opcional. Sin esto, tu orden solo cuenta en la Ice Bar.";
+"app.order.permission.title" = "Cambiar el orden de los iconos";
+"app.order.permission.detail" = "Opcional. Hace que la barra de menús siga el orden que eliges en Ice 2.";
 "app.order.copy.title" = "Orden antes de que Ice 2 lo cambiara";
 "app.order.copy.saved" = "Guardado: %@";
 "app.order.putBack" = "Restablecer…";
@@ -184,8 +174,8 @@
 "app.switches.lost" = "Ice 2 ya no puede abrir la carpeta. Los iconos ocultos ahora seguirán ocultos hasta que lo permitas de nuevo o los actives en Ajustes del Sistema ▸ Barra de menús.";
 "app.switches.unknownContents" = "Esta versión de macOS guarda los interruptores de la barra de menús de una forma que Ice 2 no conoce, así que Ice 2 no cambia nada.";
 "app.switches.otherCopy" = "Hay otra copia de Ice 2 abierta. Sal de ella para ocultar iconos aquí.";
-"app.switches.permission.title" = "Interruptores de la barra de menús";
-"app.switches.permission.detail" = "Permite que Ice 2 oculte apps.";
+"app.switches.permission.title" = "Ocultar iconos de apps";
+"app.switches.permission.detail" = "Permite que Ice 2 oculte las apps que elijas.";
 "app.uninstall.item.switches" = "Activar los interruptores de la barra de menús que Ice 2 desactivó";
 "app.uninstall.stopped.title" = "Ice 2 no pudo volver a activar estos iconos: %@. No se ha eliminado nada.";
 "app.uninstall.stopped.separator" = ", ";

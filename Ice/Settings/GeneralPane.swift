@@ -76,7 +76,7 @@ private struct GeneralPaneView: View {
             // The note is the section's footer: wrapping the section in a modifier hides it from
             // the Form, which then draws the header inside the box.
             DragonSection {
-                MenuBarStripsHeader()
+                Text(L("app.general.items"))
             } content: {
                 if let message = menuBar.errorMessage {
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -153,7 +153,7 @@ private struct GeneralPaneView: View {
         let order = menuBar.order
         return model.generalStrips(
             order: StripsOrder(order, hasIceIcon: model.showInMenuBar),
-            notice: StripsNotice(state: order.state, isFull: order.isMenuBarFull, profile: model.activeProfileName)
+            notice: StripsNotice(state: order.state, isFull: order.isMenuBarFull)
         )
     }
 
@@ -162,13 +162,11 @@ private struct GeneralPaneView: View {
             change: { model.apply($0) },
             press: { press($0, $1) },
             allow: onAllow,
-            tryAgain: { menuBar.applyOrder() },
-            keepNewOrder: { menuBar.keepNewOrder() },
-            useProfileOrder: { menuBar.applyOrder() }
+            tryAgain: { menuBar.applyOrder() }
         )
     }
 
-    /// A button of an item in the strips or the list.
+    /// A button of an item in the strips.
     private func press(_ button: String, _ id: String) {
         guard let button = ItemButton(rawValue: button), let item = model.listedItems.first(where: { $0.id == id }) else {
             return

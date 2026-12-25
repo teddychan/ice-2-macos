@@ -71,7 +71,7 @@ struct MenuBarFileAccessTests {
     @Test func thePermissionRowsOfferAllowOnlyWhileAccessIsMissing() {
         withEnglish {
             let missing = PermissionRows.switchesRow(.notChosen) {}
-            #expect(missing.title == "Menu bar switches")
+            #expect(missing.title == "Hide app icons")
             #expect(!missing.isAllowed)
             #expect(missing.button?.title == "Allow…")
             let allowed = PermissionRows.switchesRow(.allowed) {}
@@ -79,6 +79,7 @@ struct MenuBarFileAccessTests {
             #expect(PermissionRows.switchesRow(.lost) {}.detail.hasPrefix("Ice 2 can’t open the folder any more."))
 
             let order = PermissionRows.orderRow(.idle, savedAt: nil, ask: {}, putBack: { _ in })
+            #expect(order.title == "Change icon order")
             #expect(order.isAllowed && order.button == nil && order.extraLine == nil)
             let saved = PermissionRows.orderRow(.locked, savedAt: Date(timeIntervalSince1970: 0), ask: {}, putBack: { _ in })
             #expect(!saved.isAllowed)

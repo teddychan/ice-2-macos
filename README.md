@@ -31,7 +31,8 @@ under the Ice icon. Click an item there to open its menu.
 - macOS 27 or later. Ice 2 2.17 remains the release for macOS 26, on the
   [releases page](https://github.com/teddychan/ice-2-macos/releases).
 - An Apple Silicon Mac.
-- Accessibility permission. Ice 2 uses it to find menu bar items and to open an item's menu
+- Permission to control other apps, which System Settings calls **System & App Protection Override** on
+  macOS 27.3 and later, **Device Control and Data Access** on 27.0 to 27.2. Ice 2 uses it to find menu bar items and to open an item's menu
   from the Ice Bar. Until it is granted, nothing is hidden.
 - To hide apps, one folder that you choose once. To change the order of the menu bar, a second
   folder. See [The two folders](#the-two-folders). Ice 2 doesn't need Full Disk Access.
@@ -109,16 +110,16 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
   profiles once you have made one.
 - **Settings ▸ General** shows your menu bar as three strips: Shown, Hidden and Invisible. Drag an
   icon to another strip to hide or show it, or within a strip to change its place. Click an icon to
-  see its name and its choices. **List** shows the same items as rows.
+  see its name and its choices.
 - **From the keyboard:** Tab goes to a strip and the arrow keys go to an icon. Option-Command-Left and
-  Option-Command-Right move it. In the list, use Option-Command-Up and Option-Command-Down.
-  VoiceOver can move and hide items too.
+  Option-Command-Right move it. The right-click menu and VoiceOver can move and hide items too.
 - New apps start as Show. You can change that with **Default for new items**.
 - Make a profile in **Settings ▸ Profiles**. It starts as a copy of the choices you have now. The
   choices you already had are called Default. Click **Use this** next to a profile to turn it on.
   While a profile other than Default is on, changes in General are saved in that profile.
-- The order changes only when you change it or turn on a profile. If icons are moved outside Ice 2,
-  General says so and you choose which order to keep.
+- Ice 2 changes the order in the menu bar only when you change it in Settings or turn on a profile.
+  You can also hold Command and drag an icon in the menu bar itself. Once the order is allowed, that
+  changes the profile that is on, and the strips show it within a few seconds.
 - The clock and Control Center always stay at the right end and can't be hidden.
 - Some items can't be hidden, because macOS has no switch for them. They stay in the menu bar, and
   Settings says so.
@@ -144,9 +145,10 @@ Before it first changes the order, Ice 2 saves the order you had. **Put Back…*
 
 ## Troubleshooting
 
-If nothing hides, check that Ice 2 still has Accessibility permission in
-**System Settings ▸ Privacy & Security ▸ Accessibility**. Settings ▸ General says when hiding
-is off and why. If it asks for a folder, click **Allow…**, **Continue** and **Allow**.
+If nothing hides, check that **Settings ▸ Permissions** says Granted. On macOS 27.3 and later, click
+**Open System Settings** there, then **+**, choose Ice 2 and **Override System Protections**. The page
+is **System Settings ▸ Privacy & Security ▸ System & App Protection Override**. **Choose Apps** isn't
+enough, because Ice 2 reads the icon of every app. Settings ▸ General says when hiding is off and why. If it asks for a folder, click **Allow…**, **Continue** and **Allow**.
 
 ### Icons are missing after a crash
 

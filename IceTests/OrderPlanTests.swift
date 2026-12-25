@@ -225,4 +225,20 @@ struct OrderPlanTests {
         #expect(OrderCheck.joining(["n", "m"], to: ["a", "b"], real: ["n", "m", "a", "b"]) == ["n", "m", "a", "b"])
         #expect(OrderCheck.joining(["n"], to: [], real: ["n"]) == ["n"])
     }
+
+    // MARK: What the user moved
+
+    @Test func onlyAChangeFromWhatWasSeenIsAMove() {
+        // x never followed: the profile has it first, the menu bar last. That is no move.
+        #expect(OrderMoves.moved(from: ["a", "b", "x"], to: ["a", "b", "x"]).isEmpty)
+        #expect(OrderMoves.moved(from: ["a", "b", "c", "x"], to: ["c", "a", "b", "x"]) == ["c"])
+        #expect(OrderMoves.applying(["c"], to: ["x", "a", "gone", "b", "c"], real: ["c", "a", "b", "x"]) == ["x", "c", "a", "gone", "b"])
+    }
+
+    @Test func anIconThatIsAwayStandsWhereItWasWritten() {
+        #expect(OrderMoves.afterWrite(real: ["b", "a"], written: ["b", "away", "a"], unmatched: [], seen: ["a", "away", "b"])
+            == ["b", "away", "a"])
+        #expect(OrderMoves.afterWrite(real: ["b", "a"], written: ["b", "away", "a"], unmatched: ["away"], seen: ["a", "away", "b"])
+            == ["b", "a", "away"])
+    }
 }

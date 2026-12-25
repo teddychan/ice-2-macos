@@ -90,6 +90,8 @@ final class FakeMenuBarAgent: @unchecked Sendable {
         var client = MenuBarAgentClient(isTrusted: { [self] in isTrusted }, snapshot: { [self] _ in next() })
         client.settleTime = settle
         client.readRetryDelay = .milliseconds(20)
+        client.arrivalTime = .zero
+        client.secondLookDelay = .milliseconds(20)
         // Long, so that a slow runner never ends a read a test holds.
         client.readWindow = .seconds(30)
         return client

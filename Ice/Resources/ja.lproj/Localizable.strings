@@ -20,7 +20,7 @@
 "app.settings.windowTitle" = "%@ 設定";
 "app.general.startup" = "起動";
 "app.whatsNew.summary" = "macOS のスイッチでアイコンを非表示にし、メニューバーの順番を決め、設定をプロファイルとして保存できます。";
-"app.menuBar.needsAccessibility" = "メニューバー項目を非表示にするには、Ice 2 にアクセシビリティの許可が必要です。許可するまではすべて表示されます。";
+"app.menuBar.needsAccessibility" = "メニューバー項目を非表示にするには、Ice 2 に「%@」の許可が必要です。許可するまではすべて表示されます。";
 "app.general.items" = "メニューバー項目";
 "app.general.items.show" = "表示";
 "app.general.items.hide" = "非表示";
@@ -43,7 +43,7 @@
 "app.backup.contents.order" = "メニューバー項目の順番";
 "app.whatsNew.added1" = "設定の「プロファイル」でプロファイルを作成できます。現在の設定のコピーから始まり、「表示」「非表示」「不可視」の設定と順番をプロファイルごとに保存します。これまでの設定は「デフォルト」という名前になります。";
 "app.whatsNew.added2" = "設定でプロファイルの横にある「これを使用」をクリックするか、Ice アイコンを右クリックしてプロファイルを選びます。「デフォルト」以外のプロファイルを使用中は、「一般」にその名前が表示され、そこでの変更はそのプロファイルに保存されます。";
-"app.whatsNew.added3" = "設定の「一般」でアイコンをドラッグすると、メニューバーの順番も変わります。これには 2 つ目のフォルダを一度だけ選ぶ必要があります。キーボードや VoiceOver でも移動できます。";
+"app.whatsNew.added3" = "設定の「一般」でアイコンをドラッグすると、メニューバーの順番も変わります。これには 2 つ目のフォルダを一度だけ選ぶ必要があります。キーボードや VoiceOver でも移動できます。メニューバーで Command キーを押しながらアイコンをドラッグすると、プロファイルも変わります。";
 "app.whatsNew.changed1" = "Ice 2 は「システム設定」▸「メニューバー」のスイッチを使ってアイコンを非表示にするようになりました。消えるのは選んだアイコンだけです。アプリを非表示にするには、設定の「一般」でフォルダを一度だけ選びます。";
 "app.whatsNew.changed2" = "Ice 2 がクラッシュしたり強制終了されたりすると、非表示のアイコンは隠れたままになります。もう一度開けば、終了したときに元に戻ります。古いバージョンに戻す前に、このバージョンを開き、「デフォルト」のプロファイルを選んでから終了してください。";
 "app.system.inputMenu" = "入力メニュー";
@@ -104,18 +104,12 @@
 "app.profiles.notice.detail" = "ここでの変更は「%@」に保存されます。「デフォルト」とほかのプロファイルは変わりません。";
 "app.profiles.notice.show" = "プロファイルを表示";
 "app.profiles.menu.chosenByYou" = "自分で選択";
-"app.profiles.moveUp" = "上に移動";
-"app.profiles.moveDown" = "下に移動";
-"app.profiles.moved" = "%1$@、%2$d 番目（全 %3$d 項目）";
 "app.backup.contents.profiles" = "プロファイル";
 
 /* The strips and the order in the menu bar */
-"app.strips.icons" = "アイコン";
-"app.strips.list" = "リスト";
 "app.strips.shown" = "表示";
 "app.strips.shown.detail" = "メニューバーにあります";
 "app.strips.shown.locked" = "メニューバーにあります（現在の macOS での順番）";
-"app.strips.shown.listDetail" = "メニューバーにあります。リストの上がメニューバーの左です。";
 "app.strips.orderLocked" = "順番はロック中";
 "app.strips.lockedNote" = "「表示」の順番はロックされています。非表示にすることはできます。";
 "app.strips.hidden" = "非表示";
@@ -144,15 +138,11 @@
 "app.order.didNotMove" = "macOS はこのアイコンを移動しませんでした。";
 "app.order.tryAgain" = "再試行";
 "app.order.cannotMove" = "Ice 2 はこのアイコンを移動できません。";
-"app.order.moved.title" = "メニューバーの順番が変わりました";
-"app.order.moved.detail" = "Ice 2 以外でアイコンが移動されました。選択するまで何も変わりません。";
-"app.order.moved.keep" = "新しい順番を使う";
-"app.order.moved.use" = "%@ の順番を使う";
 "app.order.full.title" = "メニューバーがいっぱいです";
 "app.order.full.detail" = "macOS が一部のアイコンを « ボタンの中に入れているため、Ice 2 は順番を確認できません。いくつかを「非表示」に移動して場所を空けてください。";
 "app.order.iceIconOff" = "順番を変更するには「メニューバーに表示」をオンにしてください。";
-"app.order.permission.title" = "メニューバーの順番";
-"app.order.permission.detail" = "オプションです。許可しない場合、順番は Ice Bar だけに反映されます。";
+"app.order.permission.title" = "アイコンの順番を変更";
+"app.order.permission.detail" = "オプションです。Ice 2 で決めた順番をメニューバーに反映します。";
 "app.order.copy.title" = "Ice 2 が変更する前の順番";
 "app.order.copy.saved" = "保存日：%@";
 "app.order.putBack" = "元に戻す…";
@@ -184,8 +174,8 @@
 "app.switches.lost" = "Ice 2 はフォルダを開けなくなりました。現在非表示のアイコンは、もう一度許可するか、「システム設定」▸「メニューバー」でオンにするまで非表示のままです。";
 "app.switches.unknownContents" = "このバージョンの macOS はメニューバーのスイッチを Ice 2 の知らない方法で保存しているため、Ice 2 は何も変更しません。";
 "app.switches.otherCopy" = "別の Ice 2 が起動しています。ここでアイコンを非表示にするには、そちらを終了してください。";
-"app.switches.permission.title" = "メニューバーのスイッチ";
-"app.switches.permission.detail" = "Ice 2 がアプリを非表示にできるようにします。";
+"app.switches.permission.title" = "アプリのアイコンを非表示";
+"app.switches.permission.detail" = "選んだアプリを Ice 2 が非表示にできるようにします。";
 "app.uninstall.item.switches" = "Ice 2 がオフにしたメニューバーのスイッチをオンにする";
 "app.uninstall.stopped.title" = "次のアイコンをオンに戻せませんでした：%@。何も削除されていません。";
 "app.uninstall.stopped.separator" = "、";

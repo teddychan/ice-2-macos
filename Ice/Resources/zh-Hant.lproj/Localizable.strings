@@ -20,7 +20,7 @@
 "app.settings.windowTitle" = "%@ 設定";
 "app.general.startup" = "啟動";
 "app.whatsNew.summary" = "使用 macOS 的開關隱藏圖示、設定選單列的順序，並將你的選擇儲存為設定檔。";
-"app.menuBar.needsAccessibility" = "Ice 2 需要「輔助使用」權限才能隱藏選單列項目。在你允許之前，所有項目都會顯示。";
+"app.menuBar.needsAccessibility" = "Ice 2 需要「%@」權限才能隱藏選單列項目。在你允許之前，所有項目都會顯示。";
 "app.general.items" = "選單列項目";
 "app.general.items.show" = "顯示";
 "app.general.items.hide" = "隱藏";
@@ -43,7 +43,7 @@
 "app.backup.contents.order" = "選單列項目的順序";
 "app.whatsNew.added1" = "在設定的「設定檔」中新增設定檔。新的設定檔會從你目前設定的副本開始，並有自己的「顯示」、「隱藏」和「不可見」設定以及順序。你原有的設定名為「預設」。";
 "app.whatsNew.added2" = "在設定中按一下設定檔旁的「使用這個」，或在 Ice 圖示上按右鍵並選擇一個設定檔。使用「預設」以外的設定檔時，「一般」會顯示它的名稱，你在那裡所做的更動會儲存到該設定檔。";
-"app.whatsNew.added3" = "在設定的「一般」中拖移圖示，選單列的順序也會跟著改變。這需要你選擇第二個檔案夾，只需一次。你也可以使用鍵盤和旁白移動圖示。";
+"app.whatsNew.added3" = "在設定的「一般」中拖移圖示，選單列的順序也會跟著改變。這需要你選擇第二個檔案夾，只需一次。你也可以使用鍵盤和旁白移動圖示。按住 Command 鍵在選單列中拖移圖示，也會更改你的設定檔。";
 "app.whatsNew.changed1" = "Ice 2 現在使用「系統設定」▸「選單列」中的開關隱藏圖示，因此只有你選擇的圖示會消失。若要隱藏 App，請在設定的「一般」中選擇一個檔案夾，只需一次。";
 "app.whatsNew.changed2" = "如果 Ice 2 當機或被強制結束，已隱藏的圖示會保持隱藏。重新打開 Ice 2，這些圖示便會在你結束它時恢復。回到舊版本之前，請先打開此版本，選擇「預設」設定檔，然後結束。";
 "app.system.inputMenu" = "輸入法選單";
@@ -104,18 +104,12 @@
 "app.profiles.notice.detail" = "你在這裡所做的更動會儲存到「%@」。「預設」和你的其他設定檔維持不變。";
 "app.profiles.notice.show" = "顯示設定檔";
 "app.profiles.menu.chosenByYou" = "由你選擇";
-"app.profiles.moveUp" = "向上移動";
-"app.profiles.moveDown" = "向下移動";
-"app.profiles.moved" = "%1$@，第 %2$d 個，共 %3$d 個";
 "app.backup.contents.profiles" = "設定檔";
 
 /* The strips and the order in the menu bar */
-"app.strips.icons" = "圖示";
-"app.strips.list" = "列表";
 "app.strips.shown" = "已顯示";
 "app.strips.shown.detail" = "在選單列中";
 "app.strips.shown.locked" = "在選單列中，依 macOS 目前的順序";
-"app.strips.shown.listDetail" = "在選單列中。列表最上面的在最左邊。";
 "app.strips.orderLocked" = "順序已鎖定";
 "app.strips.lockedNote" = "「已顯示」中的順序已鎖定。你仍然可以隱藏它。";
 "app.strips.hidden" = "已隱藏";
@@ -144,15 +138,11 @@
 "app.order.didNotMove" = "macOS 沒有移動這個圖示。";
 "app.order.tryAgain" = "再試一次";
 "app.order.cannotMove" = "Ice 2 無法移動這個圖示。";
-"app.order.moved.title" = "選單列現在的順序不同了";
-"app.order.moved.detail" = "有圖示在 Ice 2 之外被移動了。在你選擇之前，什麼都不會改變。";
-"app.order.moved.keep" = "保留新順序";
-"app.order.moved.use" = "使用「%@」的順序";
 "app.order.full.title" = "選單列已滿";
 "app.order.full.detail" = "macOS 將部分圖示收在 « 按鈕後面，因此 Ice 2 無法檢查它們的順序。請將幾個圖示移到「已隱藏」以騰出空間。";
 "app.order.iceIconOff" = "開啟「在選單列中顯示」即可更改順序。";
-"app.order.permission.title" = "選單列順序";
-"app.order.permission.detail" = "選用。沒有它，你的順序只在 Ice Bar 中有效。";
+"app.order.permission.title" = "更改圖示順序";
+"app.order.permission.detail" = "選用。讓選單列跟隨你在 Ice 2 中設定的順序。";
 "app.order.copy.title" = "Ice 2 更改前的順序";
 "app.order.copy.saved" = "儲存於 %@";
 "app.order.putBack" = "還原…";
@@ -184,8 +174,8 @@
 "app.switches.lost" = "Ice 2 無法再打開該檔案夾。現在隱藏的圖示會保持隱藏，直到你再次允許，或在「系統設定」▸「選單列」中開啟它們。";
 "app.switches.unknownContents" = "此版本的 macOS 以 Ice 2 不了解的方式儲存選單列開關，因此 Ice 2 不會做任何更改。";
 "app.switches.otherCopy" = "另一個 Ice 2 正在執行。結束它才能在這裡隱藏圖示。";
-"app.switches.permission.title" = "選單列開關";
-"app.switches.permission.detail" = "讓 Ice 2 可以隱藏 App。";
+"app.switches.permission.title" = "隱藏 App 圖示";
+"app.switches.permission.detail" = "讓 Ice 2 可以隱藏你選擇的 App。";
 "app.uninstall.item.switches" = "開啟 Ice 2 關閉的選單列開關";
 "app.uninstall.stopped.title" = "Ice 2 無法重新開啟這些圖示：%@。沒有刪除任何內容。";
 "app.uninstall.stopped.separator" = "、";

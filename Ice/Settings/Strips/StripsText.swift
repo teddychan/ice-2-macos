@@ -6,7 +6,7 @@
 import DragonKit
 import Foundation
 
-// The words the strips and the list share, on screen and for VoiceOver.
+// The words of the strips, on screen and for VoiceOver.
 
 @MainActor
 extension StripPlace {
@@ -26,14 +26,14 @@ extension StripPlace {
         }
     }
 
-    func detail(isLocked: Bool, inList: Bool = false) -> String {
+    func detail(isLocked: Bool) -> String {
         guard self == .shown else {
             return L("app.strips.\(rawValue).detail")
         }
         if isLocked {
             return L("app.strips.shown.locked")
         }
-        return L(inList ? "app.strips.shown.listDetail" : "app.strips.shown.detail")
+        return L("app.strips.shown.detail")
     }
 
     /// What an empty strip says. Shown always has the clock.
@@ -52,15 +52,14 @@ extension StripItem {
         }
     }
 
-    /// Everything there is to say about it: what macOS did with it, then its own notes. The list
-    /// has room only for the short form.
-    func allNotes(isOrderLocked: Bool, short: Bool = false) -> [String] {
+    /// Everything there is to say about it: what macOS did with it, then its own notes.
+    func allNotes(isOrderLocked: Bool) -> [String] {
         if isFixed {
             return [L("app.strips.fixedNote")]
         }
         var all: [String] = []
         if case let .didNotMove(neighbour) = mark {
-            if let neighbour, !short {
+            if let neighbour {
                 all.append(String(format: L("app.order.didNotMove.rightOf"), neighbour))
             } else {
                 all.append(L("app.order.didNotMove"))

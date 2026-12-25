@@ -104,15 +104,6 @@ struct ProfileMovesTests {
 
     // MARK: Drags
 
-    /// Text would let the name field in the profile sheet take a dropped row.
-    @Test func aDraggedRowIsNotOfferedAsText() async throws {
-        let provider = NSItemProvider()
-        provider.register(StripRowDrag(profile: "work", item: "a"))
-        #expect(!provider.registeredContentTypes.isEmpty)
-        #expect(!provider.hasItemConformingToTypeIdentifier("public.plain-text"))
-        #expect(!provider.canLoadObject(ofClass: NSString.self))
-    }
-
     @Test func aDropOntoAnItemTakesItsPlaceAndNamesIt() {
         let rows = ["a", "b", "c", "d"]
         let right = ProfileMove(dropping: "a", onto: "c", rows: rows, profile: "work")
@@ -124,51 +115,5 @@ struct ProfileMovesTests {
         #expect(left?.applied(to: ["a", "c", "d"]) == nil, "the target left before the drop landed")
         #expect(ProfileMove(dropping: "a", onto: "a", rows: rows, profile: "work") == nil)
         #expect(ProfileMove(dropping: "gone", onto: "a", rows: rows, profile: "work") == nil)
-    }
-
-    // MARK: Move Up and Move Down
-
-    @Test func moveUpAndMoveDownSwapWithTheNextRow() {
-        let rows = ["a", "b", "c", "d"]
-        let middle = RowMoves(of: "b", in: rows, profile: "work")
-        #expect(middle.up?.profile == "work")
-        #expect(middle.up?.applied(to: rows) == ["b", "a", "c", "d"])
-        #expect(middle.down?.applied(to: rows) == ["a", "c", "b", "d"])
-        #expect(RowMoves(of: "c", in: rows, profile: "work").down?.applied(to: rows) == ["a", "b", "d", "c"])
-    }
-
-    @Test func moveCommandsAreDisabledAtEachEnd() {
-        let rows = ["a", "b"]
-        let first = RowMoves(of: "a", in: rows, profile: "work")
-        #expect(first.up == nil)
-        #expect(first.down != nil)
-        let last = RowMoves(of: "b", in: rows, profile: "work")
-        #expect(last.up != nil)
-        #expect(last.down == nil)
-        let only = RowMoves(of: "a", in: ["a"], profile: "work")
-        #expect(only.up == nil && only.down == nil)
-        let gone = RowMoves(of: "gone", in: rows, profile: "work")
-        #expect(gone.up == nil && gone.down == nil)
-    }
-
-    @Test func onlyOptionCommandArrowsMoveTheFocusedRow() {
-        #expect(RowMoves.Direction(key: .upArrow, modifiers: [.option, .command]) == .up)
-        #expect(RowMoves.Direction(key: .downArrow, modifiers: [.option, .command]) == .down)
-        #expect(RowMoves.Direction(key: .upArrow, modifiers: [.option, .command, .numericPad]) == .up, "arrow keys can carry this")
-        #expect(RowMoves.Direction(key: .upArrow, modifiers: [.command]) == nil)
-        #expect(RowMoves.Direction(key: .downArrow, modifiers: []) == nil)
-        #expect(RowMoves.Direction(key: .downArrow, modifiers: [.option, .command, .shift]) == nil)
-        #expect(RowMoves.Direction(key: .return, modifiers: [.option, .command]) == nil)
-    }
-
-    @Test func theNewPositionIsToldOnlyWhenTheRowMoved() {
-        #expect(RowPosition(of: "a", movedFrom: ["a", "b", "c"], to: ["b", "a", "c"]) == RowPosition(place: 2, count: 3))
-        #expect(RowPosition(of: "a", movedFrom: ["a", "b", "c"], to: ["a", "b", "c"]) == nil)
-        #expect(RowPosition(of: "a", movedFrom: ["a", "b", "c"], to: ["b", "c"]) == nil)
-    }
-
-    @Test @MainActor func theSpokenPositionNamesTheItemItsPlaceAndTheCount() {
-        let position = RowPosition(place: 3, count: 8)
-        #expect(withEnglish { position.announcement(for: "Wi-Fi") } == "Wi-Fi, 3 of 8")
     }
 }

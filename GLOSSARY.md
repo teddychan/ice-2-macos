@@ -48,11 +48,18 @@ macOS refuses writes when only the file was picked. Text people see says "folder
 _Avoid_: Database, permission file
 
 **Strip**:
-One of the three rows of icons in Settings: Shown, Hidden and Invisible. The list shows the same items
-as rows.
+One of the three rows of icons in Settings: Shown, Hidden and Invisible.
 _Avoid_: Section, always-hidden section
 
 **Real order**:
 The order the menu bar has now, as macOS shows it. It can differ from the order in the profile that is
-on.
+on, for example when macOS didn't move an icon.
 _Avoid_: Current order
+
+**Seen order**:
+The real order as Ice 2 last saw it, or left it after writing. Only a change from it is a real move.
+_Avoid_: Baseline, last order
+
+**Real move**:
+An icon the user moved in the menu bar itself, with a Command-drag. The profile that is on takes it over.
+_Avoid_: Moved elsewhere, external change

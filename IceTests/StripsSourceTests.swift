@@ -83,13 +83,38 @@ final class StripsSourceTests {
         #expect(model.settings.hidden == [chat.id])
     }
 
+    /// A move in the menu bar while the sheet is open.
+    @Test func anUntouchedSheetFollowsARealMoveAndSavesIt() throws {
+        let model = model()
+        var draft = try #require(model.profileDraft(editing: model.book.active))
+        draft.setVisibility(.hide, for: notes.id)
+        model.takeOrder([wifi.id, ice, notes.id, chat.id])
+        draft.followOrder(in: model.book)
+        #expect(draft.places == [wifi.id, ice, notes.id, chat.id])
+        #expect(draft.rows.map(\.id) == [wifi.id, notes.id, chat.id])
+        model.save(draft)
+        #expect(model.settings.order == [wifi.id, ice, notes.id, chat.id])
+        #expect(model.settings.hidden == [notes.id])
+    }
+
+    @Test func aRearrangedSheetWinsOverARealMove() throws {
+        let model = model()
+        var draft = try #require(model.profileDraft(editing: model.book.active))
+        draft.move(ProfileMove(profile: draft.id, item: wifi.id, place: .before(chat.id)))
+        let mine = draft.places
+        model.takeOrder([chat.id, notes.id, wifi.id])
+        draft.followOrder(in: model.book)
+        #expect(draft.places == mine)
+        model.save(draft)
+        #expect(model.settings.order == [notes.id, wifi.id, chat.id])
+    }
+
     @Test func generalSaysOnlyWhatIsTrueAboutTheOrder() {
         func notice(_ state: MenuBarOrder.State, isFull: Bool = false) -> StripsNotice? {
-            StripsNotice(state: state, isFull: isFull, profile: "Work")
+            StripsNotice(state: state, isFull: isFull)
         }
         #expect(notice(.locked) == .orderNotAllowed)
         #expect(notice(.lost) == .orderNotAllowed)
-        #expect(notice(.movedElsewhere) == .movedElsewhere(profile: "Work"))
         #expect(notice(.cannotCheck, isFull: true) == .menuBarFull)
         #expect(notice(.cannotCheck) == nil)
         #expect(notice(.idle) == nil)

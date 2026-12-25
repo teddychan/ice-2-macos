@@ -22,9 +22,10 @@ only the choices of the profile that was on.
   never takes the mouse. This needs a second folder, which you choose once. Without it, your order
   counts only in the Ice Bar. Ice 2 saves the order you had, and Put Back… in Settings ▸ Permissions
   restores it ([#286](https://github.com/teddychan/ice-2-macos/issues/286)).
+- **Move an icon in the menu bar itself.** Hold Command and drag it, and the profile that is on takes the
+  new order, also when the menu bar is full and also if you did it while Ice 2 wasn't running.
 - **See your menu bar in Settings.** Three strips show which icons are Shown, Hidden and Invisible.
-  Drag an icon from one to another, or click it to see its name and choices. List shows the same
-  items as rows.
+  Drag an icon from one to another, or click it to see its name and choices.
 - **Profiles: save your Show, Hide and Invisible choices under a name.** Each profile also has its
   own order. The choices you already have are now called Default. To make another profile, open
   Settings ▸ Profiles and click New Profile…. It starts as a copy of the choices you have now, and it
@@ -35,9 +36,8 @@ only the choices of the profile that was on.
   another, even after a restart.
 - **Settings ▸ General says which profile a change is saved in.** While a profile other than Default
   is on, a notice above the items names it. Default and your other profiles stay as they are.
-- **Move items without dragging.** Use Option-Command-Left and Option-Command-Right in the strips, and
-  Option-Command-Up and Option-Command-Down in the list. The right-click menu and VoiceOver have the
-  same moves.
+- **Move items without dragging.** Use Option-Command-Left and Option-Command-Right in the strips. The
+  right-click menu and VoiceOver have the same moves.
 - **Backup & Restore includes your profiles.** A backup made before 3.4.0 has none, so restoring it
   removes your profiles and its choices become Default. Permission to open the two folders isn't in a
   backup.
@@ -56,6 +56,9 @@ only the choices of the profile that was on.
   System Settings ▸ Menu Bar.
 - **Settings says when an icon can't be hidden** because macOS has no switch for it, when a hidden
   icon is showing again, and when macOS's menu bar has stopped following. Refresh Menu Bar fixes that.
+- **Settings ▸ Permissions explains the new permission page of macOS 27.3.** macOS now calls it System &
+  App Protection Override and no longer lists Ice 2 there by itself. Settings opens the page and shows
+  the steps. Granted now means access to all apps, which Ice 2 needs.
 - **Uninstalling turns your icons back on first.** If that fails, Ice 2 stops before it deletes
   anything and names the icons.
 

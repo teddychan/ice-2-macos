@@ -46,7 +46,7 @@ struct ProfileSheet: View {
                     }
                 }
                 DragonSection {
-                    MenuBarStripsHeader()
+                    Text(L("app.general.items"))
                 } content: {
                     if draft.rows.isEmpty {
                         Text(L("app.general.items.empty"))
@@ -91,6 +91,7 @@ struct ProfileSheet: View {
         // Fits the Settings window at its smallest, 800 by 560.
         .frame(width: 640, height: 500)
         .dragonLocalized()
+        .onChange(of: model.book) { draft.followOrder(in: model.book) }
     }
 }
 

@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !isTestHost else {
             return
         }
+        // Up to the first 3.4.0 test builds Settings could show the items as a list.
+        UserDefaults.standard.removeObject(forKey: "MenuBarItemsDisplay")
         model.reconcileLoginItem()
         updates.showUpdatesPane = { [weak self] in self?.showSettings(pane: "updates") }
         updates.performSetup()
@@ -71,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.watchLaunches()
         watchTerminationSignal()
         menuBar.start()
-        if !AXIsProcessTrusted() {
+        if !DragonPermission.accessibility().isGranted {
             showSettings(pane: "permissions")
         } else if FileStep.takeFirstLook(access: menuBar.switches.access, hidesApps: model.hidesApps) {
             // Updated from a version that needed no file: the first row says why apps show.
@@ -183,10 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appName: Constants.displayName,
             onAbout: { [weak self] in self?.showSettings(pane: "about") },
             onSettings: { [weak self] in self?.showSettings(pane: nil) },
-            // A debug build has no route to the production appcast at all.
-            onCheckForUpdates: UpdatesManager.updatingIsDisabled
-                ? nil
-                : { [weak self] in self?.updates.checkForUpdates() }
+            // In a debug build this only opens the Updates pane.
+            onCheckForUpdates: { [weak self] in self?.updates.checkForUpdates() }
         )
         let menu = NSMenu()
         menu.items = IceMenu.items(model: model, standard: standard)

@@ -29,7 +29,7 @@ extension StripsOrder {
         case let .didNotMove(icons):
             isAllowed = true
             didNotMove = icons
-        case .idle, .waitingForItem, .movedElsewhere, .cannotCheck:
+        case .idle, .waitingForItem, .cannotCheck:
             isAllowed = true
         }
     }
@@ -38,10 +38,9 @@ extension StripsOrder {
 extension StripsNotice {
     /// What General says about the order. A menu bar that can't be read for another reason than
     /// being full has nothing the user could do about it.
-    init?(state: MenuBarOrder.State, isFull: Bool, profile: String) {
+    init?(state: MenuBarOrder.State, isFull: Bool) {
         switch state {
         case .locked, .lost: self = .orderNotAllowed
-        case .movedElsewhere: self = .movedElsewhere(profile: profile)
         case .iceIconOff: self = .iceIconOff
         case .cannotCheck where isFull: self = .menuBarFull
         case .cannotCheck, .unknownContents, .idle, .waitingForItem, .didNotMove: return nil
@@ -69,11 +68,6 @@ enum ItemButton: String {
 // MARK: What the strips show
 
 extension SettingsModel {
-    /// The name of the profile that is on.
-    var activeProfileName: String {
-        book.profile(book.active)?.displayName ?? L("app.profiles.normal")
-    }
-
     /// The strips in General: the profile that is on, with every note and button.
     func generalStrips(order: StripsOrder, notice: StripsNotice? = nil) -> StripsContent {
         let settings = settings.grouped(by: currentGroups())

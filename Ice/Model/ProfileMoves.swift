@@ -3,9 +3,6 @@
 //  Ice
 //
 
-import DragonKit
-import SwiftUI
-
 /// One item's move in a profile's list. It names the profile, the item and the item's new
 /// neighbour as they were on screen, never a position: the list, or the profile that is on, may
 /// change before the move is applied.
@@ -110,69 +107,8 @@ extension ProfileSet {
     }
 }
 
-/// What Move Up and Move Down do for one row. Nil means the command is disabled: the row is at
-/// that end of the list.
-struct RowMoves: Equatable, Sendable {
-    enum Direction: Equatable, Sendable {
-        case up
-        case down
-
-        /// Option-Command-Up or Option-Command-Down. Nil for any other key.
-        init?(key: KeyEquivalent, modifiers: EventModifiers) {
-            guard modifiers.intersection([.command, .option, .control, .shift]) == [.command, .option] else {
-                return nil
-            }
-            switch key {
-            case .upArrow: self = .up
-            case .downArrow: self = .down
-            default: return nil
-            }
-        }
-    }
-
-    let up: ProfileMove?
-    let down: ProfileMove?
-
-    init(of item: String, in rows: [String], profile: Profile.ID) {
-        guard let index = rows.firstIndex(of: item) else {
-            up = nil
-            down = nil
-            return
-        }
-        up = index == 0
-            ? nil
-            : ProfileMove(profile: profile, item: item, place: .before(rows[index - 1]))
-        down = index == rows.count - 1
-            ? nil
-            : ProfileMove(profile: profile, item: item, place: .after(rows[index + 1]))
-    }
-
-    subscript(direction: Direction) -> ProfileMove? {
-        direction == .up ? up : down
-    }
-}
-
-/// A row's place in its list, counted from 1, spoken after a move.
+/// An icon's place in its strip, counted from 1.
 struct RowPosition: Equatable, Sendable {
     let place: Int
     let count: Int
-
-    init(place: Int, count: Int) {
-        self.place = place
-        self.count = count
-    }
-
-    /// Where `item` is now. Nil when it didn't move.
-    init?(of item: String, movedFrom before: [String], to after: [String]) {
-        guard let index = after.firstIndex(of: item), index != before.firstIndex(of: item) else {
-            return nil
-        }
-        self.init(place: index + 1, count: after.count)
-    }
-
-    /// What VoiceOver says, such as "Wi-Fi, 3 of 8". `name` is the item's.
-    @MainActor
-    func announcement(for name: String) -> String {
-        String(format: L("app.profiles.moved"), name, place, count)
-    }
 }

@@ -67,6 +67,11 @@ private final class Bench {
         await waitUntil { controller.isIdleForTesting }
     }
 
+    /// The order of the profile that is on.
+    var shownOrder: [String] {
+        model.settings.order.filter { $0.hasPrefix("bundle:") && !model.settings.hidden.contains($0) }
+    }
+
     func end() {
         agent.releaseReads()
         controller.quit()
@@ -667,38 +672,56 @@ struct MenuBarControllerOrderTests {
         #expect(bench.mac.order.first == "com.example.radio")
     }
 
-    /// Only the icon that comes gets a place; the others stay as someone moved them.
+    /// Only the icon that comes gets a place; the others stay as someone moved them just before.
     @Test func anIconThatComesToShownMovesNoOther() async {
         let bench = bench(hiding: [Bench.radio])
         defer { bench.end() }
         await bench.start()
         bench.mac.allowOrder(["com.example.chat", "com.example.notes", "com.example.radio"])
-        await bench.controller.refresh()
-        #expect(bench.controller.order.state == .movedElsewhere)
+        await bench.refreshAfterOthers()
         bench.model.setVisibility(.show, for: Bench.radio)
         await waitUntil { bench.mac.isOn("com.example.radio") == true }
         await bench.quiet()
         #expect(bench.mac.order.filter { $0 != "com.example.radio" } == ["com.example.chat", "com.example.notes"])
     }
 
-    /// O9: nothing changes by itself.
-    @Test func anOrderChangedOutsideIsReportedAndLeftAlone() async {
+    /// Teddy's report of 25 December: a Command-drag in the real menu bar is a change by hand to
+    /// the profile that is on, and writes nothing.
+    @Test func aMoveInTheMenuBarChangesTheProfileThatIsOn() async {
         let bench = bench()
         defer { bench.end() }
         await bench.start()
         let writes = bench.mac.writes
-        let mine = bench.model.settings.order
         bench.mac.allowOrder(["com.example.radio", "com.example.notes", "com.example.chat"])
-        await bench.controller.refresh()
-        await bench.controller.refresh()
-        #expect(bench.controller.order.state == .movedElsewhere)
-        #expect(bench.model.settings.order == mine)
-        #expect(bench.mac.writes == writes)
+        await bench.refreshAfterOthers()
+        await waitUntil { bench.shownOrder == [Self.ids[2], Self.ids[0], Self.ids[1]] }
+        #expect(bench.shownOrder == [Self.ids[2], Self.ids[0], Self.ids[1]])
+        await bench.quiet()
+        #expect(bench.controller.order.state == .idle)
+        #expect(bench.mac.writes == writes, "taking it over writes nothing")
+    }
 
-        bench.controller.keepNewOrder()
-        await waitUntil { bench.controller.order.state == .idle }
-        #expect(bench.model.settings.order.filter(Self.ids.contains) == [Self.ids[2], Self.ids[0], Self.ids[1]])
-        #expect(bench.mac.writes == writes, "keeping it writes nothing")
+    /// The same in a bar that is too full, for the Ice icon: from the far left, behind macOS's
+    /// button, to a place in sight.
+    @Test func aMoveInAFullMenuBarChangesTheProfileToo() async {
+        let ice = Constants.bundleIdentifier
+        let bench = bench()
+        defer { bench.end() }
+        bench.mac.allowOrder([ice] + Self.bundles)
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.fullBar(folded: ["bundle:\(ice)", Self.ids[0]], visible: [Self.ids[1], Self.ids[2]])])
+        await bench.start()
+        bench.controller.takeOverOrder()
+        await waitUntil { bench.model.settings.order.first == "bundle:\(ice)" }
+        await bench.quiet()
+
+        bench.mac.allowOrder([Self.bundles[0], Self.bundles[1], ice, Self.bundles[2]])
+        bench.agent.setSnapshots([FakeMenuBarAgent.fullBar(folded: [Self.ids[0]], visible: [Self.ids[1], "bundle:\(ice)", Self.ids[2]])])
+        await bench.refreshAfterOthers()
+        let wanted = [Self.ids[0], Self.ids[1], "bundle:\(ice)", Self.ids[2]]
+        await waitUntil { bench.shownOrder == wanted }
+        #expect(bench.shownOrder == wanted)
+        #expect(!bench.mac.writes.contains("order"))
     }
 
     /// O8: nobody moved anything, and the bar is too full to say so.
@@ -757,19 +780,162 @@ struct MenuBarControllerOrderTests {
         await waitUntil { bench.model.settings.order.filter(Self.ids.contains) == Self.ids }
         #expect(bench.model.settings.order.filter(Self.ids.contains) == Self.ids)
         let place = bench.model.settings.order.firstIndex(of: ice)
-        #expect(iceHasAPlace ? place == 2 : place == 0, "\(before) \(bench.model.settings.order)")
+        #expect(iceHasAPlace ? place == 2 : place == nil, "\(before) \(bench.model.settings.order)")
         #expect(!bench.mac.writes.contains("order"))
     }
 
-    @Test func useMyOrderWritesIt() async {
+    /// Moves an app in the menu bar, as a Command-drag does, and waits for what comes of it.
+    private func drag(_ bundles: [String], in bench: Bench) async {
+        bench.mac.allowOrder(bundles)
+        await bench.refreshAfterOthers()
+        await bench.quiet()
+    }
+
+    @Test func aMoveChangesNoOtherProfileAndNoHiddenItem() async throws {
+        let bench = bench(hiding: [Bench.chat])
+        defer { bench.end() }
+        await bench.start()
+        var draft = bench.model.newProfileDraft()
+        draft.name = "Work"
+        let work = try #require(bench.model.save(draft))
+        let before = bench.model.book.profile(work)?.set
+        let hiddenPlace = bench.model.settings.order.firstIndex(of: Self.ids[1])
+        await drag(["com.example.radio", "com.example.notes", "com.example.chat"], in: bench)
+        #expect(bench.shownOrder == [Self.ids[2], Self.ids[0]])
+        #expect(bench.model.settings.order.firstIndex(of: Self.ids[1]) == hiddenPlace)
+        #expect(bench.model.book.profile(work)?.set == before)
+    }
+
+    /// A drag that is still going on: the two looks don't agree.
+    @Test func anOrderSeenOnlyOnceIsNotTakenOver() async {
         let bench = bench()
         defer { bench.end() }
         await bench.start()
+        let bar = [Self.ids[2], Self.ids[0], Self.ids[1]]
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar(bar), FakeMenuBarAgent.bar(Self.ids)])
+        await bench.refreshAfterOthers()
+        await bench.quiet()
+        #expect(bench.agent.reads >= 3)
+        #expect(bench.shownOrder == Self.ids)
+    }
+
+    /// After a launch or a login the icons come one by one.
+    @Test func nothingIsTakenOverWhileIconsArrive() async {
+        let bench = Bench(hiding: [], adjust: { $0.arrivalTime = .seconds(600) }) { mac in
+            mac.allowSwitches(Self.bundles)
+            mac.allowOrder(Self.bundles)
+        }
+        defer { bench.end() }
+        bench.agent.answer = { [bar = bench.mac.bar] in FakeMenuBarAgent.bar(bar.withLock { $0 }) }
+        bench.controller.start()
+        #expect(bench.controller.chooseOrderFile(bench.mac.store.folder(.order)))
+        await waitUntil { bench.shownOrder == Self.ids && bench.agent.reads > 1 }
         bench.mac.allowOrder(["com.example.radio", "com.example.notes", "com.example.chat"])
-        await bench.controller.refresh()
-        bench.controller.applyOrder()
+        await bench.refreshAfterOthers()
+        await bench.refreshAfterOthers()
+        #expect(bench.shownOrder == Self.ids)
+    }
+
+    /// An icon macOS refused to move keeps its place in the profile, also when another one is moved
+    /// by hand, until the user moves it.
+    @Test func anIconMacOSRefusedToMoveIsNotTakenOver() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        // The menu bar doesn't follow the write.
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar(Self.ids)])
+        move(Self.ids[2], before: Self.ids[0], in: bench)
+        await waitUntil { bench.controller.order.state == .didNotMove([Self.ids[2]: Self.ids[1]]) }
+        await bench.refreshAfterOthers()
+        await bench.refreshAfterOthers()
+        await bench.quiet()
+        #expect(bench.shownOrder == [Self.ids[2], Self.ids[0], Self.ids[1]])
+        #expect(bench.controller.order.state == .didNotMove([Self.ids[2]: Self.ids[1]]))
+
+        // The user drags it between the others.
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar([Self.ids[0], Self.ids[2], Self.ids[1]])])
+        await bench.refreshAfterOthers()
+        await bench.quiet()
+        #expect(bench.shownOrder == [Self.ids[0], Self.ids[2], Self.ids[1]])
+        #expect(bench.controller.order.state == .idle)
+        #expect(bench.mac.writes.filter { $0 == "order" }.count == 1)
+    }
+
+    /// Made while Ice 2 didn't run.
+    @Test func aMoveBetweenTwoRunsIsTakenOver() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.controller.quit()
+        bench.mac.allowOrder(["com.example.radio", "com.example.notes", "com.example.chat"])
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { model.settings.order.filter(Self.ids.contains) == [Self.ids[2], Self.ids[0], Self.ids[1]] }
+        #expect(model.settings.order.filter(Self.ids.contains) == [Self.ids[2], Self.ids[0], Self.ids[1]])
+        #expect(!bench.mac.writes.contains("order"))
+        next.quit()
+    }
+
+    /// A restored backup brings another order, and nobody moved an icon: the profile keeps it.
+    @Test func anOrderThatCameWithABackupIsNotOverwritten() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.controller.quit()
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        let restored = [Self.ids[1], Self.ids[2], Self.ids[0]]
+        model.takeOrder(restored)
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { next.isIdleForTesting }
+        await next.refresh()
+        #expect(model.settings.order.filter(Self.ids.contains) == restored)
+        #expect(!bench.mac.writes.contains("order"))
+        next.quit()
+    }
+
+    /// Turning a profile on writes its order, and what the menu bar shows then is no move.
+    @Test func switchingProfilesTakesNothingOver() async throws {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        var draft = bench.model.newProfileDraft()
+        draft.name = "Work"
+        draft.move(ProfileMove(profile: draft.id, item: Self.ids[2], place: .before(Self.ids[0])))
+        let work = try #require(bench.model.save(draft))
+        let normal = bench.model.settings.order
+        bench.model.choose(work)
+        await waitUntil { bench.mac.order.first == Self.bundles[2] }
+        await bench.refreshAfterOthers()
+        await bench.quiet()
+        #expect(bench.shownOrder == [Self.ids[2], Self.ids[0], Self.ids[1]])
+        #expect(bench.model.book.profile(Profile.normalID)?.set.order == normal)
+        // Deleting it turns Default on, whose order the menu bar takes.
+        bench.model.deleteProfile(work)
         await waitUntil { bench.mac.order == Self.bundles }
-        #expect(bench.mac.order == Self.bundles)
+        await bench.quiet()
+        #expect(bench.mac.order == Self.bundles && bench.shownOrder == Self.ids)
+    }
+
+    /// A folded icon without a number has no known place: it stays where the profile has it.
+    @Test func aFoldedIconWithoutANumberKeepsItsPlace() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        move(Self.ids[0], before: Self.ids[2], in: bench)
+        await bench.quiet()
+        let before = bench.shownOrder
+        bench.model.update(discovered: Self.ids.compactMap { MenuBarItem(id: $0, name: "") } + [MenuBarItem(id: "bundle:com.example.none", name: "None")!])
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.fullBar(folded: ["bundle:com.example.none"], visible: before)])
+        await bench.refreshAfterOthers()
+        await bench.refreshAfterOthers()
+        await bench.quiet()
+        #expect(bench.shownOrder == before + ["bundle:com.example.none"])
+        #expect(!bench.controller.order.realOrder.contains("bundle:com.example.none"))
     }
 
     /// O10.

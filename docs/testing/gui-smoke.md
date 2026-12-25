@@ -108,8 +108,10 @@ missing. Then restore the saved settings, folder and backups.
    new order. Hidden should still take one.
 3. **Fixed icons**. The clock and Control Center shouldn't move. The Ice icon should move within Shown
    and not leave it. With “Show in menu bar” off, the strip should say why the order is locked.
-4. **Moved elsewhere**. Command-drag an icon in the menu bar. General should say that the order is
-   different and change nothing. Try both buttons.
+4. **Real move**. Command-drag an icon in the menu bar, then the Ice icon. Within a few seconds the
+   strips in General should show the new order, and so should an open profile sheet nothing was
+   rearranged in. Repeat with a full menu bar, and once while Ice 2 isn't running. The icons
+   shouldn't move again by themselves, and other profiles should keep their order.
 5. **Not checked or not moved**. Fill the menu bar until macOS shows its « button, then move an icon.
    Ice 2 should say it can't check, never that it worked. If an icon has a mark, its line should say
    where it is and offer Try Again.
@@ -118,8 +120,8 @@ missing. Then restore the saved settings, folder and backups.
 7. **After quitting**. Set an order, quit Debug and restart the Mac. The order should stay.
 8. **Two displays**. Repeat step 1 with a second display. Nothing that failed should be reported as done.
 9. **Keyboard**. Turn on Keyboard navigation in System Settings. Reach each strip with Tab and each icon
-   with the arrow keys. Move icons with Option-Command-Left and Option-Command-Right, and rows in List
-   with Option-Command-Up and Option-Command-Down. Nothing should move past an end.
+   with the arrow keys. Move icons with Option-Command-Left and Option-Command-Right. Nothing should
+   move past an end.
 10. **VoiceOver**. It should read each icon's name, place and strip, offer the moves and the three
     choices as actions, and say the new place.
 
@@ -143,7 +145,7 @@ one that both show.
 
 ## Appearance and languages
 
-1. Set the Settings window to 800 by 560. Check General with the strips and with List, the file sheet,
+1. Set the Settings window to 800 by 560. Check General, the file sheet,
    Permissions, Profiles, the profile sheet and the uninstall sheet, in light and in dark. Repeat with
    Increase Contrast and Reduce Transparency. Everything should be readable and reachable.
 2. Check the same places, the Ice icon's menu and What's New in all eight languages. No text should be

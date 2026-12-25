@@ -155,20 +155,6 @@ struct StripsContentTests {
         }
     }
 
-    // MARK: Rows
-
-    @Test func aRowDroppedOnAnotherTakesItsPlace() throws {
-        let content = try content()
-        let down = try #require(content.dropping("bundle:a", onto: Self.iceIcon))
-        #expect(names(content.applying(down), .shown) == ["b", "Ice", "a", "c"])
-        let up = try #require(content.dropping("bundle:c", onto: "bundle:b"))
-        #expect(names(content.applying(up), .shown) == ["a", "c", "b", "Ice"])
-        let across = try #require(content.dropping("bundle:a", onto: "bundle:y"))
-        #expect(names(content.applying(across), .hidden) == ["x", "a", "y"])
-        #expect(content.dropping("bundle:a", onto: "bundle:a") == nil)
-        #expect(content.dropping("bundle:a", onto: "bundle:gone") == nil)
-    }
-
     // MARK: Keys, menu and choices
 
     @Test func movingLeftAndRightGoesOneIconAndStopsAtTheEnds() throws {
@@ -257,7 +243,6 @@ struct StripsContentTests {
                 "macOS didn’t move this icon. In the menu bar it’s still right of Slack.",
                 "Not running. Applies when it opens.",
             ])
-            #expect(moved.allNotes(isOrderLocked: false, short: true).first == "macOS didn’t move this icon.")
             moved.mark = .didNotMove(rightOf: nil)
             #expect(moved.allNotes(isOrderLocked: false).first == "macOS didn’t move this icon.")
 

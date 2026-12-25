@@ -185,20 +185,38 @@ import Testing
 
     // MARK: Moved elsewhere
 
-    @Test func anotherOrderLaterIsReportedAndNeverWritten() async {
+    /// The controller takes over what the user moved; the engine only says what macOS didn't move.
+    @Test func anotherOrderLaterIsNoMarkAndNeverWritten() async {
         let order = order()
         order.observe(realOrder: abc, wanted: bca, isFull: false)
-        #expect(order.state == .movedElsewhere)
-        order.observe(realOrder: abc, wanted: abc, isFull: false)
-        #expect(order.state == .idle && writes == 0)
+        #expect(order.state == .idle && order.realOrder == abc && writes == 0)
     }
 
-    @Test func markedIconsAreNoNewsButOthersAre() async {
+    @Test func aMarkStaysOnlyWhileTheIconStandsWrong() async {
         follows = false
         let order = order()
         await apply(order, bca)
-        order.observe(realOrder: ["bundle:com.c", "bundle:com.a", "bundle:com.b"], wanted: bca, isFull: false)
-        #expect(order.state == .movedElsewhere && writes == 1)
+        order.observe(realOrder: ["bundle:com.a", "bundle:com.c", "bundle:com.b"], wanted: bca, isFull: false)
+        #expect(order.state == .didNotMove(["bundle:com.a": nil]))
+        order.observe(realOrder: bca, wanted: bca, isFull: false)
+        #expect(order.state == .idle && order.heldBack.isEmpty && writes == 1)
+    }
+
+    // MARK: Folded icons
+
+    @Test func foldedIconsStandByMacOSsNumbers() {
+        #expect(order().places(of: ["bundle:com.b", "bundle:com.a"], leftOf: ["bundle:com.c"]) == ["bundle:com.a", "bundle:com.b"])
+    }
+
+    /// Nothing is guessed: not for an icon without a number, nor for one whose number is an old one.
+    @Test func aFoldedIconWithoutACertainPlaceIsLeftOut() {
+        let order = order()
+        #expect(order.places(of: ["bundle:com.x", "bundle:com.a"], leftOf: ["bundle:com.c"]) == ["bundle:com.a"])
+        #expect(order.places(of: ["bundle:com.a", "bundle:com.c"], leftOf: ["bundle:com.b"]) == ["bundle:com.a"])
+        // macOS shows c left of b, and its numbers don't say so yet.
+        #expect(order.places(of: ["bundle:com.a"], leftOf: ["bundle:com.c", "bundle:com.b"]).isEmpty)
+        hasBookmark = false
+        #expect(self.order().places(of: ["bundle:com.a"], leftOf: ["bundle:com.c"]).isEmpty)
     }
 
     // MARK: Contents and access

@@ -289,7 +289,8 @@ final class SettingsModel {
     /// Deletes a profile and its rules. `automaticProfile` is as for
     /// ``ProfileBook/delete(_:automaticProfile:)``.
     func deleteProfile(_ profile: Profile.ID, automaticProfile: Profile.ID? = nil) {
-        change { book, _ in book.delete(profile, automaticProfile: automaticProfile) }
+        // Deleting the one that is on turns another on, whose order the menu bar takes.
+        changeByHand { book, _ in book.delete(profile, automaticProfile: automaticProfile) }
     }
 
     /// Applies the stored login item preference to the system, so a restored backup or a

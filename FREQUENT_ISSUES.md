@@ -33,7 +33,10 @@ open Ice 2 and quit it before you remove it.
 
 Look at the top of **Settings ▸ General**. It says what is missing:
 
-- **Accessibility.** Allow Ice 2 under **System Settings ▸ Privacy & Security ▸ Accessibility**.
+- **Permission to control other apps.** On macOS 27.3 and later, open **System Settings ▸ Privacy &
+  Security ▸ System & App Protection Override**, click **+**, choose Ice 2 and then **Override System
+  Protections**. macOS doesn't add Ice 2 to that list by itself. **Choose Apps** isn't enough. On macOS
+  27.0 to 27.2 the page is **Device Control and Data Access**.
 - **A folder.** macOS keeps a switch for each app in one folder. Click **Allow…**, then **Continue**.
   A window opens with that folder already chosen; click **Allow**. Until then app icons stay in the
   menu bar. macOS items such as Wi-Fi can be hidden without it.
@@ -78,10 +81,11 @@ as your choices say, and brings them back when you quit.
 - **"Order locked":** the order needs a second folder. Click **Allow…** in **Settings ▸ General**.
   Until then your order counts only in the Ice Bar.
 - **The Ice icon is off:** turn on **Show in menu bar**.
-- **The menu bar is full:** macOS keeps some icons behind its « button. Move a few to Hidden.
+- **The menu bar is full:** macOS keeps some icons behind its « button. Move a few to Hidden. An icon
+  behind the button that macOS has no place on record for keeps its place in Ice 2.
 - **An icon has a mark:** macOS didn't move it. Click the icon, then **Try Again**.
-- **"The menu bar is in a different order now":** icons were moved outside Ice 2, for example with
-  Command-drag. Choose which order to keep.
+- **An icon moved in the menu bar itself** with a Command-drag changes the profile that is on. Ice 2
+  waits until icons have stopped arriving, for example after a login, so it can take a few seconds.
 
 The clock and Control Center always stay at the right end.
 

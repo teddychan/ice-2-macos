@@ -94,7 +94,10 @@ final class ProfileEditRoutingTests {
 
     /// Drags one of the icons General showed onto another.
     private func drag(_ item: MenuBarItem, onto target: MenuBarItem, in shown: StripsContent, of model: SettingsModel) {
-        if let change = shown.dropping(item.id, onto: target.id) {
+        guard let place = shown[target.id]?.place, let index = shown.items(in: place).firstIndex(where: { $0.id == target.id }) else {
+            return
+        }
+        if let change = shown.dropping(item.id, in: place, at: index) {
             model.apply(change)
         }
     }

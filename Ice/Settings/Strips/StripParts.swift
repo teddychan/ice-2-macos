@@ -7,7 +7,7 @@ import AppKit
 import DragonKit
 import SwiftUI
 
-/// An icon as the strips, the line under them and the list draw it.
+/// An icon as the strips and the line under them draw it.
 struct StripIcon: View {
     let item: StripItem
     let size: CGFloat
@@ -38,6 +38,15 @@ struct StripIcon: View {
                 .aspectRatio(contentMode: .fit)
                 .padding(size * 0.08)
         }
+    }
+}
+
+/// "Order locked", with a small lock.
+struct OrderLockedLabel: View {
+    var body: some View {
+        Label(L("app.strips.orderLocked"), systemImage: "lock.fill")
+            .font(.caption)
+            .foregroundStyle(.secondary)
     }
 }
 
@@ -104,17 +113,15 @@ struct StripChoicePicker: View {
     }
 }
 
-/// Everything the context menu, the VoiceOver actions and the keys can do with one item. The
-/// strips and the list differ only in what the moves are called.
+/// Everything the context menu, the VoiceOver actions and the keys can do with one item. 
 @MainActor
 struct StripCommands {
     let item: StripItem
     let content: StripsContent
     let actions: StripsActions
-    let inList: Bool
 
-    var backTitle: String { L(inList ? "app.profiles.moveUp" : "app.strips.moveLeft") }
-    var forwardTitle: String { L(inList ? "app.profiles.moveDown" : "app.strips.moveRight") }
+    var backTitle: String { L("app.strips.moveLeft") }
+    var forwardTitle: String { L("app.strips.moveRight") }
 
     var canTryAgain: Bool { item.mark != nil && actions.tryAgain != nil }
 
@@ -152,12 +159,12 @@ struct StripCommands {
     /// The context menu. An item macOS keeps in its place has none.
     @ViewBuilder var menu: some View {
         if !item.isFixed {
-            // The keys are those the strip and the row take themselves; here they are only shown.
+            // The keys are those the strip takes itself; here they are only shown.
             Button(backTitle) { step(.back) }
-                .keyboardShortcut(inList ? .upArrow : .leftArrow, modifiers: [.option, .command])
+                .keyboardShortcut(.leftArrow, modifiers: [.option, .command])
                 .disabled(!canStep(.back))
             Button(forwardTitle) { step(.forward) }
-                .keyboardShortcut(inList ? .downArrow : .rightArrow, modifiers: [.option, .command])
+                .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
                 .disabled(!canStep(.forward))
             if item.canChangePlace {
                 Divider()
@@ -202,7 +209,7 @@ struct StripCommands {
     }
 }
 
-/// The row above the strips or the list that says why the order isn't, or can't be, what was
+/// The row above the strips that says why the order isn't, or can't be, what was
 /// chosen.
 struct StripsNoticeRow: View {
     let notice: StripsNotice
@@ -235,26 +242,15 @@ struct StripsNoticeRow: View {
             if let allow = actions.allow {
                 Button(L("app.order.allow"), action: allow)
             }
-        case let .movedElsewhere(profile):
-            // Side by side where they fit; a long profile name puts one above the other.
-            ViewThatFits(in: .horizontal) {
-                HStack { choices(profile) }
-                VStack(alignment: .trailing) { choices(profile) }
-            }
         case .menuBarFull, .iceIconOff:
             EmptyView()
         }
     }
 
-    @ViewBuilder private func choices(_ profile: String) -> some View {
-        Button(L("app.order.moved.keep"), action: actions.keepNewOrder)
-        Button(String(format: L("app.order.moved.use"), profile), action: actions.useProfileOrder)
-    }
-
     private var symbol: String {
         switch notice {
         case .orderNotAllowed: "menubar.rectangle"
-        case .movedElsewhere, .iceIconOff: "info.circle"
+        case .iceIconOff: "info.circle"
         case .menuBarFull: "exclamationmark.triangle"
         }
     }
@@ -262,7 +258,6 @@ struct StripsNoticeRow: View {
     private var title: String {
         switch notice {
         case .orderNotAllowed: L("app.order.offer.title")
-        case .movedElsewhere: L("app.order.moved.title")
         case .menuBarFull: L("app.order.full.title")
         case .iceIconOff: L("app.order.iceIconOff")
         }
@@ -271,7 +266,6 @@ struct StripsNoticeRow: View {
     private var detail: String? {
         switch notice {
         case .orderNotAllowed: L("app.order.offer.detail")
-        case .movedElsewhere: L("app.order.moved.detail")
         case .menuBarFull: L("app.order.full.detail")
         case .iceIconOff: nil
         }

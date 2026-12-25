@@ -30,12 +30,19 @@ Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built f
 - `trackedApplications` is one value that macOS writes too, with no lock. Work out the change first, then read, change and write with nothing in between, and never write from an older copy. Contents of an unknown shape mean write nothing.
 - cfprefsd can hand Ice 2 back its own refused write, so compare a read after a write with the file's bytes. Spell the preferences path without `.plist`, as macOS does.
 - The order is `TrailingItemPreferredPositions` in `com.apple.MenuBar.plist`; a higher number is further left. Change numbers of existing names only, write once per user action, check once, and never repair or retry without a click.
+- A Command-drag in the menu bar changes the profile that is on. Only a change from the seen order
+  (`OrderMoves`, `GLOSSARY.md`) counts, never a difference from the profile: macOS may have refused a
+  move, or a backup may have brought another order. Taking a move over never writes macOS's file.
+- An icon behind the overflow button has a known place only when macOS's numbers tell it for certain
+  (`MenuBarOrder.places(of:leftOf:)`). Otherwise leave it where the profile has it.
+- On macOS 27.3 `AXIsProcessTrusted()` is also true when the user allowed only some apps. Ask
+  `DragonPermission.accessibility().isGranted`, which means all apps.
 - Only one copy of Ice 2 turns switches at a time. 3.3.2 and older don't know this rule: quit them before testing by hand.
 - Tests and tools never open the real files or the real `com.apple.*` settings. Use made-up stores in a temporary folder. Real switches are tested only with the installed Debug app, following `docs/testing/gui-smoke.md`.
 - The user picks the folder each protected file is in, not the file: with only the file picked, macOS lets Ice 2 read it but refuses the write (27.3.1).
 - MenuBarAgent can stop following both files for every app until it is restarted. `MenuBarSwitches.menuBarIsStuck` finds that; only the user's click on Refresh Menu Bar restarts it.
 - Weather, Input Menu and Spotlight ignore their settings when another process writes them (27.3.1), so they count as `cannotHide`.
-- A full bar has an `AXButton` `menu-bar-overflow-indicator`; the icons behind it are stacked at its right edge and have no readable order.
+- A full bar has an `AXButton` `menu-bar-overflow-indicator`; the icons behind it are stacked at its right edge, so their places can't be seen.
 - Never ask for Full Disk Access, and open a file window only from a click in Ice 2.
 - A status item's window frame reads as zero on macOS 27, so anything positioned relative to the Ice icon uses the click location (`IceBarPlacement`).
 - `AXPress` on an item in MenuBarAgent's tree opens that app's real menu, but the call blocks until the menu closes and then returns `kAXErrorCannotComplete`; set a short messaging timeout on the element first.

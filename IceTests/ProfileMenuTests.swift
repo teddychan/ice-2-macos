@@ -122,4 +122,14 @@ final class ProfileMenuTests {
         #expect(closedIceBar == 1)
         #expect(menu(model).items.prefix(3).map(\.subtitle) == [nil, "Chosen by you", nil])
     }
+
+    /// A test build shows the item, too. There it only opens the Updates pane.
+    @Test func checkForUpdatesInATestBuildOnlyOpensThePane() {
+        let updates = UpdatesManager()
+        var opened = 0
+        updates.showUpdatesPane = { opened += 1 }
+        #expect(UpdatesManager.updatingIsDisabled, "the tests run in the Debug app")
+        updates.checkForUpdates()
+        #expect(opened == 1)
+    }
 }

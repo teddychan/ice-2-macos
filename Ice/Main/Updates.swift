@@ -79,18 +79,14 @@ final class UpdatesManager {
 
     /// Checks for app updates.
     ///
-    /// Unreachable from the menu in a debug build — ``ControlItem`` passes
-    /// `onCheckForUpdates: nil`, so DragonKit omits the item rather than showing an inert one.
-    /// The guard stays because the menu is not the only caller a future change could add, and
-    /// this used to be an `#if DEBUG` alert saying the check "is not supported in debug mode",
-    /// which described a hang rather than the policy.
+    /// A debug build only opens the Updates pane, which says that test builds don't update.
     func checkForUpdates() {
+        // Brings the app forward, too, in case an alert needs to be displayed.
+        showUpdatesPane()
         guard !Self.updatingIsDisabled else {
             Logger.default.notice("Debug build - ignoring check for updates")
             return
         }
-        // Bring the app forward in case an alert needs to be displayed.
-        showUpdatesPane()
         updater.checkForUpdates()
     }
 
