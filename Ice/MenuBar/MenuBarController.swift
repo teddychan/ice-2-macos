@@ -859,6 +859,11 @@ final class MenuBarController {
         !isRefreshing && !switchesWaitForOrder && (isStopped || followUpTask == nil)
     }
 
+    /// For tests: whether a read is under way, so that another ``refresh()`` does nothing.
+    var isRefreshingForTesting: Bool {
+        isRefreshing
+    }
+
     /// For tests: the item a reveal holds shown, if any.
     var revealingForTesting: String? {
         revealing

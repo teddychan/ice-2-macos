@@ -56,6 +56,12 @@ private final class Bench {
         await quiet()
     }
 
+    /// A refresh of its own: while a read is under way, ``MenuBarController/refresh()`` does nothing.
+    func refreshAfterOthers() async {
+        await waitUntil { !controller.isRefreshingForTesting }
+        await controller.refresh()
+    }
+
     /// Waits until no read is under way and none is still to come but the 15 s timer's.
     func quiet() async {
         await waitUntil { controller.isIdleForTesting }
@@ -181,7 +187,7 @@ struct MenuBarControllerSwitchTests {
         defer { bench.end() }
         await bench.start()
         bench.agent.isTrusted = false
-        await bench.controller.refresh()
+        await bench.refreshAfterOthers()
         #expect(!bench.mac.hidesBluetooth)
         #expect(bench.controller.errorMessage != nil)
         let writes = bench.mac.writes
@@ -190,7 +196,7 @@ struct MenuBarControllerSwitchTests {
         #expect(bench.mac.writes == writes, "once is enough")
 
         bench.agent.isTrusted = true
-        await bench.controller.refresh()
+        await bench.refreshAfterOthers()
         #expect(bench.mac.hidesBluetooth)
         #expect(bench.controller.errorMessage == nil)
     }
@@ -204,7 +210,7 @@ struct MenuBarControllerSwitchTests {
         bench.model.setVisibility(.hide, for: Bench.bluetooth)
         #expect(bench.mac.writes.isEmpty)
         bench.agent.isTrusted = true
-        await bench.controller.refresh()
+        await bench.refreshAfterOthers()
         #expect(bench.mac.hidesBluetooth)
     }
 
@@ -865,9 +871,9 @@ struct MenuBarControllerOrderTests {
             #expect(!isBack)
         } else {
             bench.agent.isTrusted = false
-            await bench.controller.refresh()
+            await bench.refreshAfterOthers()
             bench.agent.isTrusted = true
-            await bench.controller.refresh()
+            await bench.refreshAfterOthers()
         }
         let writes = bench.mac.writes.filter { $0 == "order" }.count
         bench.controller.revealWindows = { _ in [] }
@@ -962,14 +968,16 @@ struct MenuBarControllerReadRetryTests {
     /// later reads from running.
     @Test(arguments: [0, 1])
     func aReadThatHangsIsGivenUpAtTheDeadline(after count: Int) async throws {
-        let bench = await hiding { $0.readWindow = .milliseconds(300) }
+        // Long enough for the read before the one that hangs, on a busy Mac too.
+        let window = Duration.seconds(3)
+        let bench = await hiding { $0.readWindow = window }
         defer { bench.end() }
         let reads = bench.agent.reads
         bench.agent.setSnapshots([FakeMenuBarAgent.transient, FakeMenuBarAgent.withBluetooth])
         bench.agent.holdReads(after: count)
         let start = ContinuousClock.now
         await bench.controller.refresh()
-        #expect(ContinuousClock.now - start >= .milliseconds(300), "but not before the deadline")
+        #expect(ContinuousClock.now - start >= window, "but not before the deadline")
         #expect(bench.agent.hasReadsWaiting, "with the read still in flight")
         #expect(bench.agent.reads == reads + 1 + count, "no time was left for a retry")
         #expect(bench.mac.writes == ["Bluetooth=8"])
@@ -1258,7 +1266,7 @@ struct MenuBarControllerRevealHoldTests {
         let (bench, fake) = await holding()
         defer { bench.end() }
         bench.agent.isTrusted = false
-        await bench.controller.refresh()
+        await bench.refreshAfterOthers()
         #expect(bench.controller.revealingForTesting == nil)
         #expect(await pollingStopped(fake))
         #expect(bench.mac.bluetooth == 18)
