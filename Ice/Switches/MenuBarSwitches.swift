@@ -5,6 +5,7 @@
 
 import Foundation
 import Observation
+import os
 
 /// What a row says about its switch.
 enum ItemSwitchNote: Equatable, Sendable {
@@ -81,6 +82,13 @@ enum ItemSwitchNote: Equatable, Sendable {
     /// macOS refused a write. The preference service then gives this process its own refused
     /// value until it ends, so only the file's bytes count.
     @ObservationIgnored private var trustsOnlyBytes = false
+    /// The last write of the app list didn't begin, because the file couldn't be confirmed. macOS
+    /// does that at the first start of a new build, for some seconds (seen on 27.3.1).
+    @ObservationIgnored private var listWaits = false
+    /// How often ``check(onScreen:)`` asked for that write again.
+    @ObservationIgnored private var listTries = 0
+    static let maxListTries = 5
+    @ObservationIgnored private let logger = Logger(subsystem: Constants.bundleIdentifier, category: "Switches")
     /// An entry changed in more than its switch with a write. The app list isn't written until
     /// the next launch, and ``access`` says so.
     @ObservationIgnored private var hasStoppedWriting = false
@@ -139,7 +147,9 @@ enum ItemSwitchNote: Equatable, Sendable {
     /// `revealing` is the item open from the Ice Bar. `shown` are the items with a choice of
     /// Show: when icons share a switch, one of these keeps it on (M3).
     func apply(hidden: Set<String>, revealing: String?, shown: Set<String> = []) {
-        choices = Choices(hidden: hidden, shown: shown, revealing: revealing)
+        let new = Choices(hidden: hidden, shown: shown, revealing: revealing)
+        if new != choices { listTries = 0 }
+        choices = new
         applyChoices()
     }
 
@@ -268,6 +278,10 @@ enum ItemSwitchNote: Equatable, Sendable {
                 && status(row) == .off && (turnedOffAt[row] ?? .distantPast) <= latest
         }
         followTurns(drawn: drawn, latest: latest)
+        if listWaits, listTries < Self.maxListTries, wanted.contains(where: { Self.isApp($0) && status($0) == .on }) {
+            listTries += 1
+            return true
+        }
         return plan.turnOff.contains { MacItemSwitch.byItemID[$0] != nil || canWriteList }
     }
 
@@ -456,6 +470,7 @@ enum ItemSwitchNote: Equatable, Sendable {
     /// right before, and nothing happens between that read and the write.
     private func writeList(_ flags: [String: Bool]) -> [String] {
         guard !flags.isEmpty, canWriteList else { return [] }
+        listWaits = false
         for _ in 0..<3 {
             guard let data = settledData(), let old = AppSwitchList(data) else { break }
             let changes = flags.filter { old.status(of: $0.key) == ($0.value ? .off : .on) }
@@ -468,6 +483,7 @@ enum ItemSwitchNote: Equatable, Sendable {
             store.write(new, .switches)
 
             guard let after = settledData() else {
+                logger.error("macOS didn't take a write of the app list")
                 trustsOnlyBytes = true
                 readList()
                 return Array(changes.keys)
@@ -478,8 +494,14 @@ enum ItemSwitchNote: Equatable, Sendable {
                 hasStoppedWriting = true
                 set(\.access, .unknownContents)
             }
+            if !changes.allSatisfy({ list?.status(of: $0.key) == ($0.value ? .on : .off) }) {
+                logger.error("a write of the app list didn't arrive")
+            }
             return Array(changes.keys)
         }
+        let canRead = store.read(.switches) != nil, canReadFile = (try? store.bytes(.switches)) != nil
+        logger.error("the app list isn't settled, nothing written (service \(canRead), file \(canReadFile))")
+        listWaits = true
         readList()
         return []
     }

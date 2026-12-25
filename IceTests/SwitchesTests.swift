@@ -322,6 +322,36 @@ import Testing
         #expect(ice.handBackAll().isEmpty)
     }
 
+    /// The first start of a new build (27.3.1): for some seconds the file can't be confirmed.
+    @Test func listThatCantBeConfirmedYetIsWrittenAtALaterLook() {
+        let mac = SwitchMac()
+        mac.isFileReadable = false
+        let ice = mac.launch(hiddenAnywhere: [])
+        ice.apply(hidden: ["bundle:a"], revealing: nil)
+        #expect(mac.listWrites == 0 && mac.recorded.isEmpty && ice.notes["bundle:a"] == .showing)
+        #expect(ice.check(onScreen: ["bundle:a"]))
+        ice.apply(hidden: ["bundle:a"], revealing: nil)
+        #expect(mac.listWrites == 0)
+        mac.isFileReadable = true
+        #expect(ice.check(onScreen: ["bundle:a"]))
+        ice.apply(hidden: ["bundle:a"], revealing: nil)
+        #expect(mac.isOn("bundle:a") == false && mac.recorded == ["bundle:a"] && ice.notes["bundle:a"] == nil)
+        #expect(mac.listWrites == 1 && !ice.check(onScreen: []))
+    }
+
+    @Test func listThatIsNeverConfirmedIsAskedForOnlySoOften() {
+        let mac = SwitchMac()
+        mac.isFileReadable = false
+        let ice = mac.launch(hiddenAnywhere: [])
+        ice.apply(hidden: ["bundle:a"], revealing: nil)
+        var asked = 0
+        for _ in 0..<20 where ice.check(onScreen: ["bundle:a"]) {
+            asked += 1
+            ice.apply(hidden: ["bundle:a"], revealing: nil)
+        }
+        #expect(asked == MenuBarSwitches.maxListTries && mac.listWrites == 0)
+    }
+
     @Test func quittingWithRefusedWritesKeepsTheRecord() {
         for refusal in [SwitchMac.Refusal.ignored, .givesOwnValueBack] {
             let mac = SwitchMac()

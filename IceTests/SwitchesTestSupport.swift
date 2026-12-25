@@ -42,6 +42,8 @@ final class MemoryDefaults: UserDefaults {
     var settings: [MacSetting: Any] = [:]
     var hasBookmark = true
     var isReadable = true
+    /// Whether the file's own bytes can be read; the preference service answers anyway.
+    var isFileReadable = true
     var refusal = Refusal.none
     var isFolderExpected = true
     var clock = Date(timeIntervalSince1970: 0)
@@ -183,7 +185,7 @@ final class MemoryDefaults: UserDefaults {
             read: { [unowned self] _ in isReadable ? ownRefusedValue ?? fileValue : nil },
             write: { [unowned self] value, _ in take(value) },
             bytes: { [unowned self] file in
-                guard isReadable else { throw CocoaError(.fileReadNoPermission) }
+                guard isReadable, isFileReadable else { throw CocoaError(.fileReadNoPermission) }
                 return packedPlist([file.key: fileValue, "other": 1] as [String: Any])
             },
             url: { _ in url },
