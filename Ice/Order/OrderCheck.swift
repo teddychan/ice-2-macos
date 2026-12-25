@@ -62,6 +62,48 @@ enum OrderCheck {
         return order.map { moving.contains($0) ? next.next() ?? $0 : $0 }
     }
 
+    /// `order` after its items in `arrangement` were put in that order. Only what moved changes its place.
+    /// Every other item, such as a hidden icon, stays behind the same left neighbour, or behind the next one
+    /// to the left when that one moved, and at the left end when there is none.
+    ///
+    /// Where two could be the one that moved, it is rather one of `moved`. Unchanged unless `arrangement`
+    /// has each of its items once and all are in `order`.
+    static func following(_ arrangement: [String], in order: [String], moved: Set<String> = []) -> [String] {
+        let part = Set(arrangement)
+        let before = order.filter(part.contains)
+        guard part.count == arrangement.count, before.count == arrangement.count else {
+            return order
+        }
+        let moving = misplaced(real: arrangement, wanted: before, suspects: moved)
+        var result = order.filter { !moving.contains($0) }
+        for (index, id) in arrangement.enumerated() where moving.contains(id) {
+            // Before the next one that stayed, so that nothing comes between a hidden icon and its neighbour.
+            let next = arrangement[(index + 1)...].first { !moving.contains($0) }
+            result.insert(id, at: next.flatMap(result.firstIndex) ?? result.endIndex)
+        }
+        return result
+    }
+
+    /// `real` with each of `numbers`, icons that aren't in the menu bar, where macOS's number for it says:
+    /// behind the nearest of `known` with a larger number, or at the left end when none has one. `known`
+    /// are numbers of icons in `real`. One that doesn't fit what is seen doesn't count.
+    static func placing(_ numbers: [String: Double], in real: [String], known: [String: Double]) -> [String] {
+        var result = unique(real).filter { numbers[$0] == nil }
+        let seen = result.filter { known[$0] != nil }
+        let byNumber = seen.sorted { (known[$0] ?? 0, $1) > (known[$1] ?? 0, $0) }
+        let wrong = misplaced(real: seen, wanted: byNumber)
+        let steady = seen.filter { !wrong.contains($0) }
+        guard !steady.isEmpty else {
+            return result
+        }
+        // From right to left, so that of two behind the same neighbour the larger number comes first.
+        for (id, number) in numbers.sorted(by: { ($0.value, $1.key) < ($1.value, $0.key) }) {
+            let left = steady.last { known[$0] ?? 0 > number }
+            result.insert(id, at: left.flatMap(result.firstIndex).map { $0 + 1 } ?? 0)
+        }
+        return result
+    }
+
     /// `order` as it can be: the icons Ice 2 can't move stand among each other as in the menu bar.
     /// All others keep their places.
     static func withFixed(_ fixed: Set<String>, in order: [String], real: [String]) -> [String] {

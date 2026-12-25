@@ -66,6 +66,35 @@ import Testing
                             sleep: { [unowned self] in clock += $0; onWait(); await Task.yield() })
     }
 
+    /// The screen test of 1649: the numbers macOS had for the four hidden icons and those around them.
+    /// Dropbox stood between two icons of Stats, which are one row, so it comes right behind that.
+    @Test func theFourIconsOfTheScreenTestGetTheirPlaces() throws {
+        func app(_ bundle: String, _ icon: String = "Item-0") -> String { "status:\(bundle)::\(icon)" }
+        table = [
+            app("pro.betterdisplay.BetterDisplay"): 935, app("eu.exelban.Stats", "RAM_memory"): 857,
+            app("eu.exelban.Stats", "GPU_mini"): 810, app("eu.exelban.Stats", "CPU_mini"): 763,
+            app("com.getdropbox.dropbox"): 727, app("eu.exelban.Stats", "RAM_mini"): 680,
+            app("eu.exelban.Stats", "Network_speed"): 562, app("com.dragonapp.spectacle-2"): 528,
+            app("com.dragonapp.clipmenu-2"): 494, app("com.apple.weather.menu"): 476, app("com.1password.1password"): 458,
+            "module:Bluetooth": 374, app("io.kandji.Kandji"): 344, app("io.tailscale.ipn.macsys"): 306,
+            app("com.apple.campo"): 295, "module:WiFi": 284, app("com.lingsmbp.StatusTrio"): 212, "module:BentoBox-0": 120,
+        ]
+        let real = [
+            "pro.betterdisplay.BetterDisplay", "eu.exelban.Stats", "com.dragonapp.spectacle-2", "com.dragonapp.clipmenu-2",
+            "com.apple.weather.menu", "com.1password.1password", "io.tailscale.ipn.macsys", "com.apple.campo", "com.lingsmbp.StatusTrio",
+        ].map { "bundle:\($0)" }
+        let placed = try #require(order().placing(
+            ["system:1", "system:6", "bundle:io.kandji.Kandji", "bundle:com.getdropbox.dropbox", "system:0"], in: real
+        ))
+        #expect(placed == [
+            real[0], real[1], "bundle:com.getdropbox.dropbox", real[2], real[3], real[4], real[5],
+            "system:1", "bundle:io.kandji.Kandji", real[6], real[7], "system:6", real[8],
+        ])
+        #expect(writes == 0)
+        fileOpens = false
+        #expect(order().placing(["system:1"], in: real) == nil)
+    }
+
     /// Draws the icons that are in the menu bar by their numbers.
     private func redraw() {
         guard let shown = bar else { return }

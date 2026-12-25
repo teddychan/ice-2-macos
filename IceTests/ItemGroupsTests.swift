@@ -154,7 +154,7 @@ final class ItemGroupsTests {
         let order = model.settings.order
         #expect(order.filter { [chat.id, radio.id, SettingsModel.iceIconID].contains($0) } == [radio.id, SettingsModel.iceIconID, chat.id])
         #expect(order.filter { [helper.id, suiteApp.id, agent.id].contains($0) } == [helper.id, suiteApp.id, agent.id])
-        #expect(order.first == radio.id && order[1] == helper.id, "hidden items keep their places")
+        #expect(order.first == helper.id && order.last == chat.id, "hidden items don't go along with Chat")
         #expect(orderChanges == 0)
         #expect(!model.listedItems.map(\.id).contains(SettingsModel.iceIconID), "the Ice icon is no item")
     }

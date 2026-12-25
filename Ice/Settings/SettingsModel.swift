@@ -479,24 +479,28 @@ final class SettingsModel {
     }
 
     /// The shown items of the profile that is on take the order of `realOrder`, the ids from left
-    /// to right as they are in the menu bar. Hidden items, and what isn't in it, keep their places.
-    func takeOrder(_ realOrder: [String]) {
+    /// to right as they are in the menu bar. Hidden items, and what isn't in it, stay behind their left
+    /// neighbours and keep their order among themselves (see ``OrderCheck/following(_:in:moved:)``).
+    /// `moved` are the ones the user moved, when that is known. Only hidden items in `placing` take
+    /// their place from `realOrder` too.
+    func takeOrder(_ realOrder: [String], moved: Set<String> = [], placing: Set<String> = []) {
         let groups = currentGroups()
         change { book, _ in
             let active = book.active
             if realOrder.contains(Self.iceIconID) {
                 book.placeIceIcon(in: active)
             }
-            guard let set = book.profile(active)?.set else {
+            guard var set = book.profile(active)?.set else {
                 return
             }
-            let hidden = set.grouped(by: groups).hidden
+            let hidden = set.grouped(by: groups).hidden.subtracting(placing)
             let places = Set(set.order)
             var seen = Set<String>()
             let arrangement = realOrder.map(groups.row).filter {
                 places.contains($0) && !hidden.contains($0) && seen.insert($0).inserted
             }
-            book.replaceSet(of: active, with: set.reordered(arrangement))
+            set.order = OrderCheck.following(arrangement, in: set.order, moved: moved)
+            book.replaceSet(of: active, with: set)
         }
     }
 

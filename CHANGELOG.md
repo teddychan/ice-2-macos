@@ -25,6 +25,7 @@ only the choices of the profile that was on.
   never takes the mouse. This needs a second folder, which you choose once. Without it, your order
   counts only in the Ice Bar. Ice 2 saves the order you had, and Put Back… in Settings ▸ Permissions
   restores it ([#286](https://github.com/teddychan/ice-2-macos/issues/286)).
+- **When you allow the second folder, the order in the Ice Bar changes once,** to the order in the menu bar.
 - **Move an icon in the menu bar itself.** Hold Command and drag it, and the profile that is on takes the
   new order, also when the menu bar is full and also if you did it while Ice 2 wasn't running. If the
   menu bar has another order for any other reason, Settings says so and can apply your profile's.

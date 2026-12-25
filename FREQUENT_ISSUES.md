@@ -88,6 +88,9 @@ as your choices say, and brings them back when you quit.
 - **An icon moved in the menu bar itself** with a Command-drag changes the profile that is on. Ice 2
   waits until icons have stopped arriving, for example after a login, so it can take a few seconds.
 
+- **An icon comes back a few places off:** this can happen if you Command-drag another icon while this
+  one is hidden, and then quit Ice 2. Command-drag the icon to put it back.
+
 The clock and Control Center always stay at the right end.
 
 ## I want the old order back

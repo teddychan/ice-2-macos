@@ -788,7 +788,7 @@ struct MenuBarControllerOrderTests {
         await waitUntil { bench.model.settings.order.filter(Self.ids.contains) == Self.ids }
         #expect(bench.model.settings.order.filter(Self.ids.contains) == Self.ids)
         let place = bench.model.settings.order.firstIndex(of: ice)
-        #expect(iceHasAPlace ? place == 2 : place == nil, "\(before) \(bench.model.settings.order)")
+        #expect(iceHasAPlace ? place == 1 : place == nil, "behind Notes, as before: \(before) \(bench.model.settings.order)")
         #expect(!bench.mac.writes.contains("order"))
     }
 
@@ -805,10 +805,9 @@ struct MenuBarControllerOrderTests {
         draft.name = "Work"
         let work = try #require(bench.model.save(draft))
         let before = bench.model.book.profile(work)?.set
-        let hiddenPlace = bench.model.settings.order.firstIndex(of: Self.ids[1])
         await drag(["com.example.radio", "com.example.notes", "com.example.chat"], in: bench)
         #expect(bench.shownOrder == [Self.ids[2], Self.ids[0]])
-        #expect(bench.model.settings.order.firstIndex(of: Self.ids[1]) == hiddenPlace)
+        #expect(bench.model.settings.hidden == [Self.ids[1]])
         #expect(bench.model.book.profile(work)?.set == before)
     }
 
@@ -1188,6 +1187,116 @@ struct MenuBarControllerOrderTests {
         await waitUntil { bench.model.settings.order.filter(Self.ids.contains) == Self.ids }
         #expect(bench.model.settings.order.filter(Self.ids.contains) == Self.ids)
         #expect(!bench.mac.writes.contains("order"))
+    }
+
+    // MARK: Where a hidden icon comes back
+
+    /// Shown icons a to d and hidden ones x and y, as `order` has them, with the order allowed later.
+    private func hidingBench(_ order: String, listed: String) -> Bench {
+        func bundles(_ letters: String) -> [String] { letters.map { "com.example.\($0)" } }
+        let bench = Bench(hiding: []) { $0.allowSwitches(bundles(order)) }
+        bench.model.update(discovered: listed.map { MenuBarItem(id: "bundle:com.example.\($0)", name: "\($0)")! })
+        for letter in "xy" where order.contains(letter) {
+            bench.model.setVisibility(.hide, for: MenuBarItem(id: "bundle:com.example.\(letter)", name: "\(letter)")!)
+        }
+        bench.agent.answer = { [bar = bench.mac.bar] in FakeMenuBarAgent.bar(bar.withLock { $0 }) }
+        return bench
+    }
+
+    private func letters(_ ids: [String]) -> String {
+        ids.filter { $0.hasPrefix("bundle:com.example.") }.map { String($0.last!) }.joined()
+    }
+
+    private func allowOrder(_ order: String, in bench: Bench) async {
+        bench.mac.allowOrder(order.map { "com.example.\($0)" })
+        #expect(bench.controller.chooseOrderFile(bench.mac.store.folder(.order)))
+        let defaults = UserDefaults(suiteName: bench.suite)
+        await waitUntil { defaults?.object(forKey: "seenMenuBarOrder") != nil }
+        await bench.quiet()
+    }
+
+    /// Hidden before the order was allowed, as for everyone who comes from 3.3.2: the list has them
+    /// anywhere, and only macOS's numbers tell where they stood.
+    @Test func iconsHiddenAtTheFirstTakeoverComeBackWhereTheyStood() async {
+        let bench = hidingBench("abxcyd", listed: "yxdcba")
+        defer { bench.end() }
+        await bench.start()
+        await allowOrder("abxcyd", in: bench)
+        #expect(letters(bench.model.settings.order) == "abxcyd")
+        #expect(!bench.mac.writes.contains("order"))
+        bench.model.setVisibility(.show, for: MenuBarItem(id: "bundle:com.example.x", name: "x")!)
+        await waitUntil { bench.mac.isOn("com.example.x") == true }
+        await bench.quiet()
+        #expect(letters(bench.controller.order.realOrder) == "abxcd")
+        #expect(bench.controller.order.state == .idle)
+    }
+
+    @Test func aHiddenIconComesBackBesideItsNeighbourAfterADrag() async {
+        let bench = hidingBench("abxcd", listed: "abxcd")
+        defer { bench.end() }
+        await bench.start()
+        await allowOrder("abxcd", in: bench)
+        // macOS gives the icons in sight new numbers, and x keeps its old one, now at the left end.
+        await bench.drag { bench.mac.allowOrder("xbcda".map { "com.example.\($0)" }) }
+        #expect(letters(bench.model.settings.order) == "bxcda")
+        bench.model.setVisibility(.show, for: MenuBarItem(id: "bundle:com.example.x", name: "x")!)
+        await waitUntil { bench.mac.isOn("com.example.x") == true }
+        await bench.quiet()
+        #expect(letters(bench.controller.order.realOrder) == "bxcda")
+    }
+
+    /// The settings 3.3.2 left, with Chat, Timer and Battery hidden. macOS has no number for Battery.
+    @Test func whoComesFrom332GetsTheirHiddenIconsBackWhereTheyStood() async throws {
+        let (defaults, suite) = ScratchDefaults.make(label: "From332")
+        defer { ScratchDefaults.destroy(suite) }
+        defaults.set(Data(Settings332Fixture.hiddenAndInvisible.utf8), forKey: "settings.v1")
+        let mac = FakeMac()
+        mac.noteSuite = suite
+        let bundles = ["timer", "notes", "chat"].map { "com.example.\($0)" }
+        mac.allowSwitches(bundles)
+        let agent = FakeMenuBarAgent()
+        agent.answer = { [bar = mac.bar] in FakeMenuBarAgent.bar(bar.withLock { $0 }) }
+        let model = SettingsModel(suiteName: suite, legacyDefaults: defaults)
+        let controller = mac.controller(model: model, client: agent.client())
+        controller.start()
+        await waitUntil { controller.isIdleForTesting }
+        mac.allowOrder(bundles)
+        #expect(controller.chooseOrderFile(mac.store.folder(.order)))
+        await waitUntil { controller.isIdleForTesting && model.settings.order.first == "bundle:com.example.timer" }
+        #expect(model.settings.order.filter { $0 != MenuBarAgentClient.iceIconID }
+            == ["bundle:com.example.timer", "bundle:com.example.notes", "system:6", "bundle:com.example.chat", "system:0"])
+        #expect(model.settings.hidden == ["system:0", "bundle:com.example.chat", "bundle:com.example.timer"])
+        #expect(!mac.writes.contains("order"))
+        controller.quit()
+    }
+
+    /// macOS's numbers change the Ice Bar's order once. After that the user's order there stays, also
+    /// when the order is allowed again or after a relaunch.
+    @Test func theIceBarsOrderIsTakenFromTheMenuBarOnlyOnce() async {
+        let bench = hidingBench("axbycd", listed: "yxabcd")
+        defer { bench.end() }
+        await bench.start()
+        await allowOrder("axbycd", in: bench)
+        #expect(letters(bench.model.settings.order) == "axbycd")
+        func hidden(_ model: SettingsModel) -> String { letters(model.settings.order.filter(model.settings.hidden.contains)) }
+        move("bundle:com.example.y", before: "bundle:com.example.x", in: bench)
+        #expect(hidden(bench.model) == "yx")
+        await bench.drag { bench.mac.allowOrder("dxabyc".map { "com.example.\($0)" }) }
+        #expect(hidden(bench.model) == "yx", "after a drag")
+        // There is something to put back only once Ice 2 has written an order.
+        move("bundle:com.example.c", before: "bundle:com.example.a", in: bench)
+        await waitUntil { bench.mac.writes.contains("order") }
+        await bench.quiet()
+        #expect(await bench.controller.putBackOrder())
+        await allowOrder("axbycd", in: bench)
+        #expect(hidden(bench.model) == "yx", "after allowing it again")
+        bench.controller.quit()
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { next.isIdleForTesting }
+        #expect(hidden(model) == "yx", "after a relaunch")
+        next.quit()
     }
 
     /// O11, when the menu bar can't be read at that moment: nothing is written until it could.

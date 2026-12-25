@@ -507,6 +507,20 @@ import Observation
             .map(\.id)
     }
 
+    /// `real` with those of `hidden` that macOS has a number for where they stood when they were last shown.
+    /// Nil when macOS's table can't be read.
+    func placing(_ hidden: Set<String>, in real: [String]) -> [String]? {
+        guard hasAccess, let table = OrderTable(store.read(.order)) else {
+            return nil
+        }
+        // An app with several icons stands at its leftmost one.
+        func numbers(_ ids: [String]) -> [String: Double] {
+            let known = ids.compactMap { id in names(of: id, in: table).first.flatMap { table.numbers[$0] }.map { (id, $0) } }
+            return Dictionary(known) { first, _ in first }
+        }
+        return OrderCheck.placing(numbers(Array(hidden)), in: real, known: numbers(real))
+    }
+
     /// Those of `moved`, icons the user moved, for which macOS's table may still have the old number:
     /// until it says the same as an order in which they are in sight. Not an icon that is gone, or
     /// that has no number at all.

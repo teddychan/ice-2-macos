@@ -220,6 +220,51 @@ struct OrderPlanTests {
         #expect(OrderCheck.takingOver(["a", "hidden", "b", "c"], real: ["c", "new", "a", "b"]) == ["c", "hidden", "a", "b"])
     }
 
+    /// The place Show gives a hidden icon (x, y): behind the neighbour it had, wherever that is in the list.
+    @Test func hiddenIconsStayBehindTheirLeftNeighbour() {
+        func after(_ order: String, _ real: String, moved: String = "") -> String {
+            OrderCheck.following(real.map(String.init), in: order.map(String.init), moved: Set(moved.map(String.init))).joined()
+        }
+        #expect(after("abxcd", "bcda") == "bxcda")
+        #expect(after("abxycd", "bcda") == "bxycda", "two side by side")
+        #expect(after("abxcyd", "dabc") == "dabxcy", "two apart")
+        #expect(after("xabc", "bca") == "xbca", "at the left end")
+        #expect(after("abcx", "cab") == "cabx", "at the right end")
+        #expect(after("abcx", "bac") == "bacx")
+        // The neighbour itself goes: x stays, behind the next one to the left, or at the left end.
+        #expect(after("abxcd", "acdb") == "axcdb")
+        #expect(after("axbc", "bca") == "xbca")
+        #expect(after("abxcd", "bacd", moved: "b") == "baxcd")
+        #expect(after("abxcd", "bacd", moved: "a") == "bxacd")
+        #expect(after("abxcd", "abdc", moved: "d") == "abxdc", "dropped beside a hidden one")
+        #expect(after("abxcd", "abcd") == "abxcd")
+        #expect(after("abxcd", "dcba") .filter { "xy".contains($0) } == "x")
+        #expect(after("abx", "az") == "abx", "not a part of the order")
+        #expect(after("abx", "aab") == "abx")
+    }
+
+    /// Whatever moves, hidden icons keep the order among themselves that the user gave them in the Ice Bar.
+    @Test func hiddenIconsKeepTheirOwnOrder() {
+        for real in ["dcba", "bdac", "cabd", "dabc", "badc"] {
+            let result = OrderCheck.following(real.map(String.init), in: ["y", "a", "x", "b", "z", "c", "d", "w"])
+            #expect(result.filter { real.contains($0) }.joined() == real)
+            #expect(result.filter { !real.contains($0) } == ["y", "x", "z", "w"])
+        }
+    }
+
+    @Test func hiddenIconsArePlacedByMacOSsNumbers() {
+        let known = ["a": 400.0, "b": 300, "c": 200]
+        func placed(_ numbers: [String: Double], _ real: String = "abc", known: [String: Double] = known) -> String {
+            OrderCheck.placing(numbers, in: real.map(String.init), known: known).joined()
+        }
+        #expect(placed(["x": 250]) == "abxc")
+        #expect(placed(["x": 250, "y": 280]) == "abyxc")
+        #expect(placed(["x": 500, "y": 100]) == "xabcy")
+        #expect(placed(["x": 250], "aubc") == "aubxc", "u has no number")
+        #expect(placed(["x": 250], "cab") == "cabx", "c was moved, and its number is old")
+        #expect(placed(["x": 250], known: [:]) == "abc", "nothing to go by")
+    }
+
     @Test func aNewIconJoinsWhereMacOSPutIt() {
         #expect(OrderCheck.joining(["n"], to: ["a", "h", "b"], real: ["a", "n", "b"]) == ["a", "n", "h", "b"])
         #expect(OrderCheck.joining(["n", "m"], to: ["a", "b"], real: ["n", "m", "a", "b"]) == ["n", "m", "a", "b"])

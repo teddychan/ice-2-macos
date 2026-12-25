@@ -42,6 +42,11 @@ Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built f
   the menu bar and never by guessed numbers, and the strips are compared with the menu bar including it.
 - What the strips show and what `MenuBarOrder.observe` compares must be the same order
   (`shownOrder(of:)`), or a difference goes unsaid. That includes the Ice icon.
+- Taking an order over leaves a hidden icon behind its left neighbour in the list
+  (`OrderCheck.following(_:in:moved:)`), because Show puts it there. Hidden icons keep their order among
+  themselves, except once per user, at the first takeover: then macOS's numbers place them.
+- macOS seems to renumber only the icons in sight at a Command-drag. A hidden icon keeps its old number,
+  so quitting can bring it back a few places off. Ice 2 doesn't correct that: it would be a write without a click.
 - An icon behind the overflow button has a known place only when macOS's numbers tell it for certain
   (`MenuBarOrder.places(of:leftOf:)`). Otherwise leave it where the profile has it.
 - On macOS 27.3 `AXIsProcessTrusted()` is also true when the user allowed only some apps. Ask

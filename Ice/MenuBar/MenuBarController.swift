@@ -184,6 +184,13 @@ final class MenuBarController {
         set { newValue != nil ? defaults.set(newValue, forKey: Self.seenOrderKey) : defaults.removeObject(forKey: Self.seenOrderKey) }
     }
     private static let seenOrderKey = "seenMenuBarOrder"
+    /// Whether the icons hidden at the first takeover got their places from macOS's numbers. That
+    /// changes the Ice Bar's order, so it happens once and never again: later the user's order there wins.
+    @ObservationIgnored private var hasPlacedHidden: Bool {
+        get { defaults.bool(forKey: Self.hasPlacedHiddenKey) }
+        set { defaults.set(newValue, forKey: Self.hasPlacedHiddenKey) }
+    }
+    private static let hasPlacedHiddenKey = "placedHiddenIconsInOrder"
     /// An order was written, but no read has shown the menu bar since. What it shows then is no move.
     @ObservationIgnored private var seenOrderIsOutdated: Bool {
         get { defaults.bool(forKey: Self.seenOrderIsOutdatedKey) }
@@ -814,7 +821,7 @@ final class MenuBarController {
         // Without a place in the profile the strip would show it at the right end.
         let ice = MenuBarAgentClient.iceIconID
         if real.contains(ice), !wantedOrder.contains(ice) {
-            model.takeOrder(OrderCheck.joining([ice], to: wantedOrder, real: real))
+            model.takeOrder(OrderCheck.joining([ice], to: wantedOrder, real: real), moved: [ice])
         }
         if seenOrderIsOutdated {
             noteAfterWrite(real, seen: seen)
@@ -824,7 +831,7 @@ final class MenuBarController {
         // An icon that never had a known place joins the profile where macOS put it (O10).
         let new = real.filter { !seen.contains($0) && wanted.contains($0) }
         if !new.isEmpty {
-            model.takeOrder(OrderMoves.applying(Set(new), to: wanted, real: real))
+            model.takeOrder(OrderMoves.applying(Set(new), to: wanted, real: real), moved: Set(new))
             seen = OrderCheck.joining(new, to: seen, real: real)
             seenOrder = seen
         }
@@ -851,7 +858,7 @@ final class MenuBarController {
             return
         }
         logger.notice("Icons were moved in the menu bar: \(moved.count, privacy: .public)")
-        model.takeOrder(OrderMoves.applying(moved, to: wantedOrder, real: steady))
+        model.takeOrder(OrderMoves.applying(moved, to: wantedOrder, real: steady), moved: moved)
         let groups = switches.groups
         unconfirmedMoves.formUnion(visible.filter { moved.contains(groups[$0] ?? $0) })
         note(real, seen: OrderMoves.applying(moved, to: seen, real: steady))
@@ -1024,7 +1031,13 @@ final class MenuBarController {
         owesTakeover = false
         seenOrderIsOutdated = false
         // An icon whose place isn't known keeps the one it has in the profile, and joins once it is.
-        model.takeOrder(realOrder)
+        let hidden = Set(rows(model.settings.order.filter(model.hiddenForSwitches.contains)))
+        if !hasPlacedHidden, seenOrder == nil, let placed = order.placing(hidden, in: realOrder) {
+            model.takeOrder(placed, placing: hidden)
+            hasPlacedHidden = true
+        } else {
+            model.takeOrder(realOrder)
+        }
         note(realOrder, seen: realOrder)
     }
 
