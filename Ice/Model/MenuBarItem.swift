@@ -29,7 +29,7 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
     /// MenuBarAgent identifier suffixes (`com.apple.menuextra.<suffix>`) for each number.
     static let systemIdentifierSuffixes = [
         "battery": 0, "bluetooth": 1, "display": 3, "displays": 3, "keyboard": 4,
-        "sound": 5, "volume": 5, "wifi": 6, "screen-mirroring": 7, "screenmirroring": 7,
+        "keyboard-brightness": 4, "sound": 5, "volume": 5, "wifi": 6, "screen-mirroring": 7, "screenmirroring": 7,
     ]
 
     /// An item from a MenuBarAgent snapshot row: an owning app's bundle id, or a system

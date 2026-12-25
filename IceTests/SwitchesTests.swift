@@ -51,10 +51,29 @@ import Testing
         let setting = try #require(MacItemSwitch.byItemID[wifi]).setting
         mac.settings[setting] = 24
         let ice = mac.launch(hiddenAnywhere: [wifi])
-        ice.apply(hidden: [wifi, "system:0"], revealing: nil)
+        ice.apply(hidden: [wifi], revealing: nil)
         #expect(mac.settings[setting] as? Int == 24)
-        #expect(ice.notes[wifi] == .cannotHide && ice.notes["system:0"] == .cannotHide)
+        #expect(ice.notes[wifi] == .cannotHide)
         #expect(mac.recorded.isEmpty)
+    }
+
+    /// Read on a MacBook on 25 December: `Battery` and `KeyboardBrightness`, 2 while shown. A user of
+    /// 3.3.2 may have them hidden already.
+    @Test(arguments: [("system:0", "Battery"), ("system:4", "KeyboardBrightness")])
+    func batteryAndKeyboardBrightnessAreHiddenAndComeBack(id: String, key: String) {
+        let mac = SwitchMac()
+        let setting = MacSetting(domain: "com.apple.controlcenter", key: key, thisMacOnly: true)
+        let others = ["BatteryShowPercentage", "BatteryShowEnergyMode"]
+            .map { MacSetting(domain: "com.apple.controlcenter", key: $0, thisMacOnly: true) }
+        mac.settings[setting] = 2
+        for other in others { mac.settings[other] = 1 }
+        let ice = mac.launch(hiddenAnywhere: [id])
+        ice.apply(hidden: [id], revealing: nil)
+        #expect(mac.settings[setting] as? Int == 8 && mac.settingWrites == 1)
+        #expect(ice.notes[id] == nil)
+        ice.handBackAll()
+        #expect(mac.settings[setting] as? Int == 2)
+        for other in others { #expect(mac.settings[other] as? Int == 1) }
     }
 
     /// Their icons don't follow a setting on macOS 27.3.1, so nothing is written, not even to an
@@ -63,7 +82,7 @@ import Testing
         let mac = SwitchMac(apps: ["com.apple.weather.menu"])
         let ids: Set<String> = [
             "bundle:com.apple.weather.menu", "bundle:com.apple.TextInputMenuAgent", "bundle:com.apple.campo",
-            "bundle:com.apple.Spotlight", "system:0", "system:4",
+            "bundle:com.apple.Spotlight",
         ]
         let ice = mac.launch(hiddenAnywhere: ids)
         ice.apply(hidden: ids, revealing: nil)

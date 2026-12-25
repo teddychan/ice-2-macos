@@ -31,6 +31,9 @@ struct MenuBarItemTests {
         #expect(bluetooth.systemNumber == 1)
         #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.wifi", name: "Wi-Fi")?.id == "system:6")
         #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.volume", name: "Sound")?.id == "system:5")
+        #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.battery", name: "Battery")?.id == "system:0")
+        // The name in macOS 27.3.1's Control Center.
+        #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.keyboard-brightness", name: "")?.id == "system:4")
     }
 
     @Test func theClockAndControlCenterCannotBeHiddenSoAreNotListed() {

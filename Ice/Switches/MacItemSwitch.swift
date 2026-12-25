@@ -45,6 +45,8 @@ struct MacItemSwitch: Sendable {
     let shown: SwitchValue
 
     static let all: [MacItemSwitch] = [
+        controlCenter("Battery", "system:0"),
+        controlCenter("KeyboardBrightness", "system:4"),
         controlCenter("WiFi", "system:6"),
         controlCenter("Bluetooth", "system:1"),
         controlCenter("Sound", "system:5"),
@@ -54,8 +56,6 @@ struct MacItemSwitch: Sendable {
 
     /// The items Ice 2 can't hide. Nothing is written for them.
     static let withoutSwitch: Set<String> = [
-        // Battery and Keyboard Brightness: where macOS keeps their switches isn't known.
-        "system:0", "system:4",
         // Weather, Input Menu and Spotlight: their icons don't follow their settings (macOS 27.3.1).
         "bundle:com.apple.weather.menu", "bundle:com.apple.TextInputMenuAgent",
         "bundle:com.apple.campo", "bundle:com.apple.Spotlight",

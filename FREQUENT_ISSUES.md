@@ -49,8 +49,8 @@ Click the icon in **Settings ▸ General** and read the line under it.
 
 - **"macOS has no switch for this app yet, so its icon stays."** Ice 2 keeps your choice and hides the
   icon if macOS adds a switch later.
-- **"Ice 2 can't hide this item on this version of macOS."** This applies to Weather, Spotlight, the
-  Input Menu, Battery and Keyboard Brightness. You can turn them off yourself under
+- **"Ice 2 can't hide this item on this version of macOS."** This applies to Weather, Spotlight and
+  the Input Menu. You can turn them off yourself under
   **System Settings ▸ Menu Bar**.
 - **"This icon is showing."** The icon didn't go away, or its switch was turned on outside Ice 2.
   Click **Hide Again**.

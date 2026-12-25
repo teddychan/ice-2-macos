@@ -47,7 +47,7 @@
 "app.whatsNew.changed1" = "Ice 2 ahora oculta los iconos con los interruptores de Ajustes del Sistema ▸ Barra de menús, así que solo desaparecen los que elijas. Para ocultar apps, abre General en Ajustes y elige una carpeta, una sola vez.";
 "app.whatsNew.changed2" = "Si Ice 2 se cierra inesperadamente o fuerzas su salida, los iconos ocultos siguen ocultos. Vuelve a abrirla y reaparecerán cuando salgas. Antes de volver a una versión anterior, abre esta, elige el perfil «Predeterminado» y sal.";
 "app.whatsNew.changed3" = "macOS ahora llama «Anulación de las protecciones del sistema y las apps» al permiso que Ice 2 necesita. Si falta, Permisos en Ajustes muestra los pasos. Ice 2 lo necesita para todas las apps.";
-"app.whatsNew.changed4" = "Ice 2 ya no puede ocultar Tiempo, Spotlight, el menú Teclado, Batería ni Brillo del teclado. Tu opción para ellos se conserva, y puedes desactivarlos tú en Ajustes del Sistema ▸ Barra de menús.";
+"app.whatsNew.changed4" = "Ice 2 ya no puede ocultar Tiempo, Spotlight ni el menú Teclado. Tu opción para ellos se conserva, y puedes desactivarlos tú en Ajustes del Sistema ▸ Barra de menús.";
 "app.whatsNew.changed5" = "Si la barra de menús deja de responder a tus cambios, General en Ajustes lo indica y ofrece «Actualizar barra de menús». Solo se reinicia la barra de menús.";
 "app.whatsNew.changed6" = "Ice 2 ahora necesita macOS 27.3.1 o posterior. En un macOS 27 anterior, usa la versión 3.3.2.";
 "app.system.inputMenu" = "Menú de teclado";

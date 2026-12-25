@@ -107,7 +107,7 @@ struct SwitchesValueTests {
         #expect(read(["something": ["was": true]]) == nil)
         #expect(read(["system:6": ["was": 8]]) == nil)
         #expect(read(["system:6": ["was": 99]]) == nil)
-        #expect(read(["system:0": ["was": 2]]) == nil)
+        #expect(read(["system:2": ["was": 2]]) == nil)
         #expect(read(["bundle:com.apple.Spotlight": ["was": true]]) == nil)
         #expect(read("text") == nil)
         #expect(read([String: Any](), unanswered: nil) == nil)

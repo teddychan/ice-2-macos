@@ -55,9 +55,8 @@ only the choices of the profile that was on.
   the others “Turned off in System Settings.” and offers Turn On.
 - **All icons of an app share one choice,** as they do in System Settings. If they had different
   choices, Show wins over Hide, and Hide wins over Invisible, until you choose again.
-- **Weather, Spotlight, the Input Menu, Battery and Keyboard Brightness can no longer be hidden with
-  Ice 2.** The first three ignore their switch when another app turns it, and Ice 2 doesn't know the
-  switches of the other two. Your choice is kept, and you can turn them off yourself under
+- **Weather, Spotlight and the Input Menu can no longer be hidden with Ice 2.** They ignore their
+  switch when another app turns it. Your choice is kept, and you can turn them off yourself under
   System Settings ▸ Menu Bar.
 - **Settings says when an icon can't be hidden** because macOS has no switch for it, when a hidden
   icon is showing again, and when macOS's menu bar has stopped following. Refresh Menu Bar fixes that.
