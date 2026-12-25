@@ -187,10 +187,6 @@ extension MenuBarController {
         for file in request.files {
             switch file {
             case .switches:
-                // With Full Disk Access there is nothing to pick.
-                if useSwitchesWithoutPicking() {
-                    continue
-                }
                 guard let folder = await FolderWindow.shared.pick(file) else {
                     return
                 }
@@ -311,9 +307,14 @@ enum PermissionRows {
     static func rows(menuBar: MenuBarController, ask: @escaping @MainActor () -> Void) -> [PermissionFileRow] {
         [
             switchesRow(menuBar.switches.access, ask: ask),
-            orderRow(menuBar.order.state, savedAt: menuBar.order.savedAt, ask: ask) { date in
-                if await confirmPutBack(of: date) {
-                    _ = menuBar.putBackOrder()
+            orderRow(
+                menuBar.order.state,
+                savedAt: menuBar.order.savedAt,
+                originalIsLost: menuBar.order.originalIsLost,
+                ask: ask
+            ) { date in
+                if await confirmPutBack(of: date), await !menuBar.putBackOrder() {
+                    await tellPutBackFailed()
                 }
             },
         ]
@@ -338,6 +339,7 @@ enum PermissionRows {
     static func orderRow(
         _ state: MenuBarOrder.State,
         savedAt: Date?,
+        originalIsLost: Bool = false,
         ask: @escaping @MainActor () -> Void,
         putBack: @escaping @MainActor (Date) async -> Void
     ) -> PermissionFileRow {
@@ -345,12 +347,13 @@ enum PermissionRows {
         return PermissionFileRow(
             id: "order",
             title: L("app.order.permission.title"),
-            detail: L("app.order.permission.detail"),
+            detail: ([L("app.order.permission.detail")] + (originalIsLost && savedAt == nil ? [L("app.order.copy.lost")] : [])).joinedSentences,
             isAllowed: !isMissing,
             button: isMissing ? DragonAction(title: L("app.order.allow")) { ask() } : nil,
             extraLine: savedAt.map { date in
                 PermissionFileRow.ExtraLine(
-                    title: L("app.order.copy.title"),
+                    // A copy made after the first one was damaged isn't the order from before.
+                    title: originalIsLost ? L("app.order.copy.lost") : L("app.order.copy.title"),
                     detail: String(format: L("app.order.copy.saved"), text(of: date)),
                     button: DragonAction(title: L("app.order.putBack")) { await putBack(date) }
                 )
@@ -369,9 +372,22 @@ enum PermissionRows {
         alert.informativeText = L("app.order.putBack.detail")
         alert.addButton(withTitle: L("app.order.putBack.confirm"))
         alert.addButton(withTitle: L("DragonKit.cancel")).keyEquivalent = "\u{1b}"
+        return await show(alert) == .alertFirstButtonReturn
+    }
+
+    private static func tellPutBackFailed() async {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L("app.order.putBack.failed")
+        alert.informativeText = L("app.order.putBack.failed.detail")
+        alert.addButton(withTitle: L("DragonKit.ok"))
+        _ = await show(alert)
+    }
+
+    private static func show(_ alert: NSAlert) async -> NSApplication.ModalResponse {
         guard let window = NSApp.keyWindow else {
-            return alert.runModal() == .alertFirstButtonReturn
+            return alert.runModal()
         }
-        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+        return await alert.beginSheetModal(for: window)
     }
 }

@@ -81,19 +81,40 @@ final class SwitchRecordFile {
         self.flush = flush
     }
 
+    /// The record on disk, and nil when it is missing or can't be read.
+    private func read() -> (exists: Bool, record: SwitchRecord?) {
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else { return (false, nil) }
+        guard
+            status.st_mode & S_IFMT == S_IFREG, status.st_size <= PlistValue.maximumBytes,
+            let data = try? Data(contentsOf: url)
+        else { return (true, nil) }
+        return (true, SwitchRecord(data))
+    }
+
+    /// An empty record in place of a missing or unreadable one. Without the note, a missing record
+    /// is normal: this is the first launch.
+    private func newRecord(exists: Bool) -> SwitchRecord {
+        var record = SwitchRecord()
+        record.isUnanswered = exists || defaults.bool(forKey: Self.noteKey)
+        return record
+    }
+
+    /// What the record on disk says, without changing anything there.
+    func peek() -> SwitchRecord {
+        let (exists, found) = read()
+        return found ?? newRecord(exists: exists)
+    }
+
     /// Reads the record, or starts one. A record that can't be read is kept, one at most.
     func open() {
-        var status = stat()
-        let exists = lstat(url.path, &status) == 0
-        if exists, status.st_mode & S_IFMT == S_IFREG, status.st_size <= PlistValue.maximumBytes,
-           let data = try? Data(contentsOf: url), let found = SwitchRecord(data) {
+        let (exists, found) = read()
+        if let found {
             record = found
             try? note()
             return
         }
-        record = SwitchRecord()
-        // Without the note, a missing record is normal: this is the first launch.
-        record.isUnanswered = exists || defaults.bool(forKey: Self.noteKey)
+        record = newRecord(exists: exists)
         do {
             isUnreadable = exists
             try write(record)

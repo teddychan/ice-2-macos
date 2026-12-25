@@ -83,6 +83,11 @@ struct MenuBarFileAccessTests {
             let saved = PermissionRows.orderRow(.locked, savedAt: Date(timeIntervalSince1970: 0), ask: {}, putBack: { _ in })
             #expect(!saved.isAllowed)
             #expect(saved.extraLine?.button.title == "Put Back…")
+            let lost = PermissionRows.orderRow(.idle, savedAt: nil, originalIsLost: true, ask: {}, putBack: { _ in })
+            #expect(lost.detail.hasSuffix("The order from before Ice 2 changed it is lost."))
+            #expect(lost.extraLine == nil)
+            let newer = PermissionRows.orderRow(.idle, savedAt: Date(), originalIsLost: true, ask: {}, putBack: { _ in })
+            #expect(newer.extraLine?.title == "The order from before Ice 2 changed it is lost.")
         }
     }
 

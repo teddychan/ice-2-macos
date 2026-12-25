@@ -34,12 +34,12 @@ extension SettingsModel {
 
     /// What is wrong with a profile's rows: an item that is hidden without a place in the
     /// order, one that is hidden without a row, and a row that can't be moved. An added app's
-    /// helpers have none of these: they follow the app's row.
+    /// helpers, and those of a row with one switch, have none of these: they follow the app's row.
     func rowProblems(in profile: Profile.ID) -> [String] {
         guard let set = book.profile(profile)?.set else {
             return ["no such profile"]
         }
-        let helpers = Set(settings.helperOwners.keys.map { "bundle:\($0)" })
+        let helpers = Set(settings.helperOwners.keys.map { "bundle:\($0)" }).union(currentGroups().rows.keys)
         let rows = listedItems(in: profile).map(\.id)
         var problems = set.hidden.subtracting(helpers).subtracting(set.order).map { "no place: \($0)" }
         problems += set.hidden.subtracting(helpers).subtracting(rows).map { "no row: \($0)" }

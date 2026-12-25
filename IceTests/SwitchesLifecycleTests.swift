@@ -48,6 +48,7 @@ import Testing
 
         init(seed: UInt64) {
             dice = Dice(state: seed)
+            log.append("seed \(seed)")
             mac.add("a", programs: ["helper"])
             mac.add("b")
             mac.add("c", on: false)
@@ -135,6 +136,8 @@ import Testing
         private func userTurns(_ row: String? = nil) {
             let id = row ?? any(Self.rows)
             guard let isOn = mac.isOn(id) else { return }
+            // Judged by what was unknowable when Ice 2 acted, not after this turn.
+            judgeTaken()
             log.append("user turns \(id) \(isOn ? "off" : "on")")
             if isOn, mac.recorded.contains(id) {
                 if open == id { offWhileOpen.insert(id) } else { unknowable.insert(id) }
@@ -181,25 +184,34 @@ import Testing
             if mac.isDead { launchAgain() }
         }
 
+        private(set) var hasTaken = false
+
+        /// 2.
+        private func judgeTaken() {
+            let taken = mac.takenFromUser.dropFirst(checkedTaken).filter { !unknowable.contains($0) }
+            checkedTaken = mac.takenFromUser.count
+            #expect(taken.isEmpty, "taken from the user: \(taken) \(log)")
+            if !taken.isEmpty { hasTaken = true }
+        }
+
         func judge() -> Bool {
             let ices = Set(mac.offBy.filter { $0.value == .ice }.keys)
             // 1.
             let missing = ices.subtracting(mac.recorded)
             #expect(missing.isEmpty, "not in the record: \(missing) \(log)")
-            // 2.
-            let taken = mac.takenFromUser.dropFirst(checkedTaken).filter { !unknowable.contains($0) }
-            checkedTaken = mac.takenFromUser.count
-            #expect(taken.isEmpty, "taken from the user: \(taken) \(log)")
+            judgeTaken()
             unknowable.formIntersection(mac.recorded)
             offWhileOpen.formIntersection(mac.recorded)
             #expect(mac.wrongWrites == 0)
-            return missing.isEmpty && taken.isEmpty && mac.wrongWrites == 0
+            return missing.isEmpty && !hasTaken && mac.wrongWrites == 0
         }
     }
 
     @Test func holdsInRandomLives() {
         var crashes = 0, quits = 0, writes = 0
-        for seed in 0..<400 as Range<UInt64> {
+        // ICE_LIVES plays more of them by hand.
+        let lives = ProcessInfo.processInfo.environment["ICE_LIVES"].flatMap(UInt64.init) ?? 400
+        for seed in 0..<lives {
             let player = Player(seed: seed)
             player.launch()
             for _ in 0..<60 {

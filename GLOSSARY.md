@@ -43,7 +43,8 @@ _Avoid_: Reset, show all
 
 **Switch file** and **order file**:
 The two macOS files the user chooses once: `group.com.apple.controlcenter.plist` for hiding apps and
-`com.apple.MenuBar.plist` for the order. Text people see calls each one "the file".
+`com.apple.MenuBar.plist` for the order. The user picks the folder each file is in, because
+macOS refuses writes when only the file was picked. Text people see says "folder".
 _Avoid_: Database, permission file
 
 **Strip**:

@@ -434,39 +434,66 @@ struct MenuBarAgentPlaceTests {
             place(900, clock), place(300, ["pid": 43]), place(500, bluetooth), place(100, ["pid": 42]), place(400, ["pid": 44]),
         ])])
         #expect(snapshot.isComplete)
-        #expect(snapshot.realOrder == [
+        #expect(snapshot.icons?.visible == [
             "bundle:com.example.app", "bundle:com.example.other", MenuBarAgentClient.iceIconID, "system:1",
         ])
         #expect(!snapshot.items.contains { $0.id == MenuBarAgentClient.iceIconID }, "Ice never lists itself")
     }
 
-    /// Outside with a place, or without any: the first may be there because the menu bar is full.
     @Test func anIconOutsideTheBarIsInTheTreeButNotDrawn() {
         let snapshot = read([bar(0, [place(100, ["pid": 42]), place(300, y: -500, bluetooth), place(0, width: 0, ["pid": 43])])])
         #expect(snapshot.drawnIDs == ["bundle:com.example.app"])
-        #expect(snapshot.realOrder == ["bundle:com.example.app"])
-        #expect(snapshot.idsOutsideTheBar == ["system:1"])
+        #expect(snapshot.icons?.visible == ["bundle:com.example.app"])
         #expect(Set(snapshot.items.map(\.id)) == ["bundle:com.example.app", "system:1", "bundle:com.example.other"])
     }
 
     @Test func theLeftmostIconOfAnAppIsItsPlace() {
         let snapshot = read([bar(0, [place(600, ["pid": 42]), place(300, ["pid": 43]), place(100, ["pid": 42])])])
-        #expect(snapshot.realOrder == ["bundle:com.example.app", "bundle:com.example.other"])
+        #expect(snapshot.icons?.visible == ["bundle:com.example.app", "bundle:com.example.other"])
     }
 
     @Test func placesInTwoBarsAreNeverCompared() {
         let left = bar(-1000, [place(-200, ["pid": 42]), place(-300, ["pid": 43])])
         let right = bar(0, [place(100, ["pid": 42]), place(300, ["pid": 43]), place(200, bluetooth)])
         let snapshot = read([right, left])
-        #expect(snapshot.realOrder == ["bundle:com.example.app", "system:1", "bundle:com.example.other"])
-        #expect(read([left, right]).realOrder == ["bundle:com.example.other", "bundle:com.example.app"])
+        #expect(snapshot.icons?.visible == ["bundle:com.example.app", "system:1", "bundle:com.example.other"])
+        #expect(read([left, right]).icons?.visible == ["bundle:com.example.other", "bundle:com.example.app"])
     }
 
     @Test func withoutPlacesThereIsNoOrder() {
         let snapshot = read([["AXRole": "AXWindow", "AXChildren": [["pid": 42], bluetooth]]])
         #expect(snapshot.isComplete)
-        #expect(snapshot.realOrder == nil)
+        #expect(snapshot.icons == nil)
         #expect(snapshot.drawnIDs == ["bundle:com.example.app", "system:1"], "a place that can't be read says nothing")
+    }
+
+    /// As a full menu bar was read on macOS 27.3.1: the folded icons are stacked at the button, with
+    /// one right edge, and their left edges say nothing.
+    @Test func foldedIconsAreInTheBarButHaveNoOrder() {
+        let button = place(390, width: 18, ["AXRole": "AXButton", "AXIdentifier": "menu-bar-overflow-indicator"])
+        let full = read([bar(0, [
+            button, place(377, width: 30, ["pid": 42]), place(383, width: 24, ["pid": 44]),
+            place(420, bluetooth), place(450, ["pid": 43]), place(900, clock),
+        ])])
+        #expect(full.isComplete && full.isFull)
+        #expect(full.icons?.visible == ["system:1", "bundle:com.example.other"])
+        #expect(Set(full.icons?.folded ?? []) == ["bundle:com.example.app", MenuBarAgentClient.iceIconID])
+        #expect(full.drawnIDs == ["bundle:com.example.app", "system:1", "bundle:com.example.other"], "folded isn't hidden")
+        #expect(full.items.count == 3, "the button is no item")
+
+        let roomy = read([bar(0, [place(377, ["pid": 42]), place(420, bluetooth)])])
+        #expect(!roomy.isFull && roomy.icons?.folded == [])
+        // The button of another display's bar says nothing about this one.
+        let other = read([bar(0, [place(377, ["pid": 42]), place(420, bluetooth)]), bar(-1000, [place(-500, button)])])
+        #expect(!other.isFull && other.icons?.folded == [])
+    }
+
+    @Test func aLiveActivityIsNoIcon() {
+        let pill = place(200, ["AXIdentifier": "live-activity-pill-1", "AXChildren": [["pid": 42]]])
+        let snapshot = read([bar(0, [pill, place(300, ["pid": 43])])])
+        #expect(snapshot.isComplete)
+        #expect(snapshot.icons?.visible == ["bundle:com.example.other"])
+        #expect(ICEMenuBarAgentPressInFakeTree(["AXChildren": [bar(0, [pill])]], apps, "com.example.app", [], 1) { false } == 0)
     }
 
     @Test func anIconOutsideTheBarIsNotPressed() {

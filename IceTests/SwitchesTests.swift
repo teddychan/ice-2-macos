@@ -361,15 +361,53 @@ import Testing
     @Test func writeThatChangedSomethingElseIsTheLast() {
         let mac = SwitchMac()
         let ice = mac.launch(hiddenAnywhere: [])
-        mac.duringWrite = { mac.add("late") }
+        mac.duringWrite = { mac.changeAnotherField(of: "c") }
         ice.apply(hidden: ["bundle:a"], revealing: nil)
         // Something else changed with the write, so nothing is written until the next launch.
         #expect(mac.isOn("bundle:a") == false)
         ice.apply(hidden: ["bundle:a", "bundle:b"], revealing: nil)
-        #expect(mac.isOn("bundle:b") == true && ice.notes["bundle:b"] == .showing)
+        #expect(mac.isOn("bundle:b") == true && ice.notes["bundle:b"] == .showing && ice.access == .unknownContents)
         #expect(ice.handBackAll() == ["bundle:a"] && mac.recorded == ["bundle:a"])
-        #expect(mac.launch(hiddenAnywhere: []).handBackAll().isEmpty)
+        let next = mac.launch(hiddenAnywhere: [])
+        #expect(next.access == .allowed && next.handBackAll().isEmpty)
         #expect(mac.offBy.isEmpty)
+    }
+
+    @Test func entriesThatComeAndGoDuringWriteAreNoDamage() {
+        let mac = SwitchMac()
+        let ice = mac.launch(hiddenAnywhere: [])
+        mac.duringWrite = { mac.add("late") }
+        ice.apply(hidden: ["bundle:a"], revealing: nil)
+        mac.duringWrite = { mac.remove("c") }
+        ice.apply(hidden: ["bundle:a", "bundle:b"], revealing: nil)
+        #expect(ice.access == .allowed && mac.isOn("bundle:a") == false && mac.isOn("bundle:b") == false)
+        // Also the very entry that was turned.
+        mac.duringWrite = { mac.remove("a") }
+        ice.apply(hidden: ["bundle:b"], revealing: nil)
+        #expect(ice.access == .allowed && ice.handBackAll().isEmpty && mac.offBy.isEmpty && mac.recorded.isEmpty)
+    }
+
+    /// Something in the way of the lock file: nothing is turned, but what an earlier copy left off
+    /// isn't reported as back.
+    @Test func withoutLockFileTheRecordStillCounts() throws {
+        let mac = SwitchMac()
+        mac.launch(hiddenAnywhere: []).apply(hidden: ["bundle:a", wifi], revealing: nil)
+        mac.ice.stop()
+        let lock = SwitchLock.url(for: mac.folder)
+        try FileManager.default.removeItem(at: lock)
+        try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true)
+        let writes = mac.listWrites
+        var ice = mac.launch(hiddenAnywhere: ["bundle:a", wifi])
+        ice.apply(hidden: [], revealing: nil)
+        #expect(!ice.otherCopyRunning && ice.handBackAll() == ["bundle:a", wifi] && mac.listWrites == writes)
+        try mac.damageRecord()
+        #expect(ice.handBackAll() == ["bundle:a", wifi])
+        #expect(try Data(contentsOf: mac.recordURL) == Data("damaged".utf8))
+
+        try FileManager.default.removeItem(at: lock)
+        ice = mac.launch(hiddenAnywhere: ["bundle:a", wifi])
+        ice.turnOnUnknown()
+        #expect(ice.handBackAll().isEmpty && mac.offBy.isEmpty)
     }
 
     // MARK: Access and copies
@@ -396,7 +434,7 @@ import Testing
         second.start(hiddenInAnyProfile: ["bundle:b"])
         second.apply(hidden: ["bundle:b"], revealing: nil)
         #expect(second.otherCopyRunning && !first.otherCopyRunning)
-        #expect(mac.isOn("bundle:b") == true && second.handBackAll().isEmpty && mac.isOn("bundle:a") == false)
+        #expect(mac.isOn("bundle:b") == true && second.handBackAll() == ["bundle:a"] && mac.isOn("bundle:a") == false)
         first.handBackAll()
         first.stop()
         #expect(second.check(onScreen: []))

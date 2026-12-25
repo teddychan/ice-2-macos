@@ -81,7 +81,8 @@ enum ItemSwitchNote: Equatable, Sendable {
     /// macOS refused a write. The preference service then gives this process its own refused
     /// value until it ends, so only the file's bytes count.
     @ObservationIgnored private var trustsOnlyBytes = false
-    /// A write changed something else as well. Nothing is written until the next launch.
+    /// An entry changed in more than its switch with a write. The app list isn't written until
+    /// the next launch, and ``access`` says so.
     @ObservationIgnored private var hasStoppedWriting = false
 
     init(
@@ -212,16 +213,22 @@ enum ItemSwitchNote: Equatable, Sendable {
         applyChoices()
     }
 
-    private func unaccountedFor() -> Set<String> {
+    private func unaccountedFor(_ record: SwitchRecord? = nil) -> Set<String> {
+        let record = record ?? file.record
         let rows = Set((hiddenAnywhere ?? []).compactMap { row(for: $0) })
-        return rows.filter { file.record.values[$0] == nil && !isOwn($0) && status($0) == .off }
+        return rows.filter { record.values[$0] == nil && !isOwn($0) && status($0) == .off }
     }
 
     // MARK: Handing back
 
-    /// Puts back everything Ice 2 turned off, and returns the ids of what isn't back.
+    /// Puts back everything Ice 2 turned off, and returns the ids of what isn't back. Without the
+    /// lock nothing is turned, but what the record on disk holds is still off.
     @discardableResult func handBackAll() -> [String] {
-        guard lock != nil else { return [] }
+        guard lock != nil else {
+            let record = file.peek()
+            readList()
+            return Set(record.values.keys).union(record.isUnanswered ? unaccountedFor(record) : []).sorted()
+        }
         choices = nil
         look()
         let plan = makePlan([])
@@ -466,9 +473,10 @@ enum ItemSwitchNote: Equatable, Sendable {
                 return Array(changes.keys)
             }
             take(after)
-            // Whether the write arrived or not, nothing but these switches may differ.
-            if let list, let wanted = AppSwitchList(new), !PlistValue.same(list.setting(changes).list, wanted.list) {
+            // Whether the write arrived or not, no entry may differ in anything but these switches.
+            if let list, let wanted = AppSwitchList(new), !list.setting(changes).keepsEntries(of: wanted) {
                 hasStoppedWriting = true
+                set(\.access, .unknownContents)
             }
             return Array(changes.keys)
         }
@@ -494,14 +502,16 @@ enum ItemSwitchNote: Equatable, Sendable {
     }
 
     private func take(_ data: Data?) {
+        // After a write that went wrong the list is still read, for the notes, but not written.
+        let access = hasStoppedWriting ? FileAccess.unknownContents : .allowed
         if let data, data == listData, list != nil {
-            set(\.access, .allowed)
+            set(\.access, access)
             return
         }
         guard let data, let found = AppSwitchList(data) else { return lose(.unknownContents) }
         list = found
         listData = data
-        set(\.access, .allowed)
+        set(\.access, access)
         set(\.groups, Dictionary(uniqueKeysWithValues: found.helpers.map { (Self.id($0.key), Self.id($0.value)) }))
     }
 

@@ -43,8 +43,8 @@
 "app.backup.contents.order" = "L’ordre des éléments de la barre des menus";
 "app.whatsNew.added1" = "Créez un profil dans les Réglages, sous Profils. Il commence par une copie de vos choix actuels et possède ses propres choix Afficher, Masquer et Invisible, ainsi que son propre ordre. Les choix que vous aviez déjà forment le profil « Par défaut ».";
 "app.whatsNew.added2" = "Cliquez sur « Utiliser » à côté d’un profil dans les Réglages, ou faites un clic droit sur l’icône d’Ice et choisissez-en un. Quand un autre profil que « Par défaut » est actif, Général indique lequel, et les modifications que vous y faites sont enregistrées dans ce profil.";
-"app.whatsNew.added3" = "Faites glisser les icônes dans les Réglages, sous Général, et la barre des menus suit. Il faut pour cela choisir un second fichier, une seule fois. Vous pouvez aussi déplacer les icônes au clavier et avec VoiceOver.";
-"app.whatsNew.changed1" = "Ice 2 masque désormais les icônes avec les interrupteurs de Réglages Système ▸ Barre des menus : seules les icônes que vous choisissez disparaissent. Pour masquer des apps, ouvrez Général dans les Réglages et choisissez un fichier, une seule fois.";
+"app.whatsNew.added3" = "Faites glisser les icônes dans les Réglages, sous Général, et la barre des menus suit. Il faut pour cela choisir un second dossier, une seule fois. Vous pouvez aussi déplacer les icônes au clavier et avec VoiceOver.";
+"app.whatsNew.changed1" = "Ice 2 masque désormais les icônes avec les interrupteurs de Réglages Système ▸ Barre des menus : seules les icônes que vous choisissez disparaissent. Pour masquer des apps, ouvrez Général dans les Réglages et choisissez un dossier, une seule fois.";
 "app.whatsNew.changed2" = "Si Ice 2 plante ou si vous forcez sa fermeture, les icônes masquées le restent. Rouvrez-le : elles reviendront quand vous le quitterez. Avant de revenir à une ancienne version, ouvrez celle-ci, choisissez le profil « Par défaut », puis quittez.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
@@ -149,7 +149,7 @@
 "app.order.moved.keep" = "Garder le nouvel ordre";
 "app.order.moved.use" = "Utiliser l’ordre de %@";
 "app.order.full.title" = "La barre des menus est pleine";
-"app.order.full.detail" = "macOS garde des icônes derrière son bouton », donc Ice 2 ne peut pas vérifier leur ordre. Déplacez-en quelques-unes dans Masqués pour faire de la place.";
+"app.order.full.detail" = "macOS garde des icônes derrière son bouton «, donc Ice 2 ne peut pas vérifier leur ordre. Déplacez-en quelques-unes dans Masqués pour faire de la place.";
 "app.order.iceIconOff" = "Activez « Afficher dans la barre des menus » pour changer l’ordre.";
 "app.order.permission.title" = "Ordre de la barre des menus";
 "app.order.permission.detail" = "Facultatif. Sans cela, votre ordre ne compte que dans la Ice Bar.";
@@ -196,3 +196,8 @@
 "app.switches.stuck.title" = "La barre des menus ne suit pas";
 "app.switches.stuck.detail" = "macOS a enregistré le changement, mais sa barre des menus ne l’a pas pris en compte. L’actualisation la redémarre. Les icônes disparaissent un instant, puis reviennent.";
 "app.switches.stuck.refresh" = "Actualiser la barre des menus";
+
+/* Hiding with the macOS switches */
+"app.order.copy.lost" = "L’ordre d’avant la modification par Ice 2 est perdu.";
+"app.order.putBack.failed" = "Ice 2 n’a pas pu rétablir l’ordre.";
+"app.order.putBack.failed.detail" = "Ice 2 a toujours la copie, vous pouvez donc réessayer.";

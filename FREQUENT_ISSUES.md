@@ -4,6 +4,7 @@
 - [Icons are missing and Ice 2 is no longer installed](#icons-are-missing-and-ice-2-is-no-longer-installed)
 - [Apps aren't hidden](#apps-arent-hidden)
 - [One icon stays in the menu bar](#one-icon-stays-in-the-menu-bar)
+- ["The menu bar isn't following"](#the-menu-bar-isnt-following)
 - [An icon says "Turned off in System Settings."](#an-icon-says-turned-off-in-system-settings)
 - [Ice 2 no longer knows whether it turned items off](#ice-2-no-longer-knows-whether-it-turned-items-off)
 - [The menu bar doesn't follow my order](#the-menu-bar-doesnt-follow-my-order)
@@ -33,9 +34,9 @@ open Ice 2 and quit it before you remove it.
 Look at the top of **Settings ▸ General**. It says what is missing:
 
 - **Accessibility.** Allow Ice 2 under **System Settings ▸ Privacy & Security ▸ Accessibility**.
-- **A file.** macOS keeps a switch for each app in one file, `group.com.apple.controlcenter.plist`.
-  Click **Allow…**, then **Continue**, and choose that file. Until then app icons stay in the menu
-  bar. macOS items such as Wi-Fi can be hidden without it.
+- **A folder.** macOS keeps a switch for each app in one folder. Click **Allow…**, then **Continue**.
+  A window opens with that folder already chosen; click **Allow**. Until then app icons stay in the
+  menu bar. macOS items such as Wi-Fi can be hidden without it.
 - **Another copy of Ice 2.** Only one copy can hide icons at a time. Quit the other one.
 
 Ice 2 doesn't need Full Disk Access.
@@ -46,13 +47,20 @@ Click the icon in **Settings ▸ General** and read the line under it.
 
 - **"macOS has no switch for this app yet, so its icon stays."** Ice 2 keeps your choice and hides the
   icon if macOS adds a switch later.
-- **"Ice 2 can't hide this item on this version of macOS."** Nothing you can change makes a
-  difference.
+- **"Ice 2 can't hide this item on this version of macOS."** This applies to Weather, Spotlight, the
+  Input Menu, Battery and Keyboard Brightness. You can turn them off yourself under
+  **System Settings ▸ Menu Bar**.
 - **"This icon is showing."** The icon didn't go away, or its switch was turned on outside Ice 2.
   Click **Hide Again**.
 
 Focus, Now Playing, AirDrop, Fast User Switching, Timer, the clock and Control Center aren't listed,
 because Ice 2 can't hide them.
+
+## "The menu bar isn't following"
+
+macOS's menu bar sometimes stops noticing changes, for every app at once. Click **Refresh Menu Bar** in
+**Settings ▸ General**. The icons vanish for a moment and come back. If you quit Ice 2 before that, icons
+may stay away although their switches are on. Logging out and in again helps then.
 
 ## An icon says "Turned off in System Settings."
 
@@ -67,10 +75,10 @@ as your choices say, and brings them back when you quit.
 
 ## The menu bar doesn't follow my order
 
-- **"Order locked":** the order needs a second file, `com.apple.MenuBar.plist`. Click **Allow…** in
-  **Settings ▸ General** and choose it. Until then your order counts only in the Ice Bar.
+- **"Order locked":** the order needs a second folder. Click **Allow…** in **Settings ▸ General**.
+  Until then your order counts only in the Ice Bar.
 - **The Ice icon is off:** turn on **Show in menu bar**.
-- **The menu bar is full:** macOS keeps some icons behind its » button. Move a few to Hidden.
+- **The menu bar is full:** macOS keeps some icons behind its « button. Move a few to Hidden.
 - **An icon has a mark:** macOS didn't move it. Click the icon, then **Try Again**.
 - **"The menu bar is in a different order now":** icons were moved outside Ice 2, for example with
   Command-drag. Choose which order to keep.

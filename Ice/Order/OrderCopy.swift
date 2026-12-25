@@ -8,6 +8,8 @@ import Foundation
 /// The names and numbers macOS had before Ice 2's first change, for "Put Back…".
 struct OrderCopy: Equatable {
     static let fileName = "MenuBarOrderCopy.plist"
+    /// Where a copy that can't be read is kept, one at most.
+    static let damagedFileName = "MenuBarOrderCopy.damaged.plist"
 
     var savedAt: Date
     var numbers: [String: Double]
@@ -42,7 +44,28 @@ struct OrderCopy: Equatable {
         try DurableFile.write(data, to: folder.appendingPathComponent(Self.fileName))
     }
 
+    /// Whether there is, or was, a copy that can't be read.
+    static func isDamaged(in folder: URL) -> Bool {
+        exists(damagedFileName, in: folder) || (exists(fileName, in: folder) && OrderCopy(in: folder) == nil)
+    }
+
+    /// Moves whatever is in the copy's place aside. False when it is still there.
+    static func setAside(in folder: URL) -> Bool {
+        guard exists(fileName, in: folder) else {
+            return true
+        }
+        return rename(
+            folder.appendingPathComponent(fileName).path, folder.appendingPathComponent(damagedFileName).path) == 0
+    }
+
+    /// Also true for a link that leads nowhere.
+    private static func exists(_ name: String, in folder: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path)) != nil
+    }
+
     static func remove(from folder: URL) {
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(fileName))
+        for name in [fileName, damagedFileName] {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 }

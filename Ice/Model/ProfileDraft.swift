@@ -142,8 +142,16 @@ extension ProfileDraft {
     }
 
     mutating func move(_ move: ProfileMove) {
-        guard move.profile == id, let arrangement = move.applied(to: places) else {
+        // Without a place of its own the Ice icon stays at the right end, unless the move is about it.
+        let ice = SettingsModel.iceIconID
+        let staysLast = !set.order.contains(ice) && places.last == ice
+            && move.item != ice && move.place != .before(ice) && move.place != .after(ice)
+        let ids = staysLast ? places.dropLast() : places
+        guard move.profile == id, var arrangement = move.applied(to: Array(ids)) else {
             return
+        }
+        if staysLast {
+            arrangement.append(ice)
         }
         let items = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         rows = arrangement.compactMap { items[$0] }

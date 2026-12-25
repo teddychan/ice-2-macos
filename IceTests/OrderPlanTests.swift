@@ -16,7 +16,7 @@ struct OrderPlanTests {
     private func name(_ letter: String, _ icon: Int = 0) -> String { "status:com.\(letter)::Item-\(icon)" }
 
     private func changes(_ table: OrderTable, _ wanted: [String]) -> [String: Double]? {
-        OrderPlan.changes(in: table, groups: wanted.map { table.names(of: $0, ownBundle: "com.dragonapp.ice") })
+        OrderPlan.changes(in: table, groups: wanted.map { table.names(of: $0, ownBundle: "com.dragonapp.ice", plainName: "An App") })
     }
 
     // MARK: Fewest changes
@@ -89,7 +89,7 @@ struct OrderPlanTests {
         let table = table(Dictionary(uniqueKeysWithValues: fixed.map { ($0, 5 as Any) }))
         let new = table.setting(Dictionary(uniqueKeysWithValues: fixed.map { ($0, 99) }))
         #expect(new.isSame(as: table))
-        #expect(table.names(of: "bundle:com.apple.controlcenter", ownBundle: "x").isEmpty)
+        #expect(table.names(of: "bundle:com.apple.controlcenter", ownBundle: "x", plainName: "An App").isEmpty)
         #expect(table.names(of: "system:2", ownBundle: "x").isEmpty)
         #expect(table.names(of: "system:8", ownBundle: "x").isEmpty)
     }
@@ -99,7 +99,7 @@ struct OrderPlanTests {
             name("a"): 9, "status:com.b": 8, name("b"): 7, "com.c::Item-0": 6, name("c"): 5, "status:Dee::Item-0": 4, name("d"): 3,
             "status:com.dragonapp.ice::Ice": 2, "status:com.dragonapp.ice.debug::Ice": 1, "module:WiFi": 10, name("e"): -1, name("f"): true,
         ])
-        func names(_ id: String, plain: String? = nil) -> [String] {
+        func names(_ id: String, plain: String? = "An App") -> [String] {
             table.names(of: id, ownBundle: "com.dragonapp.ice.debug", plainName: plain)
         }
         #expect(names("bundle:com.a") == [name("a")])
@@ -107,6 +107,8 @@ struct OrderPlanTests {
         #expect(names("bundle:com.c").isEmpty)
         #expect(names("bundle:com.d") == [name("d")])
         #expect(names("bundle:com.d", plain: "Dee").isEmpty)
+        #expect(names("bundle:com.d", plain: nil).isEmpty && names("bundle:com.d", plain: "").isEmpty)
+        #expect(names("system:6", plain: nil) == ["module:WiFi"])
         #expect(names("bundle:com.e").isEmpty)
         #expect(names("bundle:com.f").isEmpty)
         #expect(names("bundle:com.dragonapp.ice.debug") == ["status:com.dragonapp.ice.debug::Ice"])
@@ -114,6 +116,19 @@ struct OrderPlanTests {
         #expect(names("system:6") == ["module:WiFi"])
         #expect(names("system:5").isEmpty)
         #expect(names("module:WiFi").isEmpty)
+    }
+
+    @Test func onlyMacOSItemsSeenInTheTrialAreMoved() {
+        let seen = ["module:WiFi", "module:Bluetooth", "module:Sound", "module:Display"]
+        let others = ["module:Battery", "module:KeyboardBrightness", "module:ScreenMirroring", "module:NowPlaying", "module:FocusModes"]
+        let agents = ["com.apple.campo", "com.apple.TextInputMenuAgent", "com.apple.weather.menu"]
+        let names = seen + others + agents.map { "status:\($0)::Item-0" }
+        let table = table(Dictionary(uniqueKeysWithValues: names.map { ($0, 5 as Any) }))
+        let moved = (0...8).flatMap { table.names(of: "system:\($0)", ownBundle: "x") }
+        #expect(Set(moved) == Set(seen))
+        for agent in agents {
+            #expect(table.names(of: "bundle:\(agent)", ownBundle: "x", plainName: "Agent") == ["status:\(agent)::Item-0"])
+        }
     }
 
     @Test func aBadEntryBlocksItselfAndStaysAsItWas() {
@@ -147,7 +162,7 @@ struct OrderPlanTests {
             }
             let table = table(numbers)
             let wanted = apps.shuffled(using: &random)
-            let groups = wanted.map { table.names(of: $0, ownBundle: "") }
+            let groups = wanted.map { table.names(of: $0, ownBundle: "", plainName: "An App") }
             let changed = try #require(OrderPlan.changes(in: table, groups: groups))
             let after = table.setting(changed)
 

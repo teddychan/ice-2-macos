@@ -32,6 +32,9 @@ import Observation
     private(set) var state: State = .locked
     /// When the copy for "Put Back…" was saved; nil when there is none.
     private(set) var savedAt: Date?
+    /// Whether an earlier copy could not be read. ``savedAt`` is then the date of a newer one, which
+    /// holds an order Ice 2 may have changed already.
+    private(set) var originalIsLost = false
     /// Items without a certain name in macOS's table, which Ice 2 can't move.
     private(set) var unmatched: Set<String> = []
     /// Item ids left to right, from the last menu bar read.
@@ -63,7 +66,8 @@ import Observation
     @ObservationIgnored private let store: MacFileStore
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let ownBundle: String
-    /// The app's name as people see it, by bundle identifier (see ``OrderTable/names(of:ownBundle:plainName:)``).
+    /// The app's name as people see it, by bundle identifier. An app whose name isn't known is not moved
+    /// (see ``OrderTable/names(of:ownBundle:plainName:)``).
     @ObservationIgnored private let plainName: (String) -> String?
     /// Makes macOS read the table again. The write alone is enough so far.
     @ObservationIgnored private let reread: () -> Void
@@ -75,6 +79,7 @@ import Observation
     /// The number of the newest action. An older one that still looks at the menu bar says nothing more.
     @ObservationIgnored private var action = 0
     @ObservationIgnored private var isApplying = false
+    @ObservationIgnored private var isPuttingBack = false
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
     /// The icons that didn't follow the last order.
     @ObservationIgnored private var marked: Set<String> = []
@@ -98,6 +103,7 @@ import Observation
         self.now = now
         self.sleep = sleep
         savedAt = OrderCopy(in: folder)?.savedAt
+        originalIsLost = OrderCopy.isDamaged(in: folder)
         if store.hasBookmark(.order) {
             state = store.resolveBookmark(.order) ? stateOfFile() : .lost
         }
@@ -108,7 +114,7 @@ import Observation
     /// Takes the user's answer from the file window: the folder the file is in, because macOS refuses
     /// writes when only the file was picked. False, and nothing is remembered, for any other place.
     func choose(_ url: URL) -> Bool {
-        guard store.accepts(url, as: .order), (try? store.saveBookmark(.order)) != nil else {
+        guard !isPuttingBack, store.accepts(url, as: .order), (try? store.saveBookmark(.order)) != nil else {
             return false
         }
         matchedFor = []
@@ -117,15 +123,26 @@ import Observation
     }
 
     /// Gives the names that still exist the numbers from before the first change, then forgets the
-    /// file. False when that didn't work; the copy and the access stay then.
-    func putBack() -> Bool {
-        guard hasAccess, !stopped, let copy = OrderCopy(in: folder) else {
+    /// file. False when that didn't work; the copy and the access stay then. Refused while an item
+    /// from the Ice Bar is open.
+    func putBack() async -> Bool {
+        guard hasAccess, !stopped, !isPuttingBack, !itemIsOpen else {
+            return false
+        }
+        guard let copy = OrderCopy(in: folder) else {
+            originalIsLost = OrderCopy.isDamaged(in: folder)
+            savedAt = nil
             return false
         }
         action += 1
-        isApplying = false
+        isPuttingBack = true
         marked = []
-        guard waitForAgreement() != nil, let table = OrderTable(store.read(.order)) else {
+        defer {
+            isPuttingBack = false
+            isApplying = false
+        }
+        // An item can open during the wait.
+        guard await agreement() != nil, !itemIsOpen, let table = OrderTable(store.read(.order)) else {
             set(stateOfFile())
             return false
         }
@@ -134,7 +151,7 @@ import Observation
         if !wanted.isSame(as: table) {
             store.write(wanted.entries, .order)
             reread()
-            guard let after = waitForAgreement(), judge(after, wanted: wanted, changed: Set(old.keys)), after.holds(old) else {
+            guard let after = await agreement(), judge(after, wanted: wanted, changed: Set(old.keys)), after.holds(old) else {
                 set(stopped ? .unknownContents : stateOfFile())
                 return false
             }
@@ -142,6 +159,7 @@ import Observation
         OrderCopy.remove(from: folder)
         store.removeBookmark(.order)
         savedAt = nil
+        originalIsLost = false
         unmatched = []
         matchedFor = []
         set(.locked)
@@ -203,6 +221,9 @@ import Observation
 
     /// The items that got new numbers; nil when no order may be written now.
     private func write(_ wanted: [String], as mine: Int) async -> Set<String>? {
+        guard !isPuttingBack else {
+            return nil
+        }
         guard hasAccess, !stopped else {
             return endWithoutCheck()
         }
@@ -335,6 +356,10 @@ import Observation
             savedAt = copy.savedAt
             return true
         }
+        originalIsLost = OrderCopy.isDamaged(in: folder)
+        guard OrderCopy.setAside(in: folder) else {
+            return false
+        }
         let copy = OrderCopy(savedAt: now(), numbers: table.numbers)
         guard (try? copy.save(in: folder)) != nil, let saved = OrderCopy(in: folder), saved.numbers == copy.numbers else {
             return false
@@ -370,16 +395,6 @@ import Observation
         return agreedTable()
     }
 
-    private func waitForAgreement() -> OrderTable? {
-        for _ in 0..<10 {
-            if let table = agreedTable() {
-                return table
-            }
-            store.pause(0.1)
-        }
-        return agreedTable()
-    }
-
     /// Whether only the intended names differ after a write. If not, nothing is written until the next launch.
     private func judge(_ after: OrderTable, wanted: OrderTable, changed: Set<String>) -> Bool {
         let others = { (table: OrderTable) in table.entries.filter { !changed.contains($0.key) } as NSDictionary }
@@ -407,6 +422,18 @@ import Observation
         }
     }
 
+    /// `ids` from left to right by macOS's numbers, for icons whose places can't be seen. Those
+    /// without a number, and all of them without access, come first and keep their order.
+    func tableOrder(of ids: [String]) -> [String] {
+        guard hasAccess, !ids.isEmpty, let table = OrderTable(store.read(.order)) else {
+            return ids
+        }
+        let numbers = ids.map { names(of: $0, in: table).compactMap { table.numbers[$0] }.max() ?? .infinity }
+        return zip(ids, numbers).enumerated()
+            .sorted { ($1.element.1, $0.offset) < ($0.element.1, $1.offset) }
+            .map(\.element.0)
+    }
+
     // MARK: Watching
 
     /// Takes a later read of the menu bar and says when its order is another one. Never writes.
@@ -418,7 +445,7 @@ import Observation
         if isMenuBarFull != isFull {
             isMenuBarFull = isFull
         }
-        guard hasAccess, !isApplying, iceIconIsOn else {
+        guard hasAccess, !isApplying, !isPuttingBack, iceIconIsOn else {
             return
         }
         guard let real, !isFull else {

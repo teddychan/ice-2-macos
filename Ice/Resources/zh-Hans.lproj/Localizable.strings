@@ -43,8 +43,8 @@
 "app.backup.contents.order" = "菜单栏项目的顺序";
 "app.whatsNew.added1" = "在设置的“配置”中新建配置。新配置会从你当前设置的副本开始，并有自己的“显示”“隐藏”和“不可见”设置以及顺序。你原有的设置名为“默认”。";
 "app.whatsNew.added2" = "在设置中点按配置旁边的“使用这个”，或右键点按 Ice 图标并选择一个配置。使用“默认”以外的配置时，“通用”会显示它的名称，你在那里所做的更改会存储到该配置。";
-"app.whatsNew.added3" = "在设置的“通用”中拖移图标，菜单栏的顺序也会随之改变。这需要你选取第二个文件，只需一次。你也可以使用键盘和旁白移动图标。";
-"app.whatsNew.changed1" = "Ice 2 现在使用“系统设置”▸“菜单栏”中的开关隐藏图标，因此只有你选择的图标会消失。若要隐藏 App，请在设置的“通用”中选取一个文件，只需一次。";
+"app.whatsNew.added3" = "在设置的“通用”中拖移图标，菜单栏的顺序也会随之改变。这需要你选取第二个文件夹，只需一次。你也可以使用键盘和旁白移动图标。";
+"app.whatsNew.changed1" = "Ice 2 现在使用“系统设置”▸“菜单栏”中的开关隐藏图标，因此只有你选择的图标会消失。若要隐藏 App，请在设置的“通用”中选取一个文件夹，只需一次。";
 "app.whatsNew.changed2" = "如果 Ice 2 崩溃或被强制退出，已隐藏的图标会保持隐藏。重新打开 Ice 2，这些图标便会在你退出它时恢复。回到旧版本之前，请先打开此版本，选择“默认”配置，然后退出。";
 "app.system.inputMenu" = "输入法菜单";
 "app.system.screenSharing" = "屏幕共享";
@@ -149,7 +149,7 @@
 "app.order.moved.keep" = "保留新顺序";
 "app.order.moved.use" = "使用“%@”的顺序";
 "app.order.full.title" = "菜单栏已满";
-"app.order.full.detail" = "macOS 将部分图标收在 » 按钮后面，因此 Ice 2 无法检查它们的顺序。请将几个图标移到“已隐藏”以腾出空间。";
+"app.order.full.detail" = "macOS 将部分图标收在 « 按钮后面，因此 Ice 2 无法检查它们的顺序。请将几个图标移到“已隐藏”以腾出空间。";
 "app.order.iceIconOff" = "打开“在菜单栏中显示”即可更改顺序。";
 "app.order.permission.title" = "菜单栏顺序";
 "app.order.permission.detail" = "可选。没有它，你的顺序只在 Ice Bar 中有效。";
@@ -196,3 +196,8 @@
 "app.switches.stuck.title" = "菜单栏没有跟上更改";
 "app.switches.stuck.detail" = "macOS 已保存更改，但它的菜单栏没有采用。刷新会重新启动菜单栏。图标会消失片刻，然后恢复。";
 "app.switches.stuck.refresh" = "刷新菜单栏";
+
+/* Hiding with the macOS switches */
+"app.order.copy.lost" = "Ice 2 更改之前的顺序已丢失。";
+"app.order.putBack.failed" = "Ice 2 无法还原顺序。";
+"app.order.putBack.failed.detail" = "Ice 2 仍保留副本，你可以再试一次。";

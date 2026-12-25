@@ -43,23 +43,23 @@ pass, fail or unverified for each step. A step whose prerequisite is missing is 
 quit it. Compare System Settings ▸ Menu Bar and the menu bar with step 2, and turn on by hand what is
 missing. Then restore the saved settings, folder and backups.
 
-## Files
+## Folders
 
-1. **No file yet**. Start with settings from 3.3.2 that hide one app and one macOS item. Settings should
+1. **No folder yet**. Start with settings from 3.3.2 that hide one app and one macOS item. Settings should
    open on General, once. The macOS item should be hidden, the app should show, and General should ask
-   for a file. Quit and reopen: Settings shouldn't open by itself again.
-2. **Refusing**. Click Allow…, then Not Now. Click Allow… again, Continue, then cancel the file window.
-   Nothing should change. No file window should ever open without a click in Ice 2.
-3. **Both windows**. Click Allow… and Continue. The first window should open at the file's folder and
-   allow only `group.com.apple.controlcenter.plist`. Choose it. The second should open at once for
-   `com.apple.MenuBar.plist`. Cancel it: the app should now be hidden and the order still locked.
-   Click Allow… for the order: only the second file should be asked for. Allowing it shouldn't move
+   for a folder. Quit and reopen: Settings shouldn't open by itself again.
+2. **Refusing**. Click Allow…, then Not Now. Click Allow… again, Continue, then cancel the window.
+   Nothing should change. No window should ever open without a click in Ice 2.
+3. **Both windows**. Click Allow… and Continue. The first window should open at the folder and
+   have the switch folder already chosen. Click Allow. The second should open at once for
+   the order folder. Cancel it: the app should now be hidden and the order still locked.
+   Click Allow… for the order: only the second folder should be asked for. Allowing it shouldn't move
    any icon.
-4. **After a restart**. Quit and reopen Debug, then restart the Mac. Both files should still work
+4. **After a restart**. Quit and reopen Debug, then restart the Mac. Both folders should still work
    without choosing them again, also after a switch was turned in System Settings.
-5. **Losing a file**. Quit Debug, move its two bookmarks out of its Application Support folder and
+5. **Losing a folder**. Quit Debug, move its two bookmarks out of its Application Support folder and
    reopen it. General and Permissions should say that access is missing and offer Allow…. Choosing the
-   files again should bring back hiding and the order.
+   folders again should bring back hiding and the order.
 
 ## Hiding
 
@@ -104,13 +104,13 @@ missing. Then restore the saved settings, folder and backups.
    its name should follow the pointer and a gap should show where it lands. The menu bar should match
    Shown within about two seconds, and the pointer should never move by itself. Drop one outside the
    strips: nothing should change.
-2. **Locked**. Without the second file, Shown should match the menu bar, say “Order locked” and refuse a
+2. **Locked**. Without the second folder, Shown should match the menu bar, say “Order locked” and refuse a
    new order. Hidden should still take one.
 3. **Fixed icons**. The clock and Control Center shouldn't move. The Ice icon should move within Shown
    and not leave it. With “Show in menu bar” off, the strip should say why the order is locked.
 4. **Moved elsewhere**. Command-drag an icon in the menu bar. General should say that the order is
    different and change nothing. Try both buttons.
-5. **Not checked or not moved**. Fill the menu bar until macOS shows its » button, then move an icon.
+5. **Not checked or not moved**. Fill the menu bar until macOS shows its « button, then move an icon.
    Ice 2 should say it can't check, never that it worked. If an icon has a mark, its line should say
    where it is and offer Try Again.
 6. **Put Back**. In Permissions click Put Back…. The menu bar should have the order from the photograph,
@@ -175,7 +175,7 @@ Do these last. Restore the saved settings between them.
 | Profile storage, edits, moves and menu items | Headless | Scratch settings cover them. |
 | Backup contents, restore and settings from 3.3.2 | Headless | Temporary files and scratch domains cover them. |
 | What's New, translations, Sparkle details, bundle ids and minimum macOS | Headless | Tests and the product script read the build. |
-| File windows, refusing, access after a restart, losing a file | Files 1 to 5 | Only macOS can grant access. |
+| File windows, refusing, access after a restart, losing a file | Folders 1 to 5 | Only macOS can grant access. |
 | Icons go and return, with no effect on Focus, the camera or Notification Center | Hiding 1 to 4 | Only the real menu bar shows it. |
 | Changes made in System Settings | Hiding 5 and 6 | macOS writes the same file. |
 | Quit, log out, sleep, force quit, damaged record, two copies | Hiding 7 to 11 | The switches outlive the process. |

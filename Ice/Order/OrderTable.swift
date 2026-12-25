@@ -72,11 +72,9 @@ struct OrderTable {
 
     // MARK: Names
 
-    /// macOS's items by the number in ``MenuBarItem/id``. Only a name that is in the table is ever used.
-    static let moduleNames = [
-        0: "module:Battery", 1: "module:Bluetooth", 3: "module:Display", 4: "module:KeyboardBrightness",
-        5: "module:Sound", 6: "module:WiFi", 7: "module:ScreenMirroring",
-    ]
+    /// macOS's items by the number in ``MenuBarItem/id``: only the names seen in macOS's table during
+    /// the trial. Battery, Keyboard Brightness and Screen Mirroring were not, so they can't be moved.
+    static let moduleNames = [1: "module:Bluetooth", 3: "module:Display", 5: "module:Sound", 6: "module:WiFi"]
 
     /// Clock and Control Center, which macOS keeps at the right end.
     private static let fixedModules: Set<String> = ["clock", "controlcenter", "bentobox"]
@@ -110,7 +108,8 @@ struct OrderTable {
     /// The names that certainly belong to an item, from left to right; empty when it can't be moved.
     ///
     /// `plainName` is the app's name as people see it. An entry under that, or one under the bundle
-    /// identifier in another form, means that nobody can say which entry macOS uses.
+    /// identifier in another form, means that nobody can say which entry macOS uses. Without the name
+    /// that can't be ruled out, so the app isn't moved.
     func names(of id: String, ownBundle: String, plainName: String? = nil) -> [String] {
         if id.hasPrefix("system:") {
             guard let name = Int(id.dropFirst("system:".count)).flatMap({ Self.moduleNames[$0] }), numbers[name] != nil else {
@@ -122,11 +121,11 @@ struct OrderTable {
             return []
         }
         let bundle = String(id.dropFirst("bundle:".count))
-        guard !bundle.isEmpty, bundle == ownBundle || !Constants.isIceBundleID(bundle) else {
+        guard !bundle.isEmpty, let plainName, !plainName.isEmpty, bundle == ownBundle || !Constants.isIceBundleID(bundle) else {
             return []
         }
         let known = entries.keys.filter { Self.bundle(in: $0) == bundle }
-        let unclear = [bundle, plainName].compactMap(\.self).contains { plain in
+        let unclear = [bundle, plainName].contains { plain in
             entries.keys.contains { name in
                 guard Self.bundle(in: name) != bundle else {
                     return false

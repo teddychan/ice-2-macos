@@ -144,7 +144,7 @@ private struct GeneralPaneView: View {
         switch notice {
         case .notChosen, .accessLost: onAllow()
         case .recordLost: menuBar.turnOnUnknown()
-        case .menuBarStuck: menuBar.switches.refreshMenuBar()
+        case .menuBarStuck: menuBar.refreshMenuBar()
         case .otherCopy, .unknownContents: break
         }
     }

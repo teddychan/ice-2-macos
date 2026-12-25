@@ -248,18 +248,48 @@ final class ProfileEditRoutingTests {
     @Test func aDragToAnotherStripIsOneChangeOfChoiceAndPlace() {
         let model = model(on: normal)
         let revision = model.book.revision
-        var hiddenChanges = 0
-        var placedFirst = false
-        model.onOrderChange = { placedFirst = hiddenChanges == 0 }
-        model.onHiddenChange = { hiddenChanges += 1 }
+        var events: [String] = []
+        model.onOrderChange = { events.append("order") }
+        model.onIconsArrive = { events.append("arrive \($0.sorted())") }
+        model.onHiddenChange = { events.append("hidden") }
+
+        drag(battery, onto: sound, in: shown(of: model), of: model)
+
+        #expect(model.settings.hidden == [bluetooth.id, wifi.id])
+        #expect(model.settings.order.filter { $0 != SettingsModel.iceIconID } == [bluetooth.id, battery.id, sound.id, wifi.id])
+        #expect(model.book.revision == revision + 1)
+        #expect(events == ["arrive [\"\(battery.id)\"]", "hidden"], "an icon gets its place before its switch is turned")
+    }
+
+    /// The user moved icons in the menu bar itself, so its order isn't the profile's. Writing the
+    /// profile's whole order now would undo that.
+    @Test func hidingAnIconAndMovingHiddenOnesLeavesTheMenuBarsOrderAlone() {
+        let model = model(on: normal)
+        var writes = 0
+        model.onOrderChange = { writes += 1 }
+        model.onIconsArrive = { _ in writes += 1 }
+
+        choose(.hide, for: sound, in: shown(of: model), of: model)
+        drag(wifi, onto: battery, in: shown(of: model), of: model)
+        _ = IceBarRows(of: model).drop(sound.id, onto: wifi)
+        choose(.invisible, for: wifi, in: shown(of: model), of: model)
+        #expect(writes == 0)
+        #expect(model.settings.order != [battery.id, bluetooth.id, sound.id, wifi.id], "the moves were made")
+
+        choose(.show, for: sound, in: shown(of: model), of: model)
+        #expect(writes == 1)
+    }
+
+    @Test func anotherOrderInShownAndAnotherProfileAreReportedAsAnOrder() {
+        let model = model(on: normal)
+        choose(.show, for: battery, in: shown(of: model), of: model)
+        var orders = 0
+        model.onOrderChange = { orders += 1 }
 
         drag(sound, onto: battery, in: shown(of: model), of: model)
-
-        #expect(model.settings.hidden == [battery.id, bluetooth.id, sound.id, wifi.id])
-        #expect(model.settings.order.filter { $0 != SettingsModel.iceIconID } == [sound.id, battery.id, bluetooth.id, wifi.id])
-        #expect(model.book.revision == revision + 1)
-        #expect(hiddenChanges == 1)
-        #expect(placedFirst, "an icon gets its place before its switch is turned")
+        #expect(orders == 1)
+        model.choose("work")
+        #expect(orders == 2)
     }
 
     @Test func withNormalAloneEveryDropInTheIceBarGivesWhat332Gave() {

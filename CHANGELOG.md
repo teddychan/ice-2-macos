@@ -6,8 +6,8 @@ Ice 2 now hides icons with the switches macOS has under System Settings ▸ Menu
 order of the menu bar itself, and keep several sets of choices as profiles.
 
 **One new step to hide apps.** Your choices stay as they were, but app icons show until you choose one
-file. Open Settings ▸ General, click Allow…, then Continue, and choose the file in the window that
-opens. macOS items such as Wi-Fi are hidden without it.
+folder. Open Settings ▸ General, click Allow…, then Continue. In the window that opens the folder is
+already chosen, so click Allow. macOS items such as Wi-Fi are hidden without it.
 
 **After a crash.** If Ice 2 crashes or is force quit, the icons it hid stay hidden. Open Ice 2 again,
 and they come back when you quit it. Without Ice 2, turn them on under System Settings ▸ Menu Bar.
@@ -19,7 +19,7 @@ only the choices of the profile that was on.
 ### Added
 
 - **Set the order of the menu bar.** Drag icons in Settings ▸ General and the menu bar follows. Ice 2
-  never takes the mouse. This needs a second file, which you choose once. Without it, your order
+  never takes the mouse. This needs a second folder, which you choose once. Without it, your order
   counts only in the Ice Bar. Ice 2 saves the order you had, and Put Back… in Settings ▸ Permissions
   restores it ([#286](https://github.com/teddychan/ice-2-macos/issues/286)).
 - **See your menu bar in Settings.** Three strips show which icons are Shown, Hidden and Invisible.
@@ -39,7 +39,7 @@ only the choices of the profile that was on.
   Option-Command-Up and Option-Command-Down in the list. The right-click menu and VoiceOver have the
   same moves.
 - **Backup & Restore includes your profiles.** A backup made before 3.4.0 has none, so restoring it
-  removes your profiles and its choices become Default. Permission to open the two files isn't in a
+  removes your profiles and its choices become Default. Permission to open the two folders isn't in a
   backup.
 
 ### Changed
@@ -51,8 +51,11 @@ only the choices of the profile that was on.
   the others “Turned off in System Settings.” and offers Turn On.
 - **All icons of an app share one choice,** as they do in System Settings. If they had different
   choices, Show wins over Hide, and Hide wins over Invisible, until you choose again.
-- **Settings says when an icon can't be hidden** because macOS has no switch for it, and when a hidden
-  icon is showing again.
+- **Weather, Spotlight and the Input Menu can no longer be hidden with Ice 2.** macOS doesn't let
+  another app turn them off this way. Your choice is kept, and you can turn them off yourself under
+  System Settings ▸ Menu Bar.
+- **Settings says when an icon can't be hidden** because macOS has no switch for it, when a hidden
+  icon is showing again, and when macOS's menu bar has stopped following. Refresh Menu Bar fixes that.
 - **Uninstalling turns your icons back on first.** If that fails, Ice 2 stops before it deletes
   anything and names the icons.
 

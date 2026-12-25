@@ -87,6 +87,8 @@ final class MenuBarController {
 
     @ObservationIgnored private let model: SettingsModel
     @ObservationIgnored private let client: MenuBarAgentClient
+    /// For notes of this Mac's own, outside the settings and every backup.
+    @ObservationIgnored private let defaults: UserDefaults
     /// How many reads look for the result of one change before it is left to the 15 s timer's.
     static let maxRechecks = 4
     /// How many times a read that failed for a passing reason is tried again.
@@ -136,6 +138,8 @@ final class MenuBarController {
     @ObservationIgnored private var isSuspended = false
     /// After ``quit()``: for good.
     @ObservationIgnored private var isStopped = false
+    /// Set to Show by hand, in a change that isn't applied yet.
+    @ObservationIgnored private var shownByHand: Set<String> = []
     /// The items the switches were last asked to hide.
     @ObservationIgnored private var hiddenLast: Set<String> = []
     /// From an order by hand until it is written: an item dragged from Hidden to Shown gets its
@@ -143,12 +147,26 @@ final class MenuBarController {
     @ObservationIgnored private var switchesWaitForOrder = false
     /// An order asked for while an item from the Ice Bar was open (O12).
     @ObservationIgnored private var needsOrder = false
+    /// The same for icons that only came to Shown.
+    @ObservationIgnored private var waitingArrivals: Set<String> = []
+    /// The profile that is on still has to take over the real order (O11, "Keep New Order"),
+    /// because the menu bar couldn't be read. Until then no order is written: it would be the old
+    /// one. Kept over a relaunch, which often follows giving Accessibility.
+    @ObservationIgnored private var owesTakeover: Bool {
+        get { defaults.bool(forKey: Self.owesTakeoverKey) }
+        set { newValue ? defaults.set(true, forKey: Self.owesTakeoverKey) : defaults.removeObject(forKey: Self.owesTakeoverKey) }
+    }
+    private static let owesTakeoverKey = "owesOrderTakeover"
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private let logger = Logger(category: "MenuBar")
 
-    init(model: SettingsModel, client: MenuBarAgentClient, switches: MenuBarSwitches, order: MenuBarOrder) {
+    init(
+        model: SettingsModel, client: MenuBarAgentClient, switches: MenuBarSwitches, order: MenuBarOrder,
+        defaults: UserDefaults
+    ) {
         self.model = model
         self.client = client
+        self.defaults = defaults
         self.switches = switches
         self.order = order
         model.follow(switches)
@@ -172,8 +190,12 @@ final class MenuBarController {
                 ownBundle: Constants.bundleIdentifier,
                 plainName: { bundle in
                     NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.localizedName
+                        ?? model.settings.names["bundle:\(bundle)"]
+                        ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
+                            .map { FileManager.default.displayName(atPath: $0.path) }
                 }
-            )
+            ),
+            defaults: .standard
         )
     }
 
@@ -181,7 +203,8 @@ final class MenuBarController {
         isStarted = true
         model.onHiddenChange = { [weak self] in self?.choicesChanged() }
         model.onOrderChange = { [weak self] in self?.applyOrder() }
-        model.onShowByHand = { [weak self] in self?.switches.setToShowByHand($0) }
+        model.onIconsArrive = { [weak self] in self?.applyOrder(placingOnly: $0) }
+        model.onShowByHand = { [weak self] in self?.showByHand($0) }
         NSWorkspace.shared.publisher(for: \.runningApplications)
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in Task { await self?.refresh() } }
@@ -234,6 +257,26 @@ final class MenuBarController {
 
     // MARK: Switches
 
+    /// The model says so before the change. An item that is hidden goes on with the others of the
+    /// change, in one write (K5) and after its place is written (O4).
+    private func showByHand(_ id: String) {
+        shownByHand.insert(id)
+        if !model.settings.hidden.contains(id) {
+            turnOnShownByHand()
+        }
+    }
+
+    /// Only a Show by hand turns on what the user turned off in System Settings (K2).
+    private func turnOnShownByHand() {
+        guard isStarted, !isStopped, !isSuspended, !isWithoutAccessibility else {
+            return
+        }
+        for id in shownByHand.sorted() {
+            switches.setToShowByHand(id)
+        }
+        shownByHand = []
+    }
+
     private func choicesChanged() {
         if !switchesWaitForOrder {
             synchronize()
@@ -260,6 +303,8 @@ final class MenuBarController {
         switchesWaitForOrder = false
         hiddenLast = hidden
         switches.apply(hidden: hidden, revealing: revealing, shown: shown)
+        shownByHand.subtract(hidden)
+        turnOnShownByHand()
         switchesTurned()
     }
 
@@ -275,6 +320,8 @@ final class MenuBarController {
             return
         }
         isWithoutAccessibility = true
+        needsOrder = false
+        waitingArrivals = []
         logger.notice("Accessibility is missing: handing the switches back")
         endReveal()
         handBack()
@@ -312,16 +359,6 @@ final class MenuBarController {
             return false
         }
         // Without Accessibility, what couldn't be handed back before can be now.
-        isWithoutAccessibility = false
-        synchronize()
-        return true
-    }
-
-    /// "Continue" for someone who gave Full Disk Access: the file needs no picking then (F5).
-    func useSwitchesWithoutPicking() -> Bool {
-        guard !isStopped, switches.useWithoutPicking() else {
-            return false
-        }
         isWithoutAccessibility = false
         synchronize()
         return true
@@ -394,10 +431,16 @@ final class MenuBarController {
                 while !Task.isCancelled, let self, self.isRefreshing {
                     try? await Task.sleep(for: .milliseconds(20))
                 }
-                guard !Task.isCancelled, let self, self.needsSettledRead, !self.isStopped else {
+                guard !Task.isCancelled, let self, !self.isStopped else {
                     return
                 }
+                guard self.needsSettledRead else {
+                    break
+                }
                 await self.refresh()
+            }
+            if !Task.isCancelled {
+                self?.followUpTask = nil
             }
         }
     }
@@ -589,10 +632,17 @@ final class MenuBarController {
         }
     }
 
-    /// The order the profile that is on has for the icons it shows.
+    /// The order the profile that is on has for the icons it shows, by row.
     private var wantedOrder: [String] {
         let shown = shown
-        return model.settings.order.filter(shown.contains)
+        return rows(model.settings.order.filter(shown.contains))
+    }
+
+    /// Each row once, at its leftmost icon. A helper's icon belongs to the row of the app whose
+    /// switch it shares (M3), and the profile orders rows.
+    private func rows(_ ids: [String]) -> [String] {
+        let groups = switches.groups
+        return OrderCheck.unique(ids.map { groups[$0] ?? $0 })
     }
 
     /// The Ice icon was turned on or off. While it is off no order is written (O12).
@@ -602,25 +652,32 @@ final class MenuBarController {
 
     /// What a settled read says about the order. Nothing is written here.
     private func lookAtOrder(_ snapshot: MenuBarAgentClient.Snapshot, knownBefore: Set<String>) {
-        let realOrder = snapshot.realOrder
         // While an item from the Ice Bar is open, the menu bar has one icon more than it should.
         guard revealing == nil, !switchesWaitForOrder else {
             return
         }
-        // New icons join the profile that is on where macOS put them (O10). At the first read
-        // every icon is new, and there is no order yet they could join.
-        let new = wantedOrder.filter { !knownBefore.contains($0) }
-        if isOrderAllowed, let realOrder, !knownBefore.isEmpty, !new.isEmpty {
-            model.takeOrder(OrderCheck.joining(new, to: wantedOrder.filter { !new.contains($0) }, real: realOrder))
+        let realOrder = realOrder(in: snapshot)
+        if isOrderAllowed, let realOrder {
+            let known = Set(rows(Array(knownBefore)))
+            let new = wantedOrder.filter { !known.contains($0) }
+            if owesTakeover {
+                takeOver(realOrder)
+            } else if !known.isEmpty, !new.isEmpty {
+                // New icons join the profile that is on where macOS put them (O10). At the first
+                // read every icon is new, and there is no order yet they could join.
+                model.takeOrder(OrderCheck.joining(new, to: wantedOrder.filter { !new.contains($0) }, real: realOrder))
+            }
         }
-        order.observe(realOrder: realOrder, wanted: wantedOrder, isFull: isFull(snapshot))
+        order.observe(realOrder: realOrder, wanted: wantedOrder, isFull: snapshot.isFull)
     }
 
-    /// Whether macOS folded icons away because the menu bar is full: a shown one whose switch is on
-    /// has a place outside the bar. No trial has measured what the tree says then.
-    private func isFull(_ snapshot: MenuBarAgentClient.Snapshot) -> Bool {
-        let outside = snapshot.idsOutsideTheBar
-        return wantedOrder.contains { outside.contains($0) && switches.notes[$0] != .offInSystemSettings }
+    /// The rows from left to right. In a bar that is too full, the folded icons come left of the
+    /// others, by macOS's own numbers: their places say nothing.
+    private func realOrder(in snapshot: MenuBarAgentClient.Snapshot) -> [String]? {
+        guard let icons = snapshot.icons else {
+            return nil
+        }
+        return rows(order.tableOrder(of: icons.folded) + icons.visible)
     }
 
     /// Gives the icons the order of the profile that is on: after a change by hand, for "Use
@@ -630,24 +687,45 @@ final class MenuBarController {
     /// After a change by hand the model calls this before the change is in ``SettingsModel/settings``,
     /// so everything is read in the task, once the change is complete.
     func applyOrder() {
-        guard isStarted, !isStopped, !isSuspended, !isWithoutAccessibility, isOrderAllowed else {
+        applyOrder(placingOnly: nil)
+    }
+
+    /// With `arriving`, icons that only came to Shown, just these get a place, beside their
+    /// neighbours in the profile. The others stay where the menu bar has them, also when that
+    /// isn't the profile's order.
+    private func applyOrder(placingOnly arriving: Set<String>?) {
+        guard isStarted, !isStopped, !isSuspended, !isWithoutAccessibility, isOrderAllowed, !owesTakeover else {
             return
         }
         guard revealing == nil else {
-            needsOrder = true
+            if let arriving {
+                waitingArrivals.formUnion(arriving)
+            } else {
+                needsOrder = true
+            }
             return
         }
         needsOrder = false
+        waitingArrivals = []
         switchesWaitForOrder = true
         Task { [weak self] in
             guard let self, !self.isStopped else {
                 return
             }
+            let profileOrder = self.wantedOrder
+            var wanted = profileOrder
+            if let arriving {
+                let new = self.rows(Array(arriving))
+                let real = self.order.realOrder.filter { profileOrder.contains($0) && !new.contains($0) }
+                if !real.isEmpty {
+                    wanted = OrderCheck.joining(new, to: real, real: profileOrder)
+                }
+            }
             // A newer order takes the place of this one; the engine says which.
             await self.order.apply(
-                order: self.model.settings.order,
-                shown: self.shown,
-                arriving: self.hiddenLast.subtracting(self.model.hiddenForSwitches),
+                order: wanted,
+                shown: Set(wanted),
+                arriving: Set(self.rows(Array(self.hiddenLast.subtracting(self.model.hiddenForSwitches)))),
                 thenSwitchOn: { [weak self] in
                     guard let self, self.switchesWaitForOrder else {
                         return
@@ -657,7 +735,13 @@ final class MenuBarController {
                         self.synchronize()
                     }
                 },
-                read: { [weak self] in await self?.readOrder() }
+                // In a bar that is too full the result can't be checked.
+                read: { [weak self] in
+                    guard let self, let snapshot = await self.readNow(), !snapshot.isFull else {
+                        return nil
+                    }
+                    return self.realOrder(in: snapshot)
+                }
             )
         }
     }
@@ -665,16 +749,18 @@ final class MenuBarController {
     private func applyWaitingOrder() {
         if needsOrder {
             applyOrder()
+        } else if !waitingArrivals.isEmpty {
+            applyOrder(placingOnly: waitingArrivals)
         }
     }
 
-    /// The order the menu bar has now, or nil when it can't be read or isn't all there.
-    private func readOrder() async -> [String]? {
+    /// One read, or nil when it failed.
+    private func readNow() async -> MenuBarAgentClient.Snapshot? {
         guard !isStopped, client.isTrusted() else {
             return nil
         }
         let snapshot = await readOnce(by: .now + client.readWindow).snapshot
-        return snapshot.isComplete && !isFull(snapshot) ? snapshot.realOrder : nil
+        return snapshot.isComplete ? snapshot : nil
     }
 
     /// The user's answer in the file window for the order: the folder of the file. False when it isn't
@@ -687,20 +773,48 @@ final class MenuBarController {
         return true
     }
 
-    /// "Keep New Order": the profile that is on takes over the order the menu bar has.
+    /// "Keep New Order": the profile that is on takes over the order the menu bar has, at once or
+    /// at the next read that works.
     func keepNewOrder() {
+        guard isStarted, !isStopped, isOrderAllowed else {
+            return
+        }
+        owesTakeover = true
+        needsOrder = false
+        waitingArrivals = []
         Task { [weak self] in
-            guard let self, let realOrder = await self.readOrder(), !self.isStopped else {
+            let snapshot = await self?.readNow()
+            guard let self, !self.isStopped, self.owesTakeover else {
                 return
             }
-            self.model.takeOrder(realOrder)
-            self.order.observe(realOrder: realOrder, wanted: self.wantedOrder, isFull: false)
+            guard let snapshot, let realOrder = self.realOrder(in: snapshot), self.isOrderAllowed else {
+                self.needsSettledRead = true
+                self.scheduleFollowUp()
+                return
+            }
+            self.takeOver(realOrder)
+            self.order.observe(realOrder: realOrder, wanted: self.wantedOrder, isFull: snapshot.isFull)
         }
     }
 
-    /// "Put Back…" under Permissions. False when it didn't work.
-    func putBackOrder() -> Bool {
-        order.putBack()
+    private func takeOver(_ realOrder: [String]) {
+        owesTakeover = false
+        // An Ice icon the read didn't show keeps its place in the profile. Without one it goes to
+        // the left end, where macOS puts new icons, and not to the right one.
+        let ice = MenuBarAgentClient.iceIconID
+        let isNew = !realOrder.contains(ice) && !model.settings.order.contains(ice)
+        model.takeOrder(isNew ? [ice] + realOrder : realOrder)
+    }
+
+    /// "Put Back…" under Permissions. False when it didn't work. An order still waiting is dropped.
+    func putBackOrder() async -> Bool {
+        needsOrder = false
+        waitingArrivals = []
+        guard await order.putBack() else {
+            return false
+        }
+        owesTakeover = false
+        return true
     }
 
     // MARK: Reveal
@@ -740,6 +854,11 @@ final class MenuBarController {
     }
 
     #if DEBUG
+    /// For tests: whether no read or order is under way, and none follows the last change.
+    var isIdleForTesting: Bool {
+        !isRefreshing && !switchesWaitForOrder && (isStopped || followUpTask == nil)
+    }
+
     /// For tests: the item a reveal holds shown, if any.
     var revealingForTesting: String? {
         revealing
@@ -913,28 +1032,50 @@ extension MenuBarAgentClient.Snapshot {
         Set(rows.filter(Self.isDrawn).compactMap { Self.item($0)?.id })
     }
 
-    /// The items that have a place, but none in the menu bar.
-    var idsOutsideTheBar: Set<String> {
-        Set(rows.filter { $0["outside"] == "1" }.compactMap { Self.item($0)?.id })
+    /// The ids of the icons, the Ice icon's included, or nil when no place could be read: those
+    /// in sight from left to right, and those macOS folded away because the bar is too full. Only
+    /// one menu bar counts, the one with most of them: places on two displays can't be compared.
+    var icons: (visible: [String], folded: [String])? {
+        guard let bar else {
+            return nil
+        }
+        let sorted = bar.icons.sorted { ($0.x, $0.id) < ($1.x, $1.id) }
+        let isFolded = { (icon: Icon) in bar.overflowRight.map { icon.right <= $0 } ?? false }
+        return (sorted.filter { !isFolded($0) }.map(\.id), sorted.filter(isFolded).map(\.id))
     }
 
-    /// The ids of the icons from left to right, the Ice icon's included, or nil when no place
-    /// could be read. Only one menu bar counts, the one with most of them: places on two displays
-    /// can't be compared.
-    var realOrder: [String]? {
-        var bars: [String: [(id: String, x: Double)]] = [:]
+    /// Whether macOS folded icons away in that menu bar.
+    var isFull: Bool {
+        bar?.overflowRight != nil
+    }
+
+    private struct Icon {
+        let id: String
+        let x: Double
+        let right: Double
+    }
+
+    private var bar: (icons: [Icon], overflowRight: Double?)? {
+        var bars: [String: [Icon]] = [:]
+        var overflows: [String: Double] = [:]
         for row in rows where Self.isDrawn(row) {
-            guard let window = row["window"], let x = row["x"].flatMap(Double.init) else {
+            guard let window = row["window"], let x = row["x"].flatMap(Double.init),
+                  let right = row["right"].flatMap(Double.init)
+            else {
+                continue
+            }
+            if row["identifier"] == ICEOverflowIdentifier {
+                overflows[window] = right
                 continue
             }
             let isIceIcon = row["bundle"] == Constants.bundleIdentifier
             guard let id = isIceIcon ? MenuBarAgentClient.iceIconID : Self.item(row)?.id else {
                 continue
             }
-            bars[window, default: []].append((id, x))
+            bars[window, default: []].append(Icon(id: id, x: x, right: right))
         }
-        let bar = bars.max { ($0.value.count, $1.key) < ($1.value.count, $0.key) }?.value
-        return bar?.sorted { ($0.x, $0.id) < ($1.x, $1.id) }.map(\.id)
+        return bars.max { ($0.value.count, $1.key) < ($1.value.count, $0.key) }
+            .map { ($0.value, overflows[$0.key]) }
     }
 
     private static func item(_ row: [String: String]) -> MenuBarItem? {

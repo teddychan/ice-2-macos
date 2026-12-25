@@ -92,10 +92,16 @@ final class SettingsModel {
     /// before the change. Only that turns on a switch the user turned off in System Settings.
     @ObservationIgnored var onShowByHand: (String) -> Void = { _ in }
 
-    /// Called when a choice made by hand changes the order or the shown items of the profile that
-    /// is on. Never for what Ice finds by itself. It comes before ``settings`` changes, and so
-    /// before ``onHiddenChange``: an icon gets its place before its switch goes on.
+    /// Called when the user changes the order of the shown items by hand, or turns another profile
+    /// on. Not when an item is only hidden, or moved among the hidden ones: the whole order would be
+    /// written, and undo what the user moved in the menu bar. Never for what Ice finds by itself.
+    /// It comes before ``settings`` changes, and so before ``onHiddenChange``: an icon gets its
+    /// place before its switch goes on.
     @ObservationIgnored var onOrderChange: () -> Void = {}
+
+    /// Called in place of ``onOrderChange``, at the same moment, when items only come to Shown by
+    /// hand: just these get a place.
+    @ObservationIgnored var onIconsArrive: (Set<String>) -> Void = { _ in }
 
     /// Called when "Show in menu bar" changes, so the Ice icon follows.
     @ObservationIgnored var onShowInMenuBarChange: () -> Void = {}
@@ -137,10 +143,14 @@ final class SettingsModel {
     /// leaves the book as it is. The menu bar hears of a change once, after it is saved, and only
     /// if it hides or shows something.
     private func change(_ change: (_ book: inout ProfileBook, _ settings: inout IceSettings) -> Void) {
+        // Only this change is by hand, not one made in answer to it.
+        let isByHand = isByHand
+        self.isByHand = false
         var changedBook = book
         var live = settings
         change(&changedBook, &live)
         live = changedBook.exported(into: live)
+        let active = book.active
         let changesBook = changedBook != book
         guard changesBook || live != settings else {
             return
@@ -160,8 +170,8 @@ final class SettingsModel {
         }
         // Before the live set changes, which calls onHiddenChange: no row may leave the list.
         markShown(in: live)
-        if isByHand, live.order != settings.order || live.hidden != settings.hidden {
-            onOrderChange()
+        if isByHand {
+            reportOrder(of: live, turnsOnAnotherProfile: changedBook.active != active)
         }
         settings = live
     }
@@ -169,11 +179,33 @@ final class SettingsModel {
     /// ``change(_:)`` for what the user did by hand, which the order of the menu bar follows.
     private func changeByHand(_ update: (_ book: inout ProfileBook, _ settings: inout IceSettings) -> Void) {
         isByHand = true
-        defer { isByHand = false }
         change(update)
     }
 
     @ObservationIgnored private var isByHand = false
+
+    /// Tells what a change made by hand means for the order in the menu bar.
+    private func reportOrder(of live: IceSettings, turnsOnAnotherProfile: Bool) {
+        let before = shownOrder(of: settings)
+        let after = shownOrder(of: live)
+        let old = Set(before)
+        let new = Set(after)
+        if turnsOnAnotherProfile || before.filter(new.contains) != after.filter(old.contains) {
+            onOrderChange()
+        } else if !new.isSubset(of: old) {
+            onIconsArrive(new.subtracting(old))
+        }
+    }
+
+    /// The rows in Shown, in order. The Ice icon without a place is at the right end.
+    private func shownOrder(of settings: IceSettings) -> [String] {
+        let groups = currentGroups()
+        let hidden = settings.grouped(by: groups).hidden
+        var seen = Set<String>()
+        return (settings.order + [Self.iceIconID]).filter {
+            groups.row(of: $0) == $0 && !hidden.contains($0) && seen.insert($0).inserted
+        }
+    }
 
     /// Marks every item that is hidden now and shown in `live` as pending, and lets go of those
     /// that `live` hides.

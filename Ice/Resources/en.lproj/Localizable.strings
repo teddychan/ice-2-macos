@@ -43,8 +43,8 @@
 "app.backup.contents.order" = "The order of menu bar items";
 "app.whatsNew.added1" = "Make a profile in Settings, under Profiles. It starts as a copy of the choices you have now, and has its own Show, Hide and Invisible choices and its own order. The choices you already have are called Default.";
 "app.whatsNew.added2" = "Click “Use this” next to a profile in Settings, or right-click the Ice icon and choose one. While a profile other than Default is on, General names it, and the changes you make there are saved in it.";
-"app.whatsNew.added3" = "Drag icons in Settings, under General, and the menu bar follows. This needs a second file, which you choose once. You can also move icons from the keyboard and with VoiceOver.";
-"app.whatsNew.changed1" = "Ice 2 now hides icons with the switches under System Settings ▸ Menu Bar, so only the icons you choose go away. To hide apps, open General in Settings and choose one file, once.";
+"app.whatsNew.added3" = "Drag icons in Settings, under General, and the menu bar follows. This needs a second folder, which you choose once. You can also move icons from the keyboard and with VoiceOver.";
+"app.whatsNew.changed1" = "Ice 2 now hides icons with the switches under System Settings ▸ Menu Bar, so only the icons you choose go away. To hide apps, open General in Settings and choose one folder, once.";
 "app.whatsNew.changed2" = "If Ice 2 crashes or is force quit, hidden icons stay hidden. Open it again, and they come back when you quit it. Before you go back to an older version, open this one, choose the Default profile, and quit.";
 "app.system.inputMenu" = "Input Menu";
 "app.system.screenSharing" = "Screen Sharing";
@@ -149,7 +149,7 @@
 "app.order.moved.keep" = "Keep New Order";
 "app.order.moved.use" = "Use %@’s Order";
 "app.order.full.title" = "The menu bar is full";
-"app.order.full.detail" = "macOS keeps some icons behind its » button, so Ice 2 can’t check their order. Move a few to Hidden to make room.";
+"app.order.full.detail" = "macOS keeps some icons behind its « button, so Ice 2 can’t check their order. Move a few to Hidden to make room.";
 "app.order.iceIconOff" = "Turn on “Show in menu bar” to change the order.";
 "app.order.permission.title" = "Menu bar order";
 "app.order.permission.detail" = "Optional. Without it, your order counts only in the Ice Bar.";
@@ -196,3 +196,8 @@
 "app.switches.stuck.title" = "The menu bar isn’t following";
 "app.switches.stuck.detail" = "macOS saved the change, but its menu bar hasn’t picked it up. Refreshing restarts it. The icons vanish for a moment and come back.";
 "app.switches.stuck.refresh" = "Refresh Menu Bar";
+
+/* Hiding with the macOS switches */
+"app.order.copy.lost" = "The order from before Ice 2 changed it is lost.";
+"app.order.putBack.failed" = "Ice 2 couldn’t put back the order.";
+"app.order.putBack.failed.detail" = "Ice 2 still has the copy, so you can try again.";

@@ -86,7 +86,7 @@ final class ItemGroupsTests {
 
         #expect(model.listedItems.map(\.id) == [suiteApp.id, chat.id])
         #expect(model.visibility(of: suiteApp) == .hide)
-        #expect(model.rowProblems(in: model.book.active).filter { $0.contains(suiteApp.id) } == [])
+        #expect(model.rowProblems(in: model.book.active) == [])
         model.move(ProfileMove(profile: model.book.active, item: suiteApp.id, place: .after(chat.id)))
         #expect(model.listedItems.map(\.id) == [chat.id, suiteApp.id])
     }

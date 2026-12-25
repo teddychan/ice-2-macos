@@ -43,8 +43,8 @@
 "app.backup.contents.order" = "選單列項目的順序";
 "app.whatsNew.added1" = "在設定的「設定檔」中新增設定檔。新的設定檔會從你目前設定的副本開始，並有自己的「顯示」、「隱藏」和「不可見」設定以及順序。你原有的設定名為「預設」。";
 "app.whatsNew.added2" = "在設定中按一下設定檔旁的「使用這個」，或在 Ice 圖示上按右鍵並選擇一個設定檔。使用「預設」以外的設定檔時，「一般」會顯示它的名稱，你在那裡所做的更動會儲存到該設定檔。";
-"app.whatsNew.added3" = "在設定的「一般」中拖移圖示，選單列的順序也會跟著改變。這需要你選擇第二個檔案，只需一次。你也可以使用鍵盤和旁白移動圖示。";
-"app.whatsNew.changed1" = "Ice 2 現在使用「系統設定」▸「選單列」中的開關隱藏圖示，因此只有你選擇的圖示會消失。若要隱藏 App，請在設定的「一般」中選擇一個檔案，只需一次。";
+"app.whatsNew.added3" = "在設定的「一般」中拖移圖示，選單列的順序也會跟著改變。這需要你選擇第二個檔案夾，只需一次。你也可以使用鍵盤和旁白移動圖示。";
+"app.whatsNew.changed1" = "Ice 2 現在使用「系統設定」▸「選單列」中的開關隱藏圖示，因此只有你選擇的圖示會消失。若要隱藏 App，請在設定的「一般」中選擇一個檔案夾，只需一次。";
 "app.whatsNew.changed2" = "如果 Ice 2 當機或被強制結束，已隱藏的圖示會保持隱藏。重新打開 Ice 2，這些圖示便會在你結束它時恢復。回到舊版本之前，請先打開此版本，選擇「預設」設定檔，然後結束。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";
@@ -149,7 +149,7 @@
 "app.order.moved.keep" = "保留新順序";
 "app.order.moved.use" = "使用「%@」的順序";
 "app.order.full.title" = "選單列已滿";
-"app.order.full.detail" = "macOS 將部分圖示收在 » 按鈕後面，因此 Ice 2 無法檢查它們的順序。請將幾個圖示移到「已隱藏」以騰出空間。";
+"app.order.full.detail" = "macOS 將部分圖示收在 « 按鈕後面，因此 Ice 2 無法檢查它們的順序。請將幾個圖示移到「已隱藏」以騰出空間。";
 "app.order.iceIconOff" = "開啟「在選單列中顯示」即可更改順序。";
 "app.order.permission.title" = "選單列順序";
 "app.order.permission.detail" = "選用。沒有它，你的順序只在 Ice Bar 中有效。";
@@ -196,3 +196,8 @@
 "app.switches.stuck.title" = "選單列沒有跟上更改";
 "app.switches.stuck.detail" = "macOS 已儲存更改，但它的選單列沒有採用。重新整理會重新啟動選單列。圖示會消失片刻，然後恢復。";
 "app.switches.stuck.refresh" = "重新整理選單列";
+
+/* Hiding with the macOS switches */
+"app.order.copy.lost" = "Ice 2 更改之前的順序已遺失。";
+"app.order.putBack.failed" = "Ice 2 無法還原順序。";
+"app.order.putBack.failed.detail" = "Ice 2 仍保留副本，你可以再試一次。";

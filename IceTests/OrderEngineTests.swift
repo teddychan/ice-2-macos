@@ -26,6 +26,8 @@ import Testing
     private var bookmarkOpens = true
     private var follows = true
     private var writes = 0
+    private var unnamed: Set<String> = []
+    private var onWait: () -> Void = {}
     private var onWrite: () -> Void = {}
     private var bar: [String]? = ["bundle:com.a", "bundle:com.b", "bundle:com.c"]
     private var reads = 0
@@ -56,11 +58,12 @@ import Testing
         store.saveBookmark = { [unowned self] _ in hasBookmark = true }
         store.resolveBookmark = { [unowned self] _ in bookmarkOpens }
         store.removeBookmark = { [unowned self] _ in hasBookmark = false }
-        store.pause = { [unowned self] in clock += $0 }
+        store.pause = { _ in Issue.record("the main thread was held") }
         store.readSetting = { _ in Issue.record("a setting was read"); return nil }
         store.writeSetting = { _, _ in Issue.record("a setting was written") }
-        return MenuBarOrder(store: store, folder: folder, ownBundle: Self.own, now: { [unowned self] in clock },
-                            sleep: { [unowned self] in clock += $0; await Task.yield() })
+        return MenuBarOrder(store: store, folder: folder, ownBundle: Self.own,
+                            plainName: { [unowned self] in unnamed.contains($0) ? nil : "Name of \($0)" }, now: { [unowned self] in clock },
+                            sleep: { [unowned self] in clock += $0; onWait(); await Task.yield() })
     }
 
     /// Draws the icons that are in the menu bar by their numbers.
@@ -240,7 +243,7 @@ import Testing
         await apply(order, bca)
         #expect(order.state == .unknownContents && writes == 1)
         await apply(order, abc)
-        #expect(!order.putBack() && writes == 1)
+        #expect(await !order.putBack() && writes == 1)
     }
 
     @Test func onlyTheExpectedPlaceIsAccepted() async {
@@ -290,7 +293,7 @@ import Testing
         table = now
         let count = writes
         #expect(self.order().savedAt == saved)
-        #expect(order.putBack())
+        #expect(await order.putBack())
         var wanted = before
         wanted["status:com.c::Item-0"] = nil
         wanted["status:com.n::Item-0"] = 77
@@ -306,15 +309,77 @@ import Testing
         let order = order()
         await apply(order, bca)
         inFile = table
-        #expect(!order.putBack())
+        #expect(await !order.putBack())
         #expect(order.savedAt != nil && hasBookmark && OrderCopy(in: folder) != nil)
+        inFile = nil
+        order.observe(realOrder: abc, wanted: abc, isFull: false)
+        #expect(order.state == .idle)
+        #expect(await order.putBack())
     }
 
-    @Test func aDamagedCopyIsNotPutBack() async throws {
+    @Test func nothingIsPutBackWhileAnItemIsOpen() async {
         let order = order()
         await apply(order, bca)
-        try Data("damaged".utf8).write(to: folder.appendingPathComponent(OrderCopy.fileName))
-        #expect(!order.putBack() && writes == 1)
+        order.itemIsOpen = true
+        #expect(await !order.putBack())
+        order.itemIsOpen = false
+        // One that opens during the wait for the file counts too.
+        inFile = ["status:com.a::Item-0": 1]
+        onWait = { [unowned self] in
+            order.itemIsOpen = true
+            inFile = nil
+        }
+        #expect(await !order.putBack())
+        #expect(writes == 1 && order.savedAt != nil && hasBookmark)
+    }
+
+    @Test func anOrderAskedForDuringPutBackIsNotWritten() async {
+        let order = order()
+        await apply(order, bca)
+        let before = number("a")
+        inFile = ["status:com.a::Item-0": 1]
+        var asked: Task<Void, Never>?
+        onWait = { [unowned self] in
+            if asked == nil { asked = Task { await self.apply(order, self.abc) } }
+            else { inFile = nil }
+        }
+        #expect(await order.putBack())
+        await asked?.value
+        #expect(before != 400 && number("a") == 400 && writes == 2 && order.state == .locked)
+    }
+
+    @Test func aDamagedCopyIsKeptAsideAndTheOriginalIsSaidToBeLost() async throws {
+        let first = order()
+        await apply(first, bca)
+        #expect(!first.originalIsLost)
+        let file = folder.appendingPathComponent(OrderCopy.fileName)
+        let aside = folder.appendingPathComponent(OrderCopy.damagedFileName)
+        for (index, wanted) in [abc, bca].enumerated() {
+            let damaged = Data("damaged \(index)".utf8)
+            try damaged.write(to: file)
+            let order = order()
+            #expect(order.originalIsLost && order.savedAt == nil)
+            #expect(await !order.putBack() && writes == 1 + index)
+            clock += 1000
+            let now = clock, numbers = OrderTable(table)!.numbers
+            await apply(order, wanted)
+            #expect(order.originalIsLost && order.savedAt == now && writes == 2 + index)
+            #expect(try OrderCopy(in: folder)?.numbers == numbers && Data(contentsOf: aside) == damaged)
+        }
+        let last = order()
+        #expect(last.originalIsLost && last.savedAt != nil)
+        #expect(await last.putBack() && !last.originalIsLost)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
+    @Test func anAppWithoutAKnownNameIsNotMoved() async {
+        unnamed = ["com.a"]
+        let order = order()
+        await apply(order, bca)
+        #expect(order.unmatched == ["bundle:com.a"] && writes == 0 && number("a") == 400)
+        unnamed = []
+        await apply(order, bca)
+        #expect(order.unmatched.isEmpty && writes == 1)
     }
 
     @Test func withoutACopyNothingIsWritten() async throws {

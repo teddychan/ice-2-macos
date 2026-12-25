@@ -56,13 +56,9 @@ private final class Bench {
         await quiet()
     }
 
-    /// Waits until no read has begun for a while.
+    /// Waits until no read is under way and none is still to come but the 15 s timer's.
     func quiet() async {
-        var reads = -1
-        while reads != agent.reads {
-            reads = agent.reads
-            try? await Task.sleep(for: .milliseconds(150))
-        }
+        await waitUntil { controller.isIdleForTesting }
     }
 
     func end() {
@@ -311,6 +307,20 @@ struct MenuBarControllerSwitchTests {
         next.quit()
     }
 
+    /// K5: a sheet that shows several items is one write, too.
+    @Test func showingSeveralItemsInTheSheetIsOneWrite() async throws {
+        let bench = Bench(hiding: [Bench.notes, Bench.chat]) { $0.allowSwitches(["com.example.notes", "com.example.chat"]) }
+        defer { bench.end() }
+        await bench.start()
+        let active = bench.model.book.active
+        var draft = try #require(ProfileDraft(editing: active, in: bench.model.book, rows: bench.model.listedItems(in: active)))
+        draft.setVisibility(.show, for: Bench.notes.id)
+        draft.setVisibility(.show, for: Bench.chat.id)
+        _ = bench.model.save(draft)
+        #expect(bench.mac.writes == ["apps", "apps"])
+        #expect(bench.mac.isOn("com.example.notes") == true && bench.mac.isOn("com.example.chat") == true)
+    }
+
     /// K2, H4.
     @Test func onlyAShowByHandTurnsOnWhatTheUserTurnedOff() async throws {
         let bench = Bench { $0.bluetooth = 8 }
@@ -396,8 +406,8 @@ struct MenuBarControllerSwitchTests {
         defer { bench.end() }
         bench.agent.setSnapshots([FakeMenuBarAgent.incomplete])
         await bench.start()
-        // The read at launch, and the follow-up's.
-        #expect(bench.agent.reads <= 1 + MenuBarController.maxRechecks)
+        // The read at launch, the one for the running apps, and the follow-up's.
+        #expect(bench.agent.reads <= 2 + MenuBarController.maxRechecks)
         bench.model.setHidden(false, for: Bench.bluetooth)
         bench.controller.quit()
         let reads = bench.agent.reads
@@ -418,6 +428,29 @@ struct MenuBarControllerSwitchTests {
         await bench.quiet()
         #expect(bench.mac.writes == writes)
         #expect(!bench.model.hasDiscovered)
+    }
+
+    // MARK: A menu bar that stopped following
+
+    /// Only the click restarts macOS's process; the next read is a new one.
+    @Test func aMenuBarThatIsStuckIsRestartedOnlyByTheClickAndReadAgain() async {
+        let bench = Bench(settle: .milliseconds(20))
+        defer { bench.end() }
+        bench.agent.setSnapshots([FakeMenuBarAgent.withBluetooth])
+        await bench.start()
+        // Shown, and off: the icon doesn't follow.
+        for _ in 0..<3 {
+            await bench.controller.refresh()
+        }
+        #expect(bench.mac.restarts == 0)
+        let reads = bench.agent.reads
+        #expect(bench.controller.refreshMenuBar())
+        #expect(bench.mac.restarts == 1)
+        await bench.quiet()
+        #expect(bench.agent.reads > reads)
+        #expect(bench.mac.writes == ["Bluetooth=8"], "no switch is turned for it")
+        #expect(!bench.controller.refreshMenuBar(), "not again right away")
+        #expect(bench.mac.restarts == 1)
     }
 
     // MARK: Uninstall
@@ -569,13 +602,10 @@ struct MenuBarControllerOrderTests {
                 mac.allowOrder(Self.bundles)
             }
         }
-        // Reads run off the main actor, and the made-up Mac is on it.
-        bench.agent.answer = { [mac = bench.mac] in
-            FakeMenuBarAgent.bar(DispatchQueue.main.sync {
-                MainActor.assumeIsolated {
-                    mac.order.filter { mac.isOn($0) ?? true }.map { "bundle:\($0)" }
-                }
-            })
+        if allowed {
+            bench.agent.answer = { [bar = bench.mac.bar] in FakeMenuBarAgent.bar(bar.withLock { $0 }) }
+        } else {
+            bench.agent.setSnapshots([FakeMenuBarAgent.bar(Self.ids)])
         }
         return bench
     }
@@ -631,6 +661,20 @@ struct MenuBarControllerOrderTests {
         #expect(bench.mac.order.first == "com.example.radio")
     }
 
+    /// Only the icon that comes gets a place; the others stay as someone moved them.
+    @Test func anIconThatComesToShownMovesNoOther() async {
+        let bench = bench(hiding: [Bench.radio])
+        defer { bench.end() }
+        await bench.start()
+        bench.mac.allowOrder(["com.example.chat", "com.example.notes", "com.example.radio"])
+        await bench.controller.refresh()
+        #expect(bench.controller.order.state == .movedElsewhere)
+        bench.model.setVisibility(.show, for: Bench.radio)
+        await waitUntil { bench.mac.isOn("com.example.radio") == true }
+        await bench.quiet()
+        #expect(bench.mac.order.filter { $0 != "com.example.radio" } == ["com.example.chat", "com.example.notes"])
+    }
+
     /// O9: nothing changes by itself.
     @Test func anOrderChangedOutsideIsReportedAndLeftAlone() async {
         let bench = bench()
@@ -649,6 +693,66 @@ struct MenuBarControllerOrderTests {
         await waitUntil { bench.controller.order.state == .idle }
         #expect(bench.model.settings.order.filter(Self.ids.contains) == [Self.ids[2], Self.ids[0], Self.ids[1]])
         #expect(bench.mac.writes == writes, "keeping it writes nothing")
+    }
+
+    /// O8: nobody moved anything, and the bar is too full to say so.
+    @Test func aFullMenuBarIsNeverCalledMovedAndStillTakesAnOrder() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.fullBar(folded: [Self.ids[0], Self.ids[1]], visible: [Self.ids[2]])])
+        await bench.controller.refresh()
+        #expect(bench.controller.order.state == .cannotCheck && bench.controller.order.isMenuBarFull)
+        #expect(bench.controller.order.realOrder == Self.ids, "folded icons by macOS's numbers, left of the others")
+        #expect(bench.model.settings.order.filter(Self.ids.contains) == Self.ids)
+
+        move(Self.ids[2], before: Self.ids[0], in: bench)
+        await bench.quiet()
+        await waitUntil { bench.mac.writes.contains("order") }
+        #expect(bench.mac.order.first == Self.bundles[2], "it is written")
+        try? await Task.sleep(for: .milliseconds(2300))
+        #expect(bench.controller.order.state == .cannotCheck, "but not called a success")
+
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar([Self.ids[2], Self.ids[0], Self.ids[1]])])
+        await bench.controller.refresh()
+        #expect(bench.controller.order.state == .idle && !bench.controller.order.isMenuBarFull)
+    }
+
+    /// K6: a hidden icon leaves the tree or the bar; a folded one shows.
+    @Test func aFoldedIconCountsAsShowing() async {
+        let bench = bench(hiding: [Bench.radio])
+        defer { bench.end() }
+        await bench.start()
+        bench.mac.set("com.example.radio", true)
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.fullBar(folded: [Self.ids[2]], visible: [Self.ids[0]])])
+        await bench.controller.refresh()
+        #expect(bench.controller.switches.notes[Self.ids[2]] == .showing)
+    }
+
+    /// "Allow…" works on a bar that is too full, and an Ice icon that wasn't read stays put.
+    @Test(arguments: [true, false])
+    func aFullMenuBarCanBeTakenOver(iceHasAPlace: Bool) async {
+        let bench = bench(allowed: false)
+        defer { bench.end() }
+        await bench.start()
+        let ice = MenuBarAgentClient.iceIconID
+        if iceHasAPlace {
+            move(ice, before: Self.ids[1], in: bench)
+            #expect(bench.model.settings.order == [Self.ids[0], ice, Self.ids[1], Self.ids[2]])
+        }
+        move(Self.ids[2], before: Self.ids[0], in: bench)
+        let before = bench.model.settings.order
+        bench.mac.allowOrder(Self.bundles)
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.fullBar(folded: [Self.ids[1], Self.ids[0]], visible: [Self.ids[2]])])
+        #expect(bench.controller.chooseOrderFile(bench.mac.store.folder(.order)))
+        await waitUntil { bench.model.settings.order.filter(Self.ids.contains) == Self.ids }
+        #expect(bench.model.settings.order.filter(Self.ids.contains) == Self.ids)
+        let place = bench.model.settings.order.firstIndex(of: ice)
+        #expect(iceHasAPlace ? place == 2 : place == 0, "\(before) \(bench.model.settings.order)")
+        #expect(!bench.mac.writes.contains("order"))
     }
 
     @Test func useMyOrderWritesIt() async {
@@ -690,6 +794,89 @@ struct MenuBarControllerOrderTests {
         await waitUntil { bench.model.settings.order.filter(Self.ids.contains) == Self.ids }
         #expect(bench.model.settings.order.filter(Self.ids.contains) == Self.ids)
         #expect(!bench.mac.writes.contains("order"))
+    }
+
+    /// O11, when the menu bar can't be read at that moment: nothing is written until it could.
+    @Test func aTakeoverThatCouldNotReadIsMadeUpFor() async {
+        let bench = bench(allowed: false)
+        defer { bench.end() }
+        await bench.start()
+        move(Self.ids[2], before: Self.ids[0], in: bench)
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.incomplete])
+        bench.mac.allowOrder(Self.bundles)
+        #expect(bench.controller.chooseOrderFile(bench.mac.store.folder(.order)))
+        await waitUntil { bench.agent.reads > 2 }
+        // A choice by hand still hides at once, and writes no order.
+        bench.model.setVisibility(.hide, for: Bench.chat)
+        #expect(bench.mac.isOn("com.example.chat") == false)
+        move(Self.ids[2], before: Self.ids[0], in: bench)
+        await bench.quiet()
+        #expect(!bench.mac.writes.contains("order"))
+
+        // The next copy still knows.
+        bench.controller.quit()
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar([Self.ids[0], Self.ids[2]])])
+        next.start()
+        await waitUntil { next.isIdleForTesting }
+        #expect(model.settings.order.filter { [Self.ids[0], Self.ids[2]].contains($0) } == [Self.ids[0], Self.ids[2]])
+        #expect(!bench.mac.writes.contains("order"))
+        #expect(next.order.state == .idle)
+        // Paid: a move by hand is written again.
+        model.move(ProfileMove(profile: model.book.active, item: Self.ids[2], place: .before(Self.ids[0])))
+        await waitUntil { bench.mac.writes.contains("order") }
+        #expect(bench.mac.writes.contains("order"))
+        next.quit()
+    }
+
+    /// M3: the icon can be a helper's, whose row is the app's.
+    @Test func aHelpersIconCountsAsItsAppsRow() async {
+        let bench = bench()
+        defer { bench.end() }
+        bench.mac.helpers = ["com.example.chat.agent": "com.example.chat"]
+        let bar = [Self.ids[0], "bundle:com.example.chat.agent", Self.ids[2]]
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar(bar)])
+        await bench.start()
+        await bench.controller.refresh()
+        #expect(bench.controller.order.realOrder == Self.ids)
+        #expect(bench.controller.order.state == .idle, "nothing moved")
+        #expect(!bench.mac.writes.contains("order"))
+    }
+
+    /// An order that waits for an open item is dropped by Put Back and with Accessibility.
+    @Test(arguments: ["put back", "accessibility"])
+    func aWaitingOrderIsDropped(_ way: String) async {
+        let bench = bench(hiding: [Bench.radio])
+        defer { bench.end() }
+        await bench.start()
+        // One order first, so there is something to put back.
+        move(Self.ids[1], before: Self.ids[0], in: bench)
+        await bench.quiet()
+        bench.controller.revealPress = { _ in 4242 }
+        bench.controller.revealWindows = { $0 ? [RevealHold.Window(number: 77, owner: 4242, layer: 3)] : [] }
+        bench.controller.reveal(Bench.radio)
+        move(Self.ids[0], before: Self.ids[1], in: bench)
+        if way == "put back" {
+            // The engine refuses it while the item is open; the waiting order is gone either way.
+            let isBack = await bench.controller.putBackOrder()
+            #expect(!isBack)
+        } else {
+            bench.agent.isTrusted = false
+            await bench.controller.refresh()
+            bench.agent.isTrusted = true
+            await bench.controller.refresh()
+        }
+        let writes = bench.mac.writes.filter { $0 == "order" }.count
+        bench.controller.revealWindows = { _ in [] }
+        await waitUntil { bench.controller.revealingForTesting == nil }
+        // Another item opened and closed, which is when a waiting order would be written.
+        bench.controller.reveal(Bench.radio)
+        await waitUntil { bench.controller.revealingForTesting == nil }
+        await bench.quiet()
+        #expect(bench.mac.writes.filter { $0 == "order" }.count == writes)
     }
 
     /// O12.

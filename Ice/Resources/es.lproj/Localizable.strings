@@ -43,8 +43,8 @@
 "app.backup.contents.order" = "El orden de los elementos de la barra de menús";
 "app.whatsNew.added1" = "Crea un perfil en Ajustes, en la sección Perfiles. Empieza como una copia de las opciones que tienes ahora y guarda qué elementos están en Mostrar, Ocultar o Invisible, y su orden. Las opciones que ya tenías forman el perfil «Predeterminado».";
 "app.whatsNew.added2" = "Haz clic en «Usar este» junto a un perfil en Ajustes, o haz clic con el botón derecho en el icono de Ice y elige uno. Mientras está activo un perfil distinto de «Predeterminado», General indica cuál es, y los cambios que hagas ahí se guardan en él.";
-"app.whatsNew.added3" = "Arrastra los iconos en Ajustes, en General, y la barra de menús cambia igual. Para ello tienes que elegir un segundo archivo, una sola vez. También puedes mover los iconos con el teclado y con VoiceOver.";
-"app.whatsNew.changed1" = "Ice 2 ahora oculta los iconos con los interruptores de Ajustes del Sistema ▸ Barra de menús, así que solo desaparecen los que elijas. Para ocultar apps, abre General en Ajustes y elige un archivo, una sola vez.";
+"app.whatsNew.added3" = "Arrastra los iconos en Ajustes, en General, y la barra de menús cambia igual. Para ello tienes que elegir una segunda carpeta, una sola vez. También puedes mover los iconos con el teclado y con VoiceOver.";
+"app.whatsNew.changed1" = "Ice 2 ahora oculta los iconos con los interruptores de Ajustes del Sistema ▸ Barra de menús, así que solo desaparecen los que elijas. Para ocultar apps, abre General en Ajustes y elige una carpeta, una sola vez.";
 "app.whatsNew.changed2" = "Si Ice 2 se bloquea o fuerzas su salida, los iconos ocultos siguen ocultos. Vuelve a abrirlo y reaparecerán cuando salgas. Antes de volver a una versión anterior, abre esta, elige el perfil «Predeterminado» y sal.";
 "app.system.inputMenu" = "Menú de teclado";
 "app.system.screenSharing" = "Compartir pantalla";
@@ -149,7 +149,7 @@
 "app.order.moved.keep" = "Conservar el orden nuevo";
 "app.order.moved.use" = "Usar el orden de %@";
 "app.order.full.title" = "La barra de menús está llena";
-"app.order.full.detail" = "macOS guarda algunos iconos detrás de su botón », así que Ice 2 no puede comprobar su orden. Mueve algunos a Ocultos para hacer sitio.";
+"app.order.full.detail" = "macOS guarda algunos iconos detrás de su botón «, así que Ice 2 no puede comprobar su orden. Mueve algunos a Ocultos para hacer sitio.";
 "app.order.iceIconOff" = "Activa «Mostrar en la barra de menús» para cambiar el orden.";
 "app.order.permission.title" = "Orden de la barra de menús";
 "app.order.permission.detail" = "Opcional. Sin esto, tu orden solo cuenta en la Ice Bar.";
@@ -196,3 +196,8 @@
 "app.switches.stuck.title" = "La barra de menús no responde a los cambios";
 "app.switches.stuck.detail" = "macOS guardó el cambio, pero su barra de menús no lo ha aplicado. Al actualizarla, se reinicia. Los iconos desaparecen un momento y vuelven.";
 "app.switches.stuck.refresh" = "Actualizar barra de menús";
+
+/* Hiding with the macOS switches */
+"app.order.copy.lost" = "El orden anterior al cambio de Ice 2 se ha perdido.";
+"app.order.putBack.failed" = "Ice 2 no pudo restablecer el orden.";
+"app.order.putBack.failed.detail" = "Ice 2 aún tiene la copia, así que puedes intentarlo de nuevo.";

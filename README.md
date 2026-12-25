@@ -33,8 +33,8 @@ under the Ice icon. Click an item there to open its menu.
 - An Apple Silicon Mac.
 - Accessibility permission. Ice 2 uses it to find menu bar items and to open an item's menu
   from the Ice Bar. Until it is granted, nothing is hidden.
-- To hide apps, one file that you choose once. To change the order of the menu bar, a second file.
-  See [The two files](#the-two-files). Ice 2 doesn't need Full Disk Access.
+- To hide apps, one folder that you choose once. To change the order of the menu bar, a second
+  folder. See [The two folders](#the-two-folders). Ice 2 doesn't need Full Disk Access.
 
 ## Install
 
@@ -125,10 +125,11 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
 - An icon you turned off yourself in System Settings stays off until you turn it on.
 - Quitting Ice 2 turns the icons it hid back on. The order stays.
 
-### The two files
+### The two folders
 
-macOS protects these files, so you choose each one yourself in a file window. Ice 2 opens the window
-only when you click **Allow…** and then **Continue**, and it accepts only the file it asks for.
+macOS protects these folders, so you choose each one yourself in a window. Ice 2 opens the window
+only when you click **Allow…** and then **Continue**, and it accepts only the folder it asks for. In each folder it
+reads and changes one file.
 
 | File | What Ice 2 changes | Without it |
 |---|---|---|
@@ -145,7 +146,7 @@ Before it first changes the order, Ice 2 saves the order you had. **Put Back…*
 
 If nothing hides, check that Ice 2 still has Accessibility permission in
 **System Settings ▸ Privacy & Security ▸ Accessibility**. Settings ▸ General says when hiding
-is off and why. If it asks for a file, click **Allow…** and choose the file it names.
+is off and why. If it asks for a folder, click **Allow…**, **Continue** and **Allow**.
 
 ### Icons are missing after a crash
 
@@ -192,7 +193,7 @@ Ice 2 relaunches to apply it. A restore doesn't move icons in the menu bar.
 
 To **sync across Macs** or move to a new Mac, point the backup folder at a synced location such
 as Dropbox, iCloud Drive, or Google Drive, then restore the backup on the other Mac.
-Permission to open the two files isn't in a backup, so choose them again there.
+Permission to open the two folders isn't in a backup, so choose them again there.
 
 ## Building from source
 

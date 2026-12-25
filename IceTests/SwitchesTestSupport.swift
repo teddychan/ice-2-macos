@@ -86,6 +86,12 @@ final class MemoryDefaults: UserDefaults {
         offBy["bundle:\(app)"] = nil
     }
 
+    func changeAnotherField(of app: String) {
+        guard let place = place(app), var entry = list[place + 1] as? [String: Any] else { return }
+        entry["somethingNew"] = 2
+        list[place + 1] = entry
+    }
+
     private func place(_ app: String) -> Int? {
         stride(from: 0, to: list.count, by: 2).first { PlistValue.same(list[$0], switchKey(app)) }
     }

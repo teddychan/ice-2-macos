@@ -43,8 +43,8 @@
 "app.backup.contents.order" = "메뉴 막대 항목의 순서";
 "app.whatsNew.added1" = "설정의 ‘프로필’에서 프로필을 만들 수 있습니다. 새 프로필은 현재 설정을 복사해 시작하며, 보기, 숨기기, 보이지 않음 설정과 순서를 프로필마다 따로 저장합니다. 지금까지 쓰던 설정의 이름은 ‘기본’입니다.";
 "app.whatsNew.added2" = "설정에서 프로필 옆의 ‘이 프로필 사용’을 클릭하거나 Ice 아이콘을 오른쪽 클릭해 프로필을 선택하세요. ‘기본’이 아닌 프로필을 사용 중이면 ‘일반’에 그 이름이 표시되고, 거기서 변경한 내용은 그 프로필에 저장됩니다.";
-"app.whatsNew.added3" = "설정의 ‘일반’에서 아이콘을 드래그하면 메뉴 막대의 순서도 바뀝니다. 이렇게 하려면 두 번째 파일을 한 번 선택해야 합니다. 키보드와 VoiceOver로도 아이콘을 옮길 수 있습니다.";
-"app.whatsNew.changed1" = "이제 Ice 2는 시스템 설정 ▸ 메뉴 막대의 스위치로 아이콘을 숨기므로, 선택한 아이콘만 사라집니다. 앱을 숨기려면 설정의 ‘일반’에서 파일을 한 번 선택하세요.";
+"app.whatsNew.added3" = "설정의 ‘일반’에서 아이콘을 드래그하면 메뉴 막대의 순서도 바뀝니다. 이렇게 하려면 두 번째 폴더를 한 번 선택해야 합니다. 키보드와 VoiceOver로도 아이콘을 옮길 수 있습니다.";
+"app.whatsNew.changed1" = "이제 Ice 2는 시스템 설정 ▸ 메뉴 막대의 스위치로 아이콘을 숨기므로, 선택한 아이콘만 사라집니다. 앱을 숨기려면 설정의 ‘일반’에서 폴더를 한 번 선택하세요.";
 "app.whatsNew.changed2" = "Ice 2가 충돌하거나 강제 종료되면 숨긴 아이콘은 계속 숨겨져 있습니다. Ice 2를 다시 열면 종료할 때 아이콘이 돌아옵니다. 이전 버전으로 돌아가기 전에 이 버전을 열고 ‘기본’ 프로필을 선택한 다음 종료하세요.";
 "app.system.inputMenu" = "입력 메뉴";
 "app.system.screenSharing" = "화면 공유";
@@ -149,7 +149,7 @@
 "app.order.moved.keep" = "새 순서 유지";
 "app.order.moved.use" = "%@의 순서 사용";
 "app.order.full.title" = "메뉴 막대가 가득 찼습니다";
-"app.order.full.detail" = "macOS가 일부 아이콘을 » 버튼 뒤에 두어 Ice 2가 순서를 확인할 수 없습니다. 몇 개를 ‘숨김’으로 옮겨 공간을 만드세요.";
+"app.order.full.detail" = "macOS가 일부 아이콘을 « 버튼 뒤에 두어 Ice 2가 순서를 확인할 수 없습니다. 몇 개를 ‘숨김’으로 옮겨 공간을 만드세요.";
 "app.order.iceIconOff" = "순서를 변경하려면 ‘메뉴 막대에 표시’를 켜세요.";
 "app.order.permission.title" = "메뉴 막대 순서";
 "app.order.permission.detail" = "선택 사항입니다. 허용하지 않으면 순서는 Ice Bar에만 적용됩니다.";
@@ -196,3 +196,8 @@
 "app.switches.stuck.title" = "메뉴 막대에 반영되지 않습니다";
 "app.switches.stuck.detail" = "macOS가 변경 사항을 저장했지만 메뉴 막대에 반영되지 않았습니다. 새로 고치면 메뉴 막대가 다시 시작됩니다. 아이콘이 잠시 사라졌다가 돌아옵니다.";
 "app.switches.stuck.refresh" = "메뉴 막대 새로 고침";
+
+/* Hiding with the macOS switches */
+"app.order.copy.lost" = "Ice 2가 변경하기 전의 순서를 잃어버렸습니다.";
+"app.order.putBack.failed" = "Ice 2가 순서를 되돌리지 못했습니다.";
+"app.order.putBack.failed.detail" = "사본은 아직 있으므로 다시 시도할 수 있습니다.";

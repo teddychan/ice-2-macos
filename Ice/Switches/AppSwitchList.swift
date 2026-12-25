@@ -86,6 +86,19 @@ struct AppSwitchList {
         return copy
     }
 
+    /// Whether the entries that were in `old` are as they were there. macOS may have added or
+    /// removed others meanwhile.
+    func keepsEntries(of old: AppSwitchList) -> Bool {
+        var rest = Array(stride(from: 0, to: old.list.count, by: 2))
+        for place in stride(from: 0, to: list.count, by: 2) {
+            let sameKey = rest.filter { PlistValue.same(old.list[$0], list[place]) }
+            guard !sameKey.isEmpty else { continue }
+            guard let match = sameKey.first(where: { PlistValue.same(old.list[$0 + 1], list[place + 1]) }) else { return false }
+            rest.removeAll { $0 == match }
+        }
+        return true
+    }
+
     /// The list as macOS keeps it; nil when it doesn't decode to the same value again.
     func encoded() -> Data? {
         guard

@@ -183,6 +183,13 @@ static BOOL ICEIsDrawn(CFTypeRef slot, CFTypeRef window, CGRect *frame) {
     return !ICEFrame(window, &bar) || CGRectIntersectsRect(bar, *frame);
 }
 
+NSString *const ICEOverflowIdentifier = @"menu-bar-overflow-indicator";
+
+/// A live activity in the menu bar is no icon, whichever app it belongs to.
+static BOOL ICEIsActivityPill(id identifier) {
+    return [identifier isKindOfClass:NSString.class] && [identifier hasPrefix:@"live-activity-pill-"];
+}
+
 static NSArray *ICEChildren(CFTypeRef element) {
     id children = ICEStructuralAttribute(element, kAXChildrenAttribute);
     return [children isKindOfClass:NSArray.class] ? children : @[];
@@ -269,6 +276,13 @@ static void ICECollect(CFTypeRef element, pid_t agentPID, NSUInteger depth,
         }
     }
     id identifier = ICEStructuralAttribute(element, kAXIdentifierAttribute);
+    if (ICEIsActivityPill(identifier)) return;
+    // The button macOS shows while the bar is too full, with its folded icons stacked under it.
+    if ([identifier isEqual:ICEOverflowIdentifier]) {
+        [found addObject:identifier];
+        if (!items[identifier]) items[identifier] = @{@"identifier": identifier, @"name": identifier};
+        return;
+    }
     if ([identifier isKindOfClass:NSString.class] && [identifier hasPrefix:@"com.apple.menuextra."]) {
         id title = ICEAttribute(element, kAXTitleAttribute);
         if (![title isKindOfClass:NSString.class] || ![title length]) {
@@ -305,12 +319,11 @@ static void ICEPlace(CFTypeRef slot, CFTypeRef window, NSUInteger number, NSSet<
         NSMutableDictionary *row = [items[key] mutableCopy];
         if (!drawn) {
             if (!row[@"drawn"]) row[@"drawn"] = @"0";
-            if (![row[@"drawn"] isEqual:@"1"] && !CGRectIsEmpty(frame)) row[@"outside"] = @"1";
         } else {
             row[@"drawn"] = @"1";
-            row[@"outside"] = nil;
             if (!CGRectIsNull(frame) && !(row[@"x"] && [row[@"x"] doubleValue] <= CGRectGetMinX(frame))) {
                 row[@"x"] = [NSString stringWithFormat:@"%.1f", CGRectGetMinX(frame)];
+                row[@"right"] = [NSString stringWithFormat:@"%.1f", CGRectGetMaxX(frame)];
                 row[@"window"] = index;
             }
         }
@@ -482,6 +495,7 @@ static CFTypeRef ICEFindItem(CFTypeRef element, pid_t agentPID, NSString *bundle
     if ([identifier isKindOfClass:NSString.class] && [identifiers containsObject:identifier]) {
         return CFRetain(element);
     }
+    if (ICEIsActivityPill(identifier)) return NULL;
     for (id child in ICEChildren(element)) {
         CFTypeRef found = ICEFindItem((__bridge CFTypeRef)child, agentPID, bundle, identifiers, depth + 1, budget);
         if (!found) continue;

@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import os
 @testable import Ice_2
 
 /// Stands in for MenuBarAgent: hands out the queued snapshots (the last one repeats) and counts
@@ -14,8 +15,13 @@ final class FakeMenuBarAgent: @unchecked Sendable {
     private var readsBegun = 0
     private var trusted = true
 
-    /// Answers reads instead of the queue, when set.
-    var answer: (() -> MenuBarAgentClient.Snapshot)?
+    private var answering: (@Sendable () -> MenuBarAgentClient.Snapshot)?
+
+    /// Answers reads instead of the queue, when set. Called without the lock, off the main actor.
+    var answer: (@Sendable () -> MenuBarAgentClient.Snapshot)? {
+        get { lock.withLock { answering } }
+        set { lock.withLock { answering = newValue } }
+    }
 
     init(_ snapshots: [MenuBarAgentClient.Snapshot] = [FakeMenuBarAgent.complete]) {
         queue = snapshots
@@ -61,10 +67,11 @@ final class FakeMenuBarAgent: @unchecked Sendable {
     }
 
     private func next() -> MenuBarAgentClient.Snapshot {
-        let snapshot = lock.withLock {
+        let (answer, queued) = lock.withLock {
             readsBegun += 1
-            return answer?() ?? (queue.count > 1 ? queue.removeFirst() : queue[0])
+            return (answering, answering == nil && queue.count > 1 ? queue.removeFirst() : queue[0])
         }
+        let snapshot = answer?() ?? queued
         gate.withLock {
             if readsHeld, readsBeforeHold > 0 {
                 readsBeforeHold -= 1
@@ -91,7 +98,7 @@ final class FakeMenuBarAgent: @unchecked Sendable {
     /// A complete read of these icons, from left to right, with the clock at the end.
     static func bar(_ ids: [String]) -> MenuBarAgentClient.Snapshot {
         var rows = ids.enumerated().map { index, id in
-            var row = ["name": id, "drawn": "1", "window": "1", "x": "\(100 + index * 30)"]
+            var row = ["name": id, "drawn": "1", "window": "1", "x": "\(100 + index * 30)", "right": "\(120 + index * 30)"]
             if let number = MenuBarItem(id: id, name: "")?.systemNumber {
                 row["identifier"] = "com.apple.menuextra." + (MenuBarItem.systemKeys[number] ?? "")
             } else {
@@ -101,6 +108,20 @@ final class FakeMenuBarAgent: @unchecked Sendable {
         }
         rows.append(["identifier": "com.apple.menuextra.clock", "name": "Clock", "drawn": "1", "window": "1", "x": "900"])
         return MenuBarAgentClient.Snapshot(rows: rows, isComplete: true)
+    }
+
+    /// ``bar(_:)`` that is too full: `folded` are stacked at macOS's button, left of the others.
+    static func fullBar(folded: [String], visible: [String]) -> MenuBarAgentClient.Snapshot {
+        var snapshot = bar(folded + visible)
+        for index in folded.indices {
+            // The wrong way round, and with one right edge.
+            snapshot.rows[index]["x"] = "\(80 - index)"
+            snapshot.rows[index]["right"] = "99"
+        }
+        snapshot.rows.append([
+            "identifier": ICEOverflowIdentifier, "name": "", "drawn": "1", "window": "1", "x": "82", "right": "100",
+        ])
+        return snapshot
     }
 
     static let complete = bar([])
@@ -119,14 +140,32 @@ final class FakeMac {
     let home = FileManager.default.temporaryDirectory.appendingPathComponent("FakeMac-\(UUID().uuidString)")
     var folder: URL { home.appendingPathComponent("Support") }
 
-    /// Bundle identifier → whether its switch is on. Nil: Ice 2 has no access to the file.
-    private(set) var apps: [(bundle: String, isOn: Bool)] = []
+    /// The switches in the file for hiding.
+    /// Helper → the app whose switch it shares.
+    var helpers: [String: String] = [:] {
+        didSet { listData = nil }
+    }
+    private(set) var apps: [(bundle: String, isOn: Bool)] = [] {
+        didSet {
+            listData = nil
+            redraw()
+        }
+    }
+    /// Packed once per change: packing the same entries again may give other bytes.
+    private var listData: Data?
+    /// The apps drawn in the menu bar, from left to right, for a read from any thread.
+    nonisolated let bar = OSAllocatedUnfairLock(initialState: [String]())
     private var isChosen: Set<MacFile> = []
     var canOpen = true
     private var settings: [MacSetting: Any] = [:]
-    private var positions: [String: Any] = ["module:Clock": 0, "module:Bluetooth": 100]
+    private var positions: [String: Any] = ["module:Clock": 0, "module:Bluetooth": 100] {
+        didSet { redraw() }
+    }
     /// Every write, in order: `apps`, `order`, or a setting's key and value.
     private(set) var writes: [String] = []
+
+    /// How often macOS's menu bar process was asked to start afresh.
+    private(set) var restarts = 0
 
     deinit {
         try? FileManager.default.removeItem(at: home)
@@ -153,6 +192,11 @@ final class FakeMac {
             .map { String($0.key.dropFirst("status:".count).prefix { $0 != ":" }) }
     }
 
+    private func redraw() {
+        let ids = order.filter { isOn($0) ?? true }.map { "bundle:\($0)" }
+        bar.withLock { $0 = ids }
+    }
+
     /// As macOS or the user in System Settings turns it.
     func set(_ bundle: String, _ isOn: Bool) {
         apps.removeAll { $0.bundle == bundle }
@@ -175,11 +219,17 @@ final class FakeMac {
 
     private var list: Data {
         get {
+            if let listData {
+                return listData
+            }
             let entries = apps.flatMap { app -> [Any] in
                 let key: [String: Any] = ["bundle": ["_0": app.bundle]]
-                return [key, ["isAllowed": app.isOn, "menuItemLocations": [key]] as [String: Any]]
+                let programs = helpers.filter { $0.value == app.bundle }.keys.sorted().map { ["bundle": ["_0": $0]] }
+                return [key, ["isAllowed": app.isOn, "menuItemLocations": [key] + programs] as [String: Any]]
             }
-            return try! PropertyListSerialization.data(fromPropertyList: entries, format: .binary, options: 0)
+            let data = try! PropertyListSerialization.data(fromPropertyList: entries, format: .binary, options: 0)
+            listData = data
+            return data
         }
         set {
             let entries = try! PropertyListSerialization.propertyList(from: newValue, format: nil) as! [Any]
@@ -187,6 +237,7 @@ final class FakeMac {
                 let key = entries[index] as! [String: [String: String]]
                 return (key["bundle"]!["_0"]!, (entries[index + 1] as! [String: Any])["isAllowed"] as! Bool)
             }
+            listData = newValue
         }
     }
 
@@ -235,9 +286,14 @@ final class FakeMac {
             switches: MenuBarSwitches(
                 store: store, folder: folder, ownBundles: HidingPolicy.ownBundles,
                 // The note that a record exists goes where the settings of the test go.
-                defaults: UserDefaults(suiteName: noteSuite)!
+                defaults: UserDefaults(suiteName: noteSuite)!,
+                restartMenuBar: { [self] in
+                    restarts += 1
+                    return true
+                }
             ),
-            order: MenuBarOrder(store: store, folder: folder, ownBundle: Constants.bundleIdentifier)
+            order: MenuBarOrder(store: store, folder: folder, ownBundle: Constants.bundleIdentifier, plainName: { $0 }),
+            defaults: UserDefaults(suiteName: noteSuite)!
         )
     }
 
