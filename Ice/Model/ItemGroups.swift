@@ -18,7 +18,7 @@ struct ItemGroups: Equatable, Sendable {
     init(_ rows: [String: String]) {
         let rows = rows.filter { $0.key != $0.value && rows[$0.value] == nil }
         self.rows = rows
-        helpers = Dictionary(grouping: rows.keys.sorted()) { rows[$0]! }
+        helpers = Dictionary(grouping: rows.keys.sorted()) { rows[$0] ?? $0 }
     }
 
     var isEmpty: Bool { rows.isEmpty }

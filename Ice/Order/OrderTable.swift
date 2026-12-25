@@ -137,6 +137,6 @@ struct OrderTable {
         guard !unclear, known.allSatisfy({ Self.mayWrite($0) && numbers[$0] != nil }) else {
             return []
         }
-        return known.sorted { (numbers[$0]!, $1) > (numbers[$1]!, $0) }
+        return known.sorted { (numbers[$0] ?? 0, $1) > (numbers[$1] ?? 0, $0) }
     }
 }

@@ -72,7 +72,9 @@ final class SwitchRecordFile {
     var unreadableURL: URL { url.deletingPathExtension().appendingPathExtension("unreadable.plist") }
 
     init(
-        folder: URL, defaults: UserDefaults, flush: ((Int32) -> Bool)? = nil,
+        folder: URL,
+        defaults: UserDefaults,
+        flush: ((Int32) -> Bool)? = nil,
         before: @escaping (Step) throws -> Void = { _ in }
     ) {
         url = folder.appendingPathComponent("switches.plist")

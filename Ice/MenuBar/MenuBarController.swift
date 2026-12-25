@@ -221,7 +221,10 @@ final class MenuBarController {
     @ObservationIgnored private let logger = Logger(category: "MenuBar")
 
     init(
-        model: SettingsModel, client: MenuBarAgentClient, switches: MenuBarSwitches, order: MenuBarOrder,
+        model: SettingsModel,
+        client: MenuBarAgentClient,
+        switches: MenuBarSwitches,
+        order: MenuBarOrder,
         defaults: UserDefaults
     ) {
         self.model = model
@@ -241,7 +244,10 @@ final class MenuBarController {
             model: model,
             client: .live,
             switches: MenuBarSwitches(
-                store: .live, folder: folder, ownBundles: HidingPolicy.ownBundles, defaults: .standard,
+                store: .live,
+                folder: folder,
+                ownBundles: HidingPolicy.ownBundles,
+                defaults: .standard,
                 restartMenuBar: MenuBarAgentRestart.live
             ),
             order: MenuBarOrder(
@@ -774,7 +780,9 @@ final class MenuBarController {
             )
         }
         order.observe(
-            realOrder: realOrder, wanted: wantedOrder, isFull: snapshot.isFull,
+            realOrder: realOrder,
+            wanted: wantedOrder,
+            isFull: snapshot.isFull,
             isPending: isFirstLook || draggedAt != nil
         )
     }
@@ -796,7 +804,11 @@ final class MenuBarController {
         }
         guard var seen = seenOrder else {
             // Allowed in a build that didn't keep it yet.
-            stillArriving > .zero ? lookAgain(after: stillArriving) : takeOver(real)
+            if stillArriving > .zero {
+                lookAgain(after: stillArriving)
+            } else {
+                takeOver(real)
+            }
             return
         }
         // Without a place in the profile the strip would show it at the right end.

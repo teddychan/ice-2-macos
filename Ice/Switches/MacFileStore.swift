@@ -90,8 +90,10 @@ extension MacFileStore {
                 guard
                     let data = try? Data(contentsOf: bookmark(file)),
                     let found = try? URL(
-                        resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
-                        relativeTo: nil, bookmarkDataIsStale: &isStale
+                        resolvingBookmarkData: data,
+                        options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                        relativeTo: nil,
+                        bookmarkDataIsStale: &isStale
                     ),
                     found.resolvingSymlinksInPath().path
                         == place(file).deletingLastPathComponent().resolvingSymlinksInPath().path

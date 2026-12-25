@@ -65,8 +65,10 @@ struct MacItemSwitch: Sendable {
 
     private static func controlCenter(_ key: String, _ id: String) -> MacItemSwitch {
         MacItemSwitch(
-            id: id, setting: MacSetting(domain: "com.apple.controlcenter", key: key, thisMacOnly: true),
-            off: .number(8), shown: .number(2)
+            id: id,
+            setting: MacSetting(domain: "com.apple.controlcenter", key: key, thisMacOnly: true),
+            off: .number(8),
+            shown: .number(2)
         )
     }
 

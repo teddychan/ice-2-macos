@@ -40,7 +40,8 @@ struct OrderCopy: Equatable {
     /// Writes the copy whole or not at all, readable by this user only from its first byte.
     func save(in folder: URL) throws {
         let data = try PropertyListSerialization.data(
-            fromPropertyList: ["savedAt": savedAt, "numbers": numbers] as [String: Any], format: .binary, options: 0)
+            fromPropertyList: ["savedAt": savedAt, "numbers": numbers] as [String: Any], format: .binary, options: 0
+        )
         try DurableFile.write(data, to: folder.appendingPathComponent(Self.fileName))
     }
 
@@ -55,7 +56,8 @@ struct OrderCopy: Equatable {
             return true
         }
         return rename(
-            folder.appendingPathComponent(fileName).path, folder.appendingPathComponent(damagedFileName).path) == 0
+            folder.appendingPathComponent(fileName).path, folder.appendingPathComponent(damagedFileName).path
+        ) == 0
     }
 
     /// Also true for a link that leads nowhere.

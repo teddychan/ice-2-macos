@@ -28,7 +28,9 @@ enum OrderCheck {
         // The heaviest run that stands right. One more icon always outweighs who is suspected.
         var best: [(weight: Int, previous: Int?)] = []
         for (index, id) in both.enumerated() {
-            let before = (0..<index).filter { places[both[$0]]! < places[id]! }.max { best[$0].weight < best[$1].weight }
+            let before = (0..<index)
+                .filter { (places[both[$0]] ?? 0) < (places[id] ?? 0) }
+                .max { best[$0].weight < best[$1].weight }
             // A fixed one outweighs all others together.
             let own = fixed.contains(id)
                 ? (both.count + 2) * (both.count + 2) : both.count + 1 + (suspects.contains(id) ? 0 : 1)

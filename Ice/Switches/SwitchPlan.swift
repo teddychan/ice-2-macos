@@ -44,7 +44,10 @@ struct SwitchPlan: Equatable {
     var leaveOn: Set<String> = []
 
     init(
-        wanted: Set<String>, revealing: String?, record: [String: SwitchValue], session: SwitchSession,
+        wanted: Set<String>,
+        revealing: String?,
+        record: [String: SwitchValue],
+        session: SwitchSession,
         status: (String) -> SwitchStatus
     ) {
         for id in wanted.union(record.keys) {

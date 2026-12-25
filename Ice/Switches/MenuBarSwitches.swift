@@ -94,8 +94,12 @@ enum ItemSwitchNote: Equatable, Sendable {
     @ObservationIgnored private var hasStoppedWriting = false
 
     init(
-        store: MacFileStore, folder: URL, ownBundles: Set<String>, defaults: UserDefaults,
-        restartMenuBar: @escaping () -> Bool = { false }, record: SwitchRecordFile? = nil,
+        store: MacFileStore,
+        folder: URL,
+        ownBundles: Set<String>,
+        defaults: UserDefaults,
+        restartMenuBar: @escaping () -> Bool = { false },
+        record: SwitchRecordFile? = nil,
         now: @escaping () -> Date = Date.init
     ) {
         self.store = store
@@ -336,8 +340,11 @@ enum ItemSwitchNote: Equatable, Sendable {
 
     private func makePlan(_ wanted: Set<String>) -> SwitchPlan {
         SwitchPlan(
-            wanted: wanted, revealing: choices?.revealing.flatMap { row(for: $0) }, record: file.record.values,
-            session: session, status: status
+            wanted: wanted,
+            revealing: choices?.revealing.flatMap { row(for: $0) },
+            record: file.record.values,
+            session: session,
+            status: status
         )
     }
 
