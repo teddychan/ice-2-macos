@@ -117,6 +117,9 @@ final class StripsSourceTests {
         #expect(notice(.lost) == .orderNotAllowed)
         #expect(notice(.cannotCheck, isFull: true) == .menuBarFull)
         #expect(notice(.cannotCheck) == nil)
+        #expect(StripsNotice(state: .cannotCheck, isFull: true, differs: true) == .orderDiffers)
+        #expect(StripsNotice(state: .iceIconOff, isFull: false, differs: true) == .iceIconOff)
+        #expect(StripsNotice(state: .locked, isFull: false, differs: true) == .orderNotAllowed)
         #expect(notice(.idle) == nil)
     }
 }

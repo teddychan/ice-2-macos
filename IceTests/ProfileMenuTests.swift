@@ -132,4 +132,9 @@ final class ProfileMenuTests {
         updates.checkForUpdates()
         #expect(opened == 1)
     }
+
+    /// Also one started straight from Xcode, which no script has stamped.
+    @Test func aDebugBuildSaysSoByItself() {
+        #expect(DragonAbout.isDebugBuild())
+    }
 }

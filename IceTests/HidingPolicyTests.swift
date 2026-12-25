@@ -440,6 +440,16 @@ struct MenuBarAgentPlaceTests {
         #expect(!snapshot.items.contains { $0.id == MenuBarAgentClient.iceIconID }, "Ice never lists itself")
     }
 
+    /// A second display repeats the icons, and one that isn't drawn is none.
+    @Test func theIconsOfAnAppAreCountedInOneMenuBar() {
+        let app = ["pid": 42] as [String: Any]
+        let one = read([bar(0, [place(100, app), place(300, ["pid": 43])]), bar(2000, [place(2100, app)])])
+        let two = read([bar(0, [place(100, app), place(200, app), place(300, y: -500, app), place(400, ["pid": 43])])])
+        #expect(one.signatures["bundle:com.example.app"] == "com.example.app 42 1")
+        #expect(two.signatures["bundle:com.example.app"] == "com.example.app 42 2")
+        #expect(one.signatures["bundle:com.example.other"] == two.signatures["bundle:com.example.other"])
+    }
+
     @Test func anIconOutsideTheBarIsInTheTreeButNotDrawn() {
         let snapshot = read([bar(0, [place(100, ["pid": 42]), place(300, y: -500, bluetooth), place(0, width: 0, ["pid": 43])])])
         #expect(snapshot.drawnIDs == ["bundle:com.example.app"])

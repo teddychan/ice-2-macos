@@ -84,6 +84,8 @@ as your choices say, and brings them back when you quit.
 - **The menu bar is full:** macOS keeps some icons behind its « button. Move a few to Hidden. An icon
   behind the button that macOS has no place on record for keeps its place in Ice 2.
 - **An icon has a mark:** macOS didn't move it. Click the icon, then **Try Again**.
+- **"The menu bar has a different order than this profile.":** macOS didn't move an icon, a backup
+  brought another order, or an app came back in another place. Click **Use Profile’s Order**.
 - **An icon moved in the menu bar itself** with a Command-drag changes the profile that is on. Ice 2
   waits until icons have stopped arriving, for example after a login, so it can take a few seconds.
 

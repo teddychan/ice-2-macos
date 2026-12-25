@@ -326,6 +326,8 @@ static void ICEPlace(CFTypeRef slot, CFTypeRef window, NSUInteger number, NSSet<
                 row[@"right"] = [NSString stringWithFormat:@"%.1f", CGRectGetMaxX(frame)];
                 row[@"window"] = index;
             }
+            // Each slot in the measured window is one icon.
+            row[@"icons"] = [NSString stringWithFormat:@"%d", [row[@"icons"] intValue] + 1];
         }
         items[key] = row;
     }

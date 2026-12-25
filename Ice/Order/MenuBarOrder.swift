@@ -41,6 +41,9 @@ import Observation
     /// Whether macOS had folded icons away at the last read, so the order can't be checked.
     private(set) var isMenuBarFull = false
 
+    /// The icons that stand elsewhere than the profile has them, without a mark that says so.
+    private(set) var differing: Set<String> = []
+
     /// Whether the Ice icon is in the menu bar. While it isn't, no order is written.
     var iceIconIsOn = true {
         didSet {
@@ -72,6 +75,9 @@ import Observation
     @ObservationIgnored private let reread: () -> Void
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let sleep: (TimeInterval) async -> Void
+
+    /// How often the table was written, so that a caller can tell a failure before a write from one after.
+    @ObservationIgnored private(set) var writes = 0
 
     /// Something else changed with a write: nothing is written until the next launch.
     @ObservationIgnored private var stopped = false
@@ -149,6 +155,7 @@ import Observation
         let wanted = table.setting(old.filter { table.numbers[$0.key] != $0.value })
         if !wanted.isSame(as: table) {
             store.write(wanted.entries, .order)
+            writes += 1
             reread()
             guard let after = await agreement(), judge(after, wanted: wanted, changed: Set(old.keys)), after.holds(old) else {
                 set(stopped ? .unknownContents : stateOfFile())
@@ -248,8 +255,9 @@ import Observation
             }
         } while itemIsOpen || !iceIconIsOn
 
-        let failed = marked
+        let failed = marked.union(differing)
         marked = []
+        differ([])
         set(.idle)
         guard let agreed else {
             // Another number may still be on its way to the file, so nothing is written over it.
@@ -260,7 +268,7 @@ import Observation
         match(Set(wanted), in: agreed)
         var plan = plan(wanted, in: agreed)
         if plan.numbers.isEmpty, !failed.isEmpty {
-            // "Try Again" for icons whose numbers are right already: they get other numbers in the same order.
+            // For icons that stand wrong although their numbers are right already: they get other numbers in the same order.
             plan = self.plan(wanted, in: agreed, renewing: failed)
         }
         guard !plan.numbers.isEmpty, saveCopy(of: agreed) else {
@@ -279,6 +287,7 @@ import Observation
         }
         let new = table.setting(plan.numbers)
         store.write(new.entries, .order)
+        writes += 1
         reread()
         let after = await agreement()
         guard mine == action else {
@@ -414,6 +423,12 @@ import Observation
         }
     }
 
+    private func differ(_ ids: Set<String>) {
+        if differing != ids {
+            differing = ids
+        }
+    }
+
     private func show(_ real: [String]) {
         let real = OrderCheck.unique(real)
         if realOrder != real {
@@ -439,18 +454,8 @@ import Observation
         guard hasAccess, !folded.isEmpty, let table = OrderTable(store.read(.order)) else {
             return []
         }
-        var spans: [String: ClosedRange<Double>] = [:]
-        for id in Set(folded + visible) {
-            let numbers = names(of: id, in: table).compactMap { table.numbers[$0] }
-            if let low = numbers.min(), let high = numbers.max() {
-                spans[id] = low...high
-            }
-        }
-        spans = spans.filter { id, span in
-            !spans.contains { $0.key != id && $0.value.overlaps(span) }
-        }
-        let inSight = visible.filter { !marked.contains($0) }.compactMap { spans[$0]?.lowerBound }
-        guard zip(inSight, inSight.dropFirst()).allSatisfy(>) else {
+        let spans = spans(of: Set(folded + visible), in: table)
+        guard let inSight = numbers(of: visible, spans) else {
             return []
         }
         return OrderCheck.unique(folded)
@@ -460,11 +465,47 @@ import Observation
             .map(\.id)
     }
 
+    /// Those of `moved`, icons the user moved, for which macOS's table may still have the old number:
+    /// until it says the same as an order in which they are in sight. Not an icon that is gone, or
+    /// that has no number at all.
+    func unconfirmed(_ moved: Set<String>, visible: [String], folded: [String]) -> Set<String> {
+        let moved = moved.intersection(visible + folded)
+        guard hasAccess, !moved.isEmpty, let table = OrderTable(store.read(.order)) else {
+            return moved
+        }
+        let spans = spans(of: Set(folded + visible), in: table)
+        let agrees = numbers(of: visible, spans) != nil
+        return moved.filter { id in
+            !names(of: id, in: table).isEmpty && !(agrees && visible.contains(id) && spans[id] != nil)
+        }
+    }
+
+    /// The numbers of each icon, without those that others stand between.
+    private func spans(of ids: Set<String>, in table: OrderTable) -> [String: ClosedRange<Double>] {
+        var spans: [String: ClosedRange<Double>] = [:]
+        for id in ids {
+            let numbers = names(of: id, in: table).compactMap { table.numbers[$0] }
+            if let low = numbers.min(), let high = numbers.max() {
+                spans[id] = low...high
+            }
+        }
+        return spans.filter { id, span in
+            !spans.contains { $0.key != id && $0.value.overlaps(span) }
+        }
+    }
+
+    /// The numbers of the icons in sight, or nil when they don't say what is seen.
+    private func numbers(of visible: [String], _ spans: [String: ClosedRange<Double>]) -> [Double]? {
+        let numbers = visible.filter { !marked.contains($0) }.compactMap { spans[$0]?.lowerBound }
+        return zip(numbers, numbers.dropFirst()).allSatisfy(>) ? numbers : nil
+    }
+
     // MARK: Watching
 
     /// Takes a later read of the menu bar: which icons stand where the profile has them now. Never
-    /// writes. What the user moved is in the profile by then (see ``OrderMoves``).
-    func observe(realOrder real: [String]?, wanted: [String], isFull: Bool) {
+    /// writes. What the user moved is in the profile by then (see ``OrderMoves``). With `isPending` it may
+    /// not be yet, so nothing is said about another order.
+    func observe(realOrder real: [String]?, wanted: [String], isFull: Bool, isPending: Bool = false) {
         let old = realOrder
         if let real {
             show(real)
@@ -473,9 +514,12 @@ import Observation
             isMenuBarFull = isFull
         }
         guard hasAccess, !isBusy, iceIconIsOn else {
+            if !isBusy {
+                differ([])
+            }
             return
         }
-        guard let real, !isFull else {
+        guard let real else {
             set(.cannotCheck)
             return
         }
@@ -485,6 +529,12 @@ import Observation
             match(ids, in: table)
         }
         let wrong = OrderCheck.misplaced(real: real, wanted: wanted.filter { !unmatched.contains($0) }, suspects: marked)
+        // In a bar that is too full only icons with a known place are in `real`, and nothing has a mark.
+        differ(isPending ? [] : isFull ? wrong : wrong.subtracting(marked))
+        guard !isFull else {
+            set(.cannotCheck)
+            return
+        }
         marked.formIntersection(wrong)
         set(marked.isEmpty ? .idle : .didNotMove(OrderCheck.places(of: marked, in: real)))
     }

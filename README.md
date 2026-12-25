@@ -119,7 +119,8 @@ rm -rf ~/Library/Application\ Support/com.dragonapp.ice \
   While a profile other than Default is on, changes in General are saved in that profile.
 - Ice 2 changes the order in the menu bar only when you change it in Settings or turn on a profile.
   You can also hold Command and drag an icon in the menu bar itself. Once the order is allowed, that
-  changes the profile that is on, and the strips show it within a few seconds.
+  changes the profile that is on, and the strips show it within a few seconds. If the menu bar has
+  another order for any other reason, General says so and offers **Use Profile’s Order**.
 - The clock and Control Center always stay at the right end and can't be hidden.
 - Some items can't be hidden, because macOS has no switch for them. They stay in the menu bar, and
   Settings says so.

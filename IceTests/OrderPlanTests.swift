@@ -235,10 +235,27 @@ struct OrderPlanTests {
         #expect(OrderMoves.applying(["c"], to: ["x", "a", "gone", "b", "c"], real: ["c", "a", "b", "x"]) == ["x", "c", "a", "gone", "b"])
     }
 
+    @Test func ofTwoNeighboursTheOneThatBringsTheNewOrderCounts() {
+        for held in [Set<String>(), ["a"], ["b"]] {
+            let moved = OrderMoves.moved(from: ["c", "a", "b"], to: ["c", "b", "a"], held: held, for: ["a", "b", "c"])
+            #expect(OrderMoves.applying(moved, to: ["a", "b", "c"], real: ["c", "b", "a"]) == ["b", "a", "c"])
+        }
+    }
+
     @Test func anIconThatIsAwayStandsWhereItWasWritten() {
         #expect(OrderMoves.afterWrite(real: ["b", "a"], written: ["b", "away", "a"], unmatched: [], seen: ["a", "away", "b"])
             == ["b", "away", "a"])
         #expect(OrderMoves.afterWrite(real: ["b", "a"], written: ["b", "away", "a"], unmatched: ["away"], seen: ["a", "away", "b"])
             == ["b", "a", "away"])
+    }
+
+    @MainActor @Test func onlyADragAlongTheMenuBarCounts() {
+        let screens = [MenuBarDragWatch.Screen(frame: CGRect(x: 0, y: 0, width: 1000, height: 800), menuBar: 30)]
+        let start = CGPoint(x: 500, y: 790)
+        #expect(MenuBarDragWatch.isInMenuBar(start, screens: screens))
+        #expect(!MenuBarDragWatch.isInMenuBar(CGPoint(x: 500, y: 760), screens: screens))
+        #expect(MenuBarDragWatch.isDrag(from: start, to: CGPoint(x: 700, y: 755), screens: screens))
+        #expect(!MenuBarDragWatch.isDrag(from: start, to: CGPoint(x: 501, y: 790), screens: screens), "a click")
+        #expect(!MenuBarDragWatch.isDrag(from: start, to: CGPoint(x: 700, y: 400), screens: screens), "dropped outside")
     }
 }

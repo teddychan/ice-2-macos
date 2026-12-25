@@ -17,6 +17,36 @@ enum OrderMoves {
         OrderCheck.misplaced(real: real, wanted: seen, suspects: held)
     }
 
+    /// ``moved(from:to:held:)`` for a change `order` takes over. After two neighbours changed places
+    /// either could be the one that moved, and in an order that differs from `seen` only one of the two
+    /// may bring what the user sees now: that one.
+    static func moved(from seen: [String], to real: [String], held: Set<String>, for order: [String]) -> Set<String> {
+        let first = moved(from: seen, to: real, held: held)
+        guard !first.isEmpty else {
+            return first
+        }
+        let other = moved(from: seen, to: real, held: Set(seen).subtracting(first))
+        let before = places(seen)
+        /// How many pairs that changed places stand in `order` as they do now.
+        func fitting(_ moved: Set<String>) -> Int {
+            let after = places(applying(moved, to: order, real: real))
+            var count = 0
+            for (index, left) in real.enumerated() {
+                for right in real[(index + 1)...] {
+                    if let a = before[left], let b = before[right], a > b, let c = after[left], let d = after[right], c < d {
+                        count += 1
+                    }
+                }
+            }
+            return count
+        }
+        return fitting(other) > fitting(first) ? other : first
+    }
+
+    private static func places(_ order: [String]) -> [String: Int] {
+        Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// `order` with the icons of `moved` where the menu bar has them. All others keep their places
     /// among each other, those that aren't in the menu bar included.
     static func applying(_ moved: Set<String>, to order: [String], real: [String]) -> [String] {

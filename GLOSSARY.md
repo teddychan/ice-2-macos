@@ -62,4 +62,5 @@ _Avoid_: Baseline, last order
 
 **Real move**:
 An icon the user moved in the menu bar itself, with a Command-drag. The profile that is on takes it over.
+An icon that macOS put elsewhere is no real move.
 _Avoid_: Moved elsewhere, external change

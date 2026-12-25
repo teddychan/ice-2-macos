@@ -8,6 +8,8 @@
 	     what makes it reach the app, because xcodebuild hands back a SIGNED bundle and editing
 	     Info.plist afterwards would break the signature. Expands to empty in a plain local
 	     build, and DragonKit then shows no timestamp at all rather than a misleading one. -->
+	<key>DragonBuildChannel</key>
+	<string>$(DRAGON_BUILD_CHANNEL)</string>
 	<key>DragonCommitDate</key>
 	<string>$(DRAGON_COMMIT_DATE)</string>
 	<!-- 3.x drives macOS 27's MenuBarAgent and runs on nothing older; 2.x stays the release for

@@ -38,10 +38,11 @@ extension StripsOrder {
 extension StripsNotice {
     /// What General says about the order. A menu bar that can't be read for another reason than
     /// being full has nothing the user could do about it.
-    init?(state: MenuBarOrder.State, isFull: Bool) {
+    init?(state: MenuBarOrder.State, isFull: Bool, differs: Bool = false) {
         switch state {
         case .locked, .lost: self = .orderNotAllowed
         case .iceIconOff: self = .iceIconOff
+        case .idle where differs, .didNotMove where differs, .cannotCheck where differs: self = .orderDiffers
         case .cannotCheck where isFull: self = .menuBarFull
         case .cannotCheck, .unknownContents, .idle, .waitingForItem, .didNotMove: return nil
         }

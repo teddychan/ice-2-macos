@@ -32,7 +32,11 @@ Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built f
 - The order is `TrailingItemPreferredPositions` in `com.apple.MenuBar.plist`; a higher number is further left. Change numbers of existing names only, write once per user action, check once, and never repair or retry without a click.
 - A Command-drag in the menu bar changes the profile that is on. Only a change from the seen order
   (`OrderMoves`, `GLOSSARY.md`) counts, never a difference from the profile: macOS may have refused a
-  move, or a backup may have brought another order. Taking a move over never writes macOS's file.
+  move, or a backup may have brought another order. While Ice 2 runs the change must also follow a
+  drag (`MenuBarDragWatch`), and an icon that was away, started again or has a new number of icons is
+  left out. Taking a move over never writes macOS's file.
+- It isn't proven that macOS updates its order table at a Command-drag. After one, the table places no
+  folded icon until it has agreed with what is seen (`MenuBarOrder.unconfirmed(_:visible:folded:)`).
 - An icon behind the overflow button has a known place only when macOS's numbers tell it for certain
   (`MenuBarOrder.places(of:leftOf:)`). Otherwise leave it where the profile has it.
 - On macOS 27.3 `AXIsProcessTrusted()` is also true when the user allowed only some apps. Ask

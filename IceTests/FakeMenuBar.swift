@@ -86,12 +86,19 @@ final class FakeMenuBarAgent: @unchecked Sendable {
         return snapshot
     }
 
+    /// Tells the controller made last what the user does in the menu bar.
+    @MainActor private(set) var notice: (MenuBarAgentClient.Hint) -> Void = { _ in }
+
     func client(settle: Duration = .zero) -> MenuBarAgentClient {
         var client = MenuBarAgentClient(isTrusted: { [self] in isTrusted }, snapshot: { [self] _ in next() })
         client.settleTime = settle
         client.readRetryDelay = .milliseconds(20)
         client.arrivalTime = .zero
         client.secondLookDelay = .milliseconds(20)
+        client.watchForDrags = { [self] in
+            notice = $0
+            return {}
+        }
         // Long, so that a slow runner never ends a read a test holds.
         client.readWindow = .seconds(30)
         return client
@@ -163,6 +170,8 @@ final class FakeMac {
     private var positions: [String: Any] = ["module:Clock": 0, "module:Bluetooth": 100] {
         didSet { redraw() }
     }
+    /// What macOS makes of an order right after it was written.
+    var afterOrderWrite: ((inout [String: Any]) -> Void)?
     /// Every write, in order: `apps`, `order`, or a setting's key and value.
     private(set) var writes: [String] = []
 
@@ -258,6 +267,7 @@ final class FakeMac {
             case .order:
                 positions = new as! [String: Any]
                 writes.append("order")
+                afterOrderWrite?(&positions)
             }
         }
         store.bytes = { [self] file in

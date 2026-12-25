@@ -138,6 +138,8 @@
 "app.order.didNotMove" = "macOS 沒有移動這個圖示。";
 "app.order.tryAgain" = "再試一次";
 "app.order.cannotMove" = "Ice 2 無法移動這個圖示。";
+"app.order.differs.title" = "選單列的順序與此設定檔不同。";
+"app.order.differs.use" = "使用設定檔的順序";
 "app.order.full.title" = "選單列已滿";
 "app.order.full.detail" = "macOS 將部分圖示收在 « 按鈕後面，因此 Ice 2 無法檢查它們的順序。請將幾個圖示移到「已隱藏」以騰出空間。";
 "app.order.iceIconOff" = "開啟「在選單列中顯示」即可更改順序。";

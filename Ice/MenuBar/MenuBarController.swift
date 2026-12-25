@@ -43,9 +43,18 @@ struct MenuBarAgentClient {
     /// The pause before the second look at an icon that seems to have been moved. Both must agree,
     /// so that nothing is taken over in the middle of a drag.
     var secondLookDelay: Duration = .milliseconds(500)
-    /// Calls back when the user may have moved an icon, so that Settings needn't wait for the next
-    /// look. Returns how to stop that.
-    var watchForMoves: @MainActor (_ mayHaveMoved: @escaping @MainActor () -> Void) -> () -> Void = { _ in {} }
+    /// What ``watchForDrags`` notices.
+    enum Hint: Equatable {
+        /// A press with Command in the menu bar. An icon may be on its way until the button is let go.
+        case dragBegan
+        /// The button was let go. `movedInMenuBar`: after a way, and still in the menu bar.
+        case dragEnded(movedInMenuBar: Bool)
+        /// The user comes to Settings, which should show how things are.
+        case cameToFront
+    }
+
+    /// Tells when the user drags an icon in the menu bar. Returns how to stop that.
+    var watchForDrags: @MainActor (_ notice: @escaping @MainActor (Hint) -> Void) -> () -> Void = { _ in {} }
     /// How long a read and its retries may take in all, a hung read included. An ordinary read
     /// takes a few milliseconds.
     var readWindow: Duration = .seconds(1)
@@ -72,29 +81,7 @@ struct MenuBarAgentClient {
                 mayBeTransient: mayBeTransient.boolValue
             )
         },
-        watchForMoves: { mayHaveMoved in
-            // The end of a Command-drag at the top of a screen, and coming to Settings after one.
-            let monitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { event in
-                guard event.modifierFlags.contains(.command) else {
-                    return
-                }
-                let pointer = NSEvent.mouseLocation
-                let isInMenuBar = NSScreen.screens.contains { screen in
-                    let height = max(NSStatusBar.system.thickness, screen.safeAreaInsets.top) + 10
-                    return screen.frame.insetBy(dx: -1, dy: -1).contains(pointer) && pointer.y >= screen.frame.maxY - height
-                }
-                if isInMenuBar {
-                    mayHaveMoved()
-                }
-            }
-            let activation = NotificationCenter.default.addObserver(
-                forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-            ) { _ in MainActor.assumeIsolated { mayHaveMoved() } }
-            return {
-                monitor.map(NSEvent.removeMonitor)
-                NotificationCenter.default.removeObserver(activation)
-            }
-        }
+        watchForDrags: MenuBarDragWatch.start
     )
 }
 
@@ -197,17 +184,39 @@ final class MenuBarController {
         set { newValue != nil ? defaults.set(newValue, forKey: Self.seenOrderKey) : defaults.removeObject(forKey: Self.seenOrderKey) }
     }
     private static let seenOrderKey = "seenMenuBarOrder"
-    /// An order was written, but no read has shown the menu bar since.
-    @ObservationIgnored private var seenOrderIsOutdated = false
+    /// An order was written, but no read has shown the menu bar since. What it shows then is no move.
+    @ObservationIgnored private var seenOrderIsOutdated: Bool {
+        get { defaults.bool(forKey: Self.seenOrderIsOutdatedKey) }
+        set { newValue ? defaults.set(true, forKey: Self.seenOrderIsOutdatedKey) : defaults.removeObject(forKey: Self.seenOrderIsOutdatedKey) }
+    }
+    private static let seenOrderIsOutdatedKey = "seenMenuBarOrderIsOutdated"
+    /// The icons the user moved for which macOS's table may still have the old number (see
+    /// ``MenuBarOrder/unconfirmed(_:visible:folded:)``). While there is one, the table places no folded
+    /// icon, or it could undo the move. Kept over a relaunch.
+    @ObservationIgnored private var unconfirmedMoves: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.unconfirmedMovesKey) ?? []) }
+        set { newValue.isEmpty ? defaults.removeObject(forKey: Self.unconfirmedMovesKey) : defaults.set(newValue.sorted(), forKey: Self.unconfirmedMovesKey) }
+    }
+    private static let unconfirmedMovesKey = "unconfirmedMenuBarMoves"
     /// The number of the newest order, so that an older one says nothing about the menu bar any more.
     @ObservationIgnored private var orderCount = 0
     /// An order that differs from ``seenOrder``, until a second look agrees.
     @ObservationIgnored private var movedOrder: [String]?
-    /// The rows in the menu bar at the last look, and since when they are the same ones.
-    @ObservationIgnored private var presentRows: Set<String> = []
+    /// The rows in the menu bar at the last look with what tells whether they are still the same
+    /// icons (see ``MenuBarAgentClient/Snapshot/signatures``), and since when the same rows are there.
+    @ObservationIgnored private var presentRows: [String: Set<String>]?
     @ObservationIgnored private var presentSince = ContinuousClock.now
+    /// The rows that came, went, started again or got another number of icons since ``seenOrder`` was
+    /// last right. Where such a row stands now says nothing about the user.
+    @ObservationIgnored private var changedRows: Set<String> = []
+    /// Until the menu bar has settled after the start: then moves made while Ice 2 wasn't running
+    /// are taken over, once. After that only a Command-drag counts.
+    @ObservationIgnored private var isFirstLook = true
+    @ObservationIgnored private var isDragging = false
+    /// When the last Command-drag ended that no look has shown the result of yet.
+    @ObservationIgnored private var draggedAt: ContinuousClock.Instant?
     @ObservationIgnored private var lookTask: Task<Void, Never>?
-    @ObservationIgnored private var stopWatchingForMoves: () -> Void = {}
+    @ObservationIgnored private var stopWatchingForDrags: () -> Void = {}
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private let logger = Logger(category: "MenuBar")
 
@@ -268,12 +277,7 @@ final class MenuBarController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.spaceChanges += 1 }
             .store(in: &cancellables)
-        stopWatchingForMoves = client.watchForMoves { [weak self] in
-            guard let self, self.isOrderAllowed else {
-                return
-            }
-            self.lookAgain(after: self.client.secondLookDelay)
-        }
+        stopWatchingForDrags = client.watchForDrags { [weak self] in self?.take($0) }
         iceIconChanged()
         switches.start(hiddenInAnyProfile: model.hiddenInAnyProfile)
         synchronize()
@@ -308,7 +312,7 @@ final class MenuBarController {
     private func end() {
         isStopped = true
         cancellables.removeAll()
-        stopWatchingForMoves()
+        stopWatchingForDrags()
         followUpTask?.cancel()
         lookTask?.cancel()
         lookTask = nil
@@ -505,6 +509,24 @@ final class MenuBarController {
         }
     }
 
+    private func take(_ hint: MenuBarAgentClient.Hint) {
+        switch hint {
+        case .dragBegan:
+            isDragging = true
+            return
+        case let .dragEnded(movedInMenuBar):
+            isDragging = false
+            if movedInMenuBar {
+                draggedAt = .now
+            }
+        case .cameToFront:
+            break
+        }
+        if isOrderAllowed {
+            lookAgain(after: client.secondLookDelay)
+        }
+    }
+
     /// One read of its own, not a loop: for a second look, or once the icons have stopped arriving.
     private func lookAgain(after delay: Duration) {
         lookTask?.cancel()
@@ -597,12 +619,13 @@ final class MenuBarController {
         if switches.check(onScreen: snapshot.drawnIDs) {
             synchronize()
         }
-        lookAtOrder(snapshot)
+        lookAtOrder(snapshot, began: read.began)
     }
 
     /// One read, and what held when it began.
     private struct Read {
         var snapshot: MenuBarAgentClient.Snapshot
+        var began: ContinuousClock.Instant
         var showMark: Int
         var changedAt: ContinuousClock.Instant?
         var wasSettled: Bool
@@ -637,6 +660,7 @@ final class MenuBarController {
     /// can hang for longer. Then, and while ``maxReadsInFlight`` earlier ones still hang, it is a
     /// failed read.
     private func readOnce(by deadline: ContinuousClock.Instant) async -> Read {
+        let began = ContinuousClock.now
         let showMark = model.showMark
         let changedAt = changedAt
         let wasSettled = isSettled
@@ -658,6 +682,7 @@ final class MenuBarController {
             snapshot: snapshot ?? MenuBarAgentClient.Snapshot(
                 rows: [], isComplete: false, reason: reason, mayBeTransient: true
             ),
+            began: began,
             showMark: showMark,
             changedAt: changedAt,
             wasSettled: wasSettled
@@ -729,26 +754,41 @@ final class MenuBarController {
     }
 
     /// What a settled read says about the order. Nothing is written here.
-    private func lookAtOrder(_ snapshot: MenuBarAgentClient.Snapshot) {
+    private func lookAtOrder(_ snapshot: MenuBarAgentClient.Snapshot, began: ContinuousClock.Instant) {
         // While an item from the Ice Bar is open, the menu bar has one icon more than it should, and
-        // while an order is written or checked, it shows Ice 2's own work.
-        guard revealing == nil, !switchesWaitForOrder, !order.isBusy else {
+        // while an order is written or checked, it shows Ice 2's own work. During a drag it shows an
+        // icon on its way, and so can a read that began before the drag ended.
+        guard
+            revealing == nil, !switchesWaitForOrder, !order.isBusy,
+            !isDragging, draggedAt.map({ began > $0 }) ?? true
+        else {
             return
         }
         let realOrder = realOrder(in: snapshot)
         if isOrderAllowed, let realOrder {
-            follow(realOrder, present: Set(rows(Array(snapshot.drawnIDs))))
+            let groups = switches.groups
+            follow(
+                realOrder,
+                present: snapshot.signatures.reduce(into: [:]) { $0[groups[$1.key] ?? $1.key, default: []].insert($1.value) },
+                visible: snapshot.icons?.visible ?? []
+            )
         }
-        order.observe(realOrder: realOrder, wanted: wantedOrder, isFull: snapshot.isFull)
+        order.observe(
+            realOrder: realOrder, wanted: wantedOrder, isFull: snapshot.isFull,
+            isPending: isFirstLook || draggedAt != nil
+        )
     }
 
     /// Brings the profile that is on in line with what the user moved in the menu bar. This changes
     /// the profile and never macOS's file, so nothing comes back from it.
-    private func follow(_ real: [String], present: Set<String>) {
-        if present != presentRows {
-            presentRows = present
+    private func follow(_ real: [String], present: [String: Set<String>], visible: [String]) {
+        if let before = presentRows {
+            changedRows.formUnion(Set(present.keys).union(before.keys).filter { present[$0] != before[$0] })
+        }
+        if presentRows.map({ Set($0.keys) }) != Set(present.keys) {
             presentSince = .now
         }
+        presentRows = present
         let stillArriving = client.arrivalTime - (ContinuousClock.now - presentSince)
         if owesTakeover {
             takeOver(real)
@@ -771,9 +811,21 @@ final class MenuBarController {
             seen = OrderCheck.joining(new, to: seen, real: real)
             seenOrder = seen
         }
-        let moved = OrderMoves.moved(from: seen, to: real, held: order.heldBack)
+        // At the first look every icon that came after Ice 2 would be a changed one.
+        let steady = isFirstLook ? real : real.filter { !changedRows.contains($0) }
+        let moved = isFirstLook || draggedAt != nil
+            ? OrderMoves.moved(from: seen.filter(steady.contains), to: steady, held: order.heldBack, for: wantedOrder) : []
         guard !moved.isEmpty else {
             movedOrder = nil
+            if isFirstLook, stillArriving > .zero {
+                return
+            }
+            // The menu bar can take a moment to show what was dragged.
+            if let draggedAt, .now - draggedAt < client.settleTime {
+                lookAgain(after: client.secondLookDelay)
+                return
+            }
+            note(real, seen: seen)
             return
         }
         guard stillArriving <= .zero, movedOrder == real else {
@@ -781,16 +833,29 @@ final class MenuBarController {
             lookAgain(after: max(stillArriving, client.secondLookDelay))
             return
         }
-        movedOrder = nil
         logger.notice("Icons were moved in the menu bar: \(moved.count, privacy: .public)")
-        model.takeOrder(OrderMoves.applying(moved, to: wantedOrder, real: real))
-        seenOrder = OrderMoves.applying(moved, to: seen, real: real)
+        model.takeOrder(OrderMoves.applying(moved, to: wantedOrder, real: steady))
+        let groups = switches.groups
+        unconfirmedMoves.formUnion(visible.filter { moved.contains(groups[$0] ?? $0) })
+        note(real, seen: OrderMoves.applying(moved, to: seen, real: steady))
+    }
+
+    /// Where the icons stand now is known, whoever put them there. Only a change from here on counts.
+    private func note(_ real: [String], seen: [String]) {
+        let others = OrderMoves.moved(from: seen, to: real)
+        let order = others.isEmpty ? seen : OrderMoves.applying(others, to: seen, real: real)
+        if order != seenOrder {
+            seenOrder = order
+        }
+        movedOrder = nil
+        draggedAt = nil
+        changedRows = []
+        isFirstLook = false
     }
 
     private func noteAfterWrite(_ real: [String], seen: [String]) {
         seenOrderIsOutdated = false
-        movedOrder = nil
-        seenOrder = OrderMoves.afterWrite(real: real, written: wantedOrder, unmatched: order.unmatched, seen: seen)
+        note(real, seen: OrderMoves.afterWrite(real: real, written: wantedOrder, unmatched: order.unmatched, seen: seen))
     }
 
     /// The rows from left to right, without those whose place isn't known. In a bar that is too full
@@ -800,7 +865,10 @@ final class MenuBarController {
         guard let icons = snapshot.icons else {
             return nil
         }
-        let folded = order.places(of: icons.folded, leftOf: icons.visible)
+        if !unconfirmedMoves.isEmpty {
+            unconfirmedMoves = order.unconfirmed(unconfirmedMoves, visible: icons.visible, folded: icons.folded)
+        }
+        let folded = unconfirmedMoves.isEmpty ? order.places(of: icons.folded, leftOf: icons.visible) : []
         let unknown = Set(rows(icons.folded.filter { !folded.contains($0) }))
         return rows(folded + icons.visible).filter { !unknown.contains($0) }
     }
@@ -938,21 +1006,27 @@ final class MenuBarController {
     private func takeOver(_ realOrder: [String]) {
         owesTakeover = false
         seenOrderIsOutdated = false
-        movedOrder = nil
         // An icon whose place isn't known keeps the one it has in the profile, and joins once it is.
         model.takeOrder(realOrder)
-        seenOrder = realOrder
+        note(realOrder, seen: realOrder)
     }
 
     /// "Put Back…" under Permissions. False when it didn't work. An order still waiting is dropped.
     func putBackOrder() async -> Bool {
         needsOrder = false
         waitingArrivals = []
+        let writes = order.writes
         guard await order.putBack() else {
+            // The old order may be in the menu bar all the same, and nobody moved an icon.
+            if order.writes != writes, seenOrder != nil {
+                seenOrderIsOutdated = true
+            }
             return false
         }
         owesTakeover = false
         seenOrder = nil
+        seenOrderIsOutdated = false
+        unconfirmedMoves = []
         return true
     }
 
@@ -1166,6 +1240,17 @@ extension MenuBarAgentClient {
 }
 
 extension MenuBarAgentClient.Snapshot {
+    /// What tells whether an item is still the same icons: the process and how many there are. One
+    /// that started again or got a second icon stands where macOS puts it. By id, drawn ones only.
+    var signatures: [String: String] {
+        rows.filter(Self.isDrawn).reduce(into: [:]) { signatures, row in
+            let id = row["bundle"] == Constants.bundleIdentifier ? MenuBarAgentClient.iceIconID : Self.item(row)?.id
+            if let id {
+                signatures[id] = "\(row["bundle"] ?? "") \(row["pid"] ?? "") \(row["icons"] ?? "")"
+            }
+        }
+    }
+
     /// Every item in the tree.
     var items: [MenuBarItem] {
         rows.compactMap(Self.item)

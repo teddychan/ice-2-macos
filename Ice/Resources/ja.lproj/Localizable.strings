@@ -138,6 +138,8 @@
 "app.order.didNotMove" = "macOS はこのアイコンを移動しませんでした。";
 "app.order.tryAgain" = "再試行";
 "app.order.cannotMove" = "Ice 2 はこのアイコンを移動できません。";
+"app.order.differs.title" = "メニューバーの順番がこのプロファイルと異なります。";
+"app.order.differs.use" = "プロファイルの順番を使用";
 "app.order.full.title" = "メニューバーがいっぱいです";
 "app.order.full.detail" = "macOS が一部のアイコンを « ボタンの中に入れているため、Ice 2 は順番を確認できません。いくつかを「非表示」に移動して場所を空けてください。";
 "app.order.iceIconOff" = "順番を変更するには「メニューバーに表示」をオンにしてください。";

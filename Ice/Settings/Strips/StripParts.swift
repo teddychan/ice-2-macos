@@ -242,6 +242,11 @@ struct StripsNoticeRow: View {
             if let allow = actions.allow {
                 Button(L("app.order.allow"), action: allow)
             }
+        case .orderDiffers:
+            if let use = actions.tryAgain {
+                Button(L("app.order.differs.use"), action: use)
+                    .fixedSize()
+            }
         case .menuBarFull, .iceIconOff:
             EmptyView()
         }
@@ -250,7 +255,7 @@ struct StripsNoticeRow: View {
     private var symbol: String {
         switch notice {
         case .orderNotAllowed: "menubar.rectangle"
-        case .iceIconOff: "info.circle"
+        case .orderDiffers, .iceIconOff: "info.circle"
         case .menuBarFull: "exclamationmark.triangle"
         }
     }
@@ -258,6 +263,7 @@ struct StripsNoticeRow: View {
     private var title: String {
         switch notice {
         case .orderNotAllowed: L("app.order.offer.title")
+        case .orderDiffers: L("app.order.differs.title")
         case .menuBarFull: L("app.order.full.title")
         case .iceIconOff: L("app.order.iceIconOff")
         }
@@ -267,7 +273,7 @@ struct StripsNoticeRow: View {
         switch notice {
         case .orderNotAllowed: L("app.order.offer.detail")
         case .menuBarFull: L("app.order.full.detail")
-        case .iceIconOff: nil
+        case .orderDiffers, .iceIconOff: nil
         }
     }
 }

@@ -153,7 +153,7 @@ private struct GeneralPaneView: View {
         let order = menuBar.order
         return model.generalStrips(
             order: StripsOrder(order, hasIceIcon: model.showInMenuBar),
-            notice: StripsNotice(state: order.state, isFull: order.isMenuBarFull)
+            notice: StripsNotice(state: order.state, isFull: order.isMenuBarFull, differs: !order.differing.isEmpty)
         )
     }
 

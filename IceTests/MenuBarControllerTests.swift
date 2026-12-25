@@ -67,6 +67,14 @@ private final class Bench {
         await waitUntil { controller.isIdleForTesting }
     }
 
+    /// The user drags an icon with Command; `change` is what the menu bar has afterwards.
+    func drag(_ change: () -> Void) async {
+        agent.notice(.dragBegan)
+        change()
+        agent.notice(.dragEnded(movedInMenuBar: true))
+        await quiet()
+    }
+
     /// The order of the profile that is on.
     var shownOrder: [String] {
         model.settings.order.filter { $0.hasPrefix("bundle:") && !model.settings.hidden.contains($0) }
@@ -692,8 +700,7 @@ struct MenuBarControllerOrderTests {
         defer { bench.end() }
         await bench.start()
         let writes = bench.mac.writes
-        bench.mac.allowOrder(["com.example.radio", "com.example.notes", "com.example.chat"])
-        await bench.refreshAfterOthers()
+        await bench.drag { bench.mac.allowOrder(["com.example.radio", "com.example.notes", "com.example.chat"]) }
         await waitUntil { bench.shownOrder == [Self.ids[2], Self.ids[0], Self.ids[1]] }
         #expect(bench.shownOrder == [Self.ids[2], Self.ids[0], Self.ids[1]])
         await bench.quiet()
@@ -715,9 +722,10 @@ struct MenuBarControllerOrderTests {
         await waitUntil { bench.model.settings.order.first == "bundle:\(ice)" }
         await bench.quiet()
 
-        bench.mac.allowOrder([Self.bundles[0], Self.bundles[1], ice, Self.bundles[2]])
-        bench.agent.setSnapshots([FakeMenuBarAgent.fullBar(folded: [Self.ids[0]], visible: [Self.ids[1], "bundle:\(ice)", Self.ids[2]])])
-        await bench.refreshAfterOthers()
+        await bench.drag {
+            bench.mac.allowOrder([Self.bundles[0], Self.bundles[1], ice, Self.bundles[2]])
+            bench.agent.setSnapshots([FakeMenuBarAgent.fullBar(folded: [Self.ids[0]], visible: [Self.ids[1], "bundle:\(ice)", Self.ids[2]])])
+        }
         let wanted = [Self.ids[0], Self.ids[1], "bundle:\(ice)", Self.ids[2]]
         await waitUntil { bench.shownOrder == wanted }
         #expect(bench.shownOrder == wanted)
@@ -786,9 +794,7 @@ struct MenuBarControllerOrderTests {
 
     /// Moves an app in the menu bar, as a Command-drag does, and waits for what comes of it.
     private func drag(_ bundles: [String], in bench: Bench) async {
-        bench.mac.allowOrder(bundles)
-        await bench.refreshAfterOthers()
-        await bench.quiet()
+        await bench.drag { bench.mac.allowOrder(bundles) }
     }
 
     @Test func aMoveChangesNoOtherProfileAndNoHiddenItem() async throws {
@@ -813,9 +819,7 @@ struct MenuBarControllerOrderTests {
         await bench.start()
         let bar = [Self.ids[2], Self.ids[0], Self.ids[1]]
         bench.agent.answer = nil
-        bench.agent.setSnapshots([FakeMenuBarAgent.bar(bar), FakeMenuBarAgent.bar(Self.ids)])
-        await bench.refreshAfterOthers()
-        await bench.quiet()
+        await bench.drag { bench.agent.setSnapshots([FakeMenuBarAgent.bar(bar), FakeMenuBarAgent.bar(Self.ids)]) }
         #expect(bench.agent.reads >= 3)
         #expect(bench.shownOrder == Self.ids)
     }
@@ -855,12 +859,180 @@ struct MenuBarControllerOrderTests {
         #expect(bench.controller.order.state == .didNotMove([Self.ids[2]: Self.ids[1]]))
 
         // The user drags it between the others.
-        bench.agent.setSnapshots([FakeMenuBarAgent.bar([Self.ids[0], Self.ids[2], Self.ids[1]])])
-        await bench.refreshAfterOthers()
-        await bench.quiet()
+        await bench.drag { bench.agent.setSnapshots([FakeMenuBarAgent.bar([Self.ids[0], Self.ids[2], Self.ids[1]])]) }
         #expect(bench.shownOrder == [Self.ids[0], Self.ids[2], Self.ids[1]])
         #expect(bench.controller.order.state == .idle)
         #expect(bench.mac.writes.filter { $0 == "order" }.count == 1)
+    }
+
+    // MARK: What is no drag
+
+    private static let cab = [ids[2], ids[0], ids[1]]
+
+    /// macOS puts an icon elsewhere, and nobody dragged it. That is remembered, too, so that the next
+    /// drag of another icon doesn't bring it along.
+    @Test func withoutADragNothingIsTakenOver() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar(Self.cab)])
+        await bench.refreshAfterOthers()
+        await bench.refreshAfterOthers()
+        await bench.quiet()
+        #expect(bench.shownOrder == Self.ids)
+        // Notes goes to the right end.
+        await bench.drag { bench.agent.setSnapshots([FakeMenuBarAgent.bar([Self.ids[2], Self.ids[1], Self.ids[0]])]) }
+        #expect(bench.shownOrder == [Self.ids[1], Self.ids[0], Self.ids[2]])
+    }
+
+    /// A click with Command, and a drag that ended elsewhere.
+    @Test func aPressThatMovedNothingIsNoDrag() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.agent.answer = nil
+        bench.agent.notice(.dragBegan)
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar(Self.cab)])
+        bench.agent.notice(.dragEnded(movedInMenuBar: false))
+        await bench.quiet()
+        await bench.refreshAfterOthers()
+        #expect(bench.shownOrder == Self.ids)
+    }
+
+    /// Looks while the button is down see the icon on its way.
+    @Test func aLookDuringTheDragDoesNotUseItUp() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.agent.answer = nil
+        bench.agent.notice(.dragBegan)
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar(Self.cab)])
+        await bench.refreshAfterOthers()
+        await bench.refreshAfterOthers()
+        #expect(bench.shownOrder == Self.ids)
+        bench.agent.notice(.dragEnded(movedInMenuBar: true))
+        await bench.quiet()
+        #expect(bench.shownOrder == Self.cab)
+    }
+
+    /// In the same moment the user drags notes, radio gets a second icon at the far left, or was
+    /// started again and stands there now.
+    @Test(arguments: [("icons", "2"), ("pid", "77")])
+    func aRowThatIsNotTheSameAnyMoreIsLeftAlone(_ key: String, _ value: String) async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.agent.answer = nil
+        var after = FakeMenuBarAgent.bar([Self.ids[2], Self.ids[1], Self.ids[0]])
+        after.rows[0][key] = value
+        await bench.drag { bench.agent.setSnapshots([after]) }
+        #expect(bench.shownOrder == [Self.ids[1], Self.ids[0], Self.ids[2]])
+    }
+
+    @Test func aRowThatWasAwayIsLeftAlone() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar([Self.ids[0], Self.ids[1]])])
+        await bench.refreshAfterOthers()
+        await bench.drag { bench.agent.setSnapshots([FakeMenuBarAgent.bar(Self.cab)]) }
+        #expect(bench.shownOrder == Self.ids)
+    }
+
+    // MARK: macOS's numbers after a drag
+
+    /// macOS moved the icon and kept its old number. Once it is folded away, that number must not
+    /// undo the move, also after a restart.
+    @Test func aMoveIsNotUndoneByAnOldNumber() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        bench.agent.answer = nil
+        // Chat to the left end; the table still has it second.
+        let moved = [Self.ids[1], Self.ids[0], Self.ids[2]]
+        await bench.drag { bench.agent.setSnapshots([FakeMenuBarAgent.bar(moved)]) }
+        #expect(bench.shownOrder == moved)
+        let full = FakeMenuBarAgent.fullBar(folded: [Self.ids[1], Self.ids[0]], visible: [Self.ids[2]])
+        await bench.drag { bench.agent.setSnapshots([full]) }
+        #expect(bench.shownOrder == moved)
+        bench.controller.quit()
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { next.isIdleForTesting }
+        await next.refresh()
+        await waitUntil { next.isIdleForTesting }
+        #expect(model.settings.order.filter(Self.ids.contains) == moved)
+
+        // The table agrees with what is seen: folded icons count again.
+        bench.mac.allowOrder([Self.bundles[1], Self.bundles[0], Self.bundles[2]])
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar(moved)])
+        await next.refresh()
+        bench.agent.setSnapshots([full])
+        await next.refresh()
+        #expect(next.order.realOrder == moved)
+        next.quit()
+    }
+
+    // MARK: Put Back that fails
+
+    @Test func anOrderPutBackHalfwayIsNoMove() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        move(Self.ids[2], before: Self.ids[0], in: bench)
+        await bench.quiet()
+        await waitUntil { bench.mac.order.first == Self.bundles[2] && !bench.controller.order.isBusy }
+        // The old numbers arrive, but one is a little off.
+        bench.mac.afterOrderWrite = { $0["status:com.example.radio::Item-0"] = 201 }
+        #expect(await !bench.controller.putBackOrder())
+        #expect(bench.mac.order == Self.bundles)
+        bench.controller.quit()
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { next.isIdleForTesting }
+        await next.refresh()
+        await waitUntil { next.isIdleForTesting }
+        #expect(model.settings.order.filter(Self.ids.contains) == Self.cab)
+        next.quit()
+    }
+
+    // MARK: Another order without a mark
+
+    /// After a restart nobody knows any more that macOS refused to move an icon.
+    @Test func anOrderThatDiffersIsSaidAfterARestartAndCanBeApplied() async {
+        let bench = bench()
+        defer { bench.end() }
+        await bench.start()
+        #expect(bench.controller.order.differing.isEmpty)
+        bench.agent.answer = nil
+        bench.agent.setSnapshots([FakeMenuBarAgent.bar(Self.ids)])
+        move(Self.ids[2], before: Self.ids[0], in: bench)
+        await waitUntil { bench.controller.order.state == .didNotMove([Self.ids[2]: Self.ids[1]]) }
+        await bench.quiet()
+        #expect(bench.controller.order.differing.isEmpty, "the mark says it")
+        bench.controller.quit()
+
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { next.isIdleForTesting }
+        await next.refresh()
+        #expect(next.order.differing == [Self.ids[2]])
+        #expect(StripsNotice(state: next.order.state, isFull: false, differs: true) == .orderDiffers)
+        let writes = bench.mac.writes.filter { $0 == "order" }.count
+        // This time macOS follows. The numbers were right already, so they are renewed.
+        bench.agent.answer = { [bar = bench.mac.bar] in FakeMenuBarAgent.bar(bar.withLock { $0 }) }
+        next.applyOrder()
+        await waitUntil { bench.mac.writes.filter { $0 == "order" }.count == writes + 1 && !next.order.isBusy }
+        await waitUntil { next.isIdleForTesting }
+        #expect(bench.mac.writes.filter { $0 == "order" }.count == writes + 1)
+        #expect(next.order.differing.isEmpty && next.order.state == .idle)
+        #expect(bench.mac.order.first == Self.bundles[2])
+        next.quit()
     }
 
     /// Made while Ice 2 didn't run.

@@ -138,6 +138,8 @@
 "app.order.didNotMove" = "macOS 没有移动这个图标。";
 "app.order.tryAgain" = "再试一次";
 "app.order.cannotMove" = "Ice 2 无法移动这个图标。";
+"app.order.differs.title" = "菜单栏的顺序与此配置不同。";
+"app.order.differs.use" = "使用配置的顺序";
 "app.order.full.title" = "菜单栏已满";
 "app.order.full.detail" = "macOS 将部分图标收在 « 按钮后面，因此 Ice 2 无法检查它们的顺序。请将几个图标移到“已隐藏”以腾出空间。";
 "app.order.iceIconOff" = "打开“在菜单栏中显示”即可更改顺序。";

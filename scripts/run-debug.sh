@@ -27,7 +27,7 @@
 # What the script stamps afterwards (all of them need the built bundle to exist):
 #   CFBundleVersion             the git commit count, never a hardcoded number
 #   DragonCommitDate            the commit's own timestamp
-#   DragonBuildChannel          "Debug", which DragonKit renders as "vX.Y.Z Debug (<build>)"
+#   DragonBuildChannel          "Debug" (the Debug configuration sets it already), which DragonKit renders as "vX.Y.Z Debug (<build>)"
 #   SUEnableAutomaticChecks     false, so a debug build never schedules a production check
 # and what it deletes:
 #   SUFeedURL                   so the production appcast is unreachable from this bundle

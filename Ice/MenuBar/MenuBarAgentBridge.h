@@ -14,7 +14,7 @@ extern NSString *const ICEOverflowIdentifier;
 /// (`identifier`, `name`). `drawn` is "1", or "0" for an icon that is in the tree but outside the
 /// menu bar, as one that is switched off can be. `x` and `right` are the edges of the item's
 /// leftmost icon and `window` the menu bar it was measured in, all absent when the place can't be
-/// read. While a bar is too full, macOS's button for it has a row too (ICEOverflowIdentifier).
+/// read. `icons` is how many icons of it that menu bar has. While a bar is too full, macOS's button for it has a row too (ICEOverflowIdentifier).
 /// `complete`, when given, says whether the walk read the whole tree:
 /// a failed, empty or partial read (any failed read of the tree's shape, a process that quit
 /// mid-walk, `deadline` passed, the walk's depth cap, a single menu bar window's size cap, or more menu bar windows

@@ -138,6 +138,8 @@
 "app.order.didNotMove" = "macOS didn’t move this icon.";
 "app.order.tryAgain" = "Try Again";
 "app.order.cannotMove" = "Ice 2 can’t move this icon.";
+"app.order.differs.title" = "The menu bar has a different order than this profile.";
+"app.order.differs.use" = "Use Profile’s Order";
 "app.order.full.title" = "The menu bar is full";
 "app.order.full.detail" = "macOS keeps some icons behind its « button, so Ice 2 can’t check their order. Move a few to Hidden to make room.";
 "app.order.iceIconOff" = "Turn on “Show in menu bar” to change the order.";

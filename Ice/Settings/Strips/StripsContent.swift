@@ -126,6 +126,8 @@ struct StripItem: Identifiable, Equatable, Sendable {
 enum StripsNotice: Equatable, Sendable {
     /// The order file isn't chosen: "Change the order in the menu bar too", with Allow….
     case orderNotAllowed
+    /// The menu bar has another order than the profile, and nothing else says why.
+    case orderDiffers
     case menuBarFull
     case iceIconOff
 }

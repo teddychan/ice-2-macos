@@ -111,7 +111,9 @@ missing. Then restore the saved settings, folder and backups.
 4. **Real move**. Command-drag an icon in the menu bar, then the Ice icon. Within a few seconds the
    strips in General should show the new order, and so should an open profile sheet nothing was
    rearranged in. Repeat with a full menu bar, and once while Ice 2 isn't running. The icons
-   shouldn't move again by themselves, and other profiles should keep their order.
+   shouldn't move again by themselves, and other profiles should keep their order. Quit and reopen an
+   app whose icon comes back elsewhere, without a drag: the profile should keep its order, and General
+   should say that the menu bar has a different order and offer Use Profile’s Order.
 5. **Not checked or not moved**. Fill the menu bar until macOS shows its « button, then move an icon.
    Ice 2 should say it can't check, never that it worked. If an icon has a mark, its line should say
    where it is and offer Try Again.
