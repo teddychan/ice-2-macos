@@ -272,6 +272,124 @@ import Testing
         }
     }
 
+    // MARK: The screen test of 1655
+
+    /// The menu bar of that test, from left to right after its drag, with macOS's names. The three debug
+    /// apps are there under names that Ice 2 can't be sure of, and Orca's icon belongs to a helper.
+    private static let icons: [(id: String, names: [String])] = [
+        ("com.dragonapp.clipmenu-2.debug", ["ClipMenu::ClipMenuMainStatusItem-com.dragonapp.clipmenu-2.debug"]),
+        ("com.sw33tlie.macshot.macshot", ["com.sw33tlie.macshot.macshot::Item-0"]),
+        ("com.abhishek.Clocker", ["com.abhishek.Clocker::ClockerStatusItem"]),
+        (own, ["Ice 2 Debug::IceIcon-com.dragonapp.ice.debug"]),
+        ("com.bbilous.Mouse-Jiggler-Pro", ["com.bbilous.Mouse-Jiggler-Pro::Item-0"]),
+        ("com.stablyai.orca", ["com.stablyai.orca.menu-bar::Item-0"]),
+        ("com.dragonapp.orca-needs-you", ["com.dragonapp.orca-needs-you::OrcaNeedsYouStatusItem-com.dragonapp.orca-needs-you"]),
+        ("pro.betterdisplay.BetterDisplay", ["pro.betterdisplay.BetterDisplay::Item-0"]),
+        ("eu.exelban.Stats", ["RAM_memory", "GPU_mini", "CPU_mini", "RAM_mini", "Disk_mini", "Network_speed"].map { "eu.exelban.Stats::\($0)" }),
+        ("com.dragonapp.spectacle-2", ["com.dragonapp.spectacle-2::Spectacle2StatusItem-com.dragonapp.spectacle-2"]),
+    ]
+
+    /// `numbers` are those of ``icons``, in the same order; `others` those of apps that aren't in the menu bar.
+    private func placeIcons(_ numbers: [[Double]], others: [String: Double]) {
+        var entries: [String: Any] = ["module:Clock": 0, "module:BentoBox-0": 125]
+        for (name, number) in others { entries["status:\(name)::Item-0"] = number }
+        for (icon, numbers) in zip(Self.icons, numbers) {
+            for (name, number) in zip(icon.names, numbers) { entries["status:\(name)"] = number }
+        }
+        table = entries
+        unnamed = ["com.dragonapp.clipmenu-2.debug"]
+    }
+
+    /// Every icon from left to right as macOS draws it, so one app can be there several times.
+    private func drawn(without hidden: Set<String> = []) -> [String] {
+        let numbers = OrderTable(table)!.numbers
+        return Self.icons.filter { !hidden.contains($0.id) }
+            .flatMap { icon in icon.names.map { (icon.id, numbers["status:\($0)"]!) } }
+            .sorted { $0.1 > $1.1 }.map { "bundle:\($0.0)" }
+    }
+
+    private static func each(_ order: [String]) -> [String] {
+        order.flatMap { id in Array(repeating: id, count: id == "bundle:eu.exelban.Stats" ? 6 : 1) }
+    }
+
+    private func orderOfTheScreenTest() -> MenuBarOrder {
+        let order = order()
+        order.helpers = ["bundle:com.stablyai.orca.menu-bar": "bundle:com.stablyai.orca"]
+        return order
+    }
+
+    /// Fault A: after a drag that renumbered the others, the icons of Stats still had their old numbers. Two of
+    /// these stayed, and Stats came back on both sides of the Ice icon and of Orca's.
+    @Test(arguments: [true, false]) func anAppWithSeveralIconsComesBackInOnePiece(withDebugApps: Bool) async {
+        placeIcons(
+            [[756], [684], [672], [648], [610], [572], [527], [495], [754, 707, 660, 613, 566, 495], [461]],
+            others: ["com.stablyai.orca": 591, "com.getdropbox.dropbox": 478, "com.vinz.codenotch": 862.5]
+        )
+        if !withDebugApps {
+            // Without an icon that can't be moved, as on the Mac of nearly everyone.
+            var entries = table as! [String: Any]
+            entries["status:\(Self.own)::IceIcon"] = entries.removeValue(forKey: "status:Ice 2 Debug::IceIcon-com.dragonapp.ice.debug")
+            entries["status:ClipMenu::ClipMenuMainStatusItem-com.dragonapp.clipmenu-2.debug"] = nil
+            table = entries
+        }
+        let icons = Self.icons.map { "bundle:\($0.id)" }.filter { withDebugApps || $0 != "bundle:com.dragonapp.clipmenu-2.debug" }
+        let numbers = { [unowned self] in OrderTable(table)!.numbers }
+        func inBar(_ hidden: Set<String>) -> [String] {
+            let all = numbers()
+            return Self.icons.filter { icons.contains("bundle:\($0.id)") && !hidden.contains($0.id) }.flatMap { icon in
+                (withDebugApps || icon.id != Self.own ? icon.names : ["\(Self.own)::IceIcon"]).map { (icon.id, all["status:\($0)"]!) }
+            }.sorted { $0.1 > $1.1 }.map { "bundle:\($0.0)" }
+        }
+        let stats: Set = ["eu.exelban.Stats"]
+        let order = orderOfTheScreenTest()
+        order.observe(realOrder: OrderCheck.unique(inBar(stats)), wanted: icons, isFull: false)
+        let before = numbers()
+        await order.apply(order: icons, shown: Set(icons), arriving: ["bundle:eu.exelban.Stats"]) { OrderCheck.unique(inBar([])) }
+        #expect(inBar([]) == Self.each(icons))
+        #expect(order.state == .idle)
+        let moved = before.keys.filter { before[$0] != numbers()[$0] && !$0.hasPrefix("status:com.stablyai.orca::") }
+        #expect(moved.allSatisfy { $0.hasPrefix("status:eu.exelban.Stats::") }, "nothing else moves: \(moved)")
+    }
+
+    /// Its place is between two icons that can't be moved, where no number is certain. It still comes back in
+    /// one piece, as near as can be, and General says so.
+    @Test func anAppThatCannotGetItsPlaceComesBackInOnePiece() async {
+        placeUnmovable("axyb")
+        var entries = table as! [String: Any]
+        entries["status:com.h::One"] = 520
+        entries["status:com.h::Two"] = 420
+        table = entries
+        let order = order()
+        order.observe(realOrder: bar, wanted: ids("axhyb"), isFull: false)
+        #expect(!order.differs)
+        func inBar() -> String {
+            OrderTable(table)!.numbers.filter { $0.key.hasPrefix("status:com.") && $0.key.dropFirst(11).prefix(2).last == ":" }
+                .sorted { $0.value > $1.value }.map { String($0.key.dropFirst(11).first!) }.joined()
+        }
+        await order.apply(order: ids("axhyb"), shown: Set(ids("axhyb")), arriving: ["bundle:com.h"]) { OrderCheck.unique(self.ids(inBar())) }
+        #expect(inBar() == "ahhxyb")
+        #expect(order.state == .didNotMove(["bundle:com.h": "bundle:com.a"]))
+        #expect(order.differs, "the line and its button are there")
+        #expect(writes == 1)
+    }
+
+    /// The first repair of that test: only Orca's icon stood wrong, and Try Again wrote the number of Orca itself,
+    /// which has an old entry and no icon. The icon is its helper's.
+    @Test func anIconOfAHelperIsMovedByTheHelpersNumber() async {
+        placeIcons(
+            [[1127], [1055], [976], [940], [902], [613], [1010], [870], [792, 745, 698, 651, 566, 495], [461]],
+            others: ["com.stablyai.orca": 878, "com.getdropbox.dropbox": 767, "com.vinz.codenotch": 862.5]
+        )
+        let order = orderOfTheScreenTest()
+        let ids = Self.icons.map { "bundle:\($0.id)" }
+        let wanted = [ids[0], ids[1], ids[6], ids[2], ids[3], ids[4], ids[5], ids[7], ids[8], ids[9]]
+        order.observe(realOrder: OrderCheck.unique(drawn()), wanted: wanted, isFull: false)
+        #expect(order.differing == [ids[5]])
+        await order.apply(order: wanted, shown: Set(wanted)) { [unowned self] in OrderCheck.unique(drawn()) }
+        #expect(drawn() == Self.each(wanted))
+        #expect(order.state == .idle)
+    }
+
     // MARK: Not now
 
     @Test func anOpenItemMakesTheOrderWait() async {

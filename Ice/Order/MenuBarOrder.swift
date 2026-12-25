@@ -44,6 +44,12 @@ import Observation
     /// The icons that stand elsewhere than the profile has them, without a mark that says so.
     private(set) var differing: Set<String> = []
 
+    /// Whether an icon stands elsewhere than the profile has it, with a mark or without, so that General
+    /// offers the profile's order.
+    var differs: Bool {
+        if case .didNotMove = state { true } else { !differing.isEmpty }
+    }
+
     /// Whether the Ice icon is in the menu bar. While it isn't, no order is written.
     var iceIconIsOn = true {
         didSet {
@@ -88,6 +94,10 @@ import Observation
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
     /// The icons that didn't follow the last order.
     @ObservationIgnored private var marked: Set<String> = []
+    /// Apps whose icons another app's switch hides, with the row they belong to.
+    @ObservationIgnored var helpers: [String: String] = [:]
+    /// For each row the apps whose icons it had in the menu bar when it was last there.
+    @ObservationIgnored private var owners: [String: Set<String>] = [:]
     /// The items ``unmatched`` was worked out for.
     @ObservationIgnored private var matchedFor: Set<String> = []
 
@@ -318,7 +328,7 @@ import Observation
         _ wanted: [String], in table: OrderTable, arriving: Set<String>, renewing: Set<String> = []
     ) -> (numbers: [String: Double], items: Set<String>) {
         let wanted = shownOrder(of: wanted)
-        let groups = wanted.map { names(of: $0, in: table) }
+        let groups = wanted.map { names(ofRow: $0, in: table) }
         let fixed = unmatched.intersection(realOrder)
         let walls = Set(wanted.indices.filter { fixed.contains(wanted[$0]) })
         func numbers(renewing: Set<String>, without left: Set<String> = []) -> [String: Double]? {
@@ -327,15 +337,30 @@ import Observation
             return OrderPlan.changes(in: table, groups: used, renewing: Set(again), walls: walls)
         }
         // The numbers don't tell on which side of a wall an icon stands. The menu bar does.
-        let crossing = walls.isEmpty ? [] : placedBeside(walls, in: wanted, arriving: arriving)
-        let numbers = numbers(renewing: renewing.union(crossing)) ?? {
+        // Nor is an old number of a hidden icon right for the ones that got new numbers meanwhile.
+        let crossing = OrderCheck.unique(
+            (walls.isEmpty ? [] : placedBeside(walls, in: wanted, arriving: arriving))
+                + outOfPlace(arriving, in: wanted, numbers: groups.map { $0.compactMap { table.numbers[$0] } })
+        )
+        let all = numbers(renewing: renewing.union(crossing))
+        var left = all == nil ? Set(crossing) : []
+        let numbers = all ?? {
             // One of them has no certain place, and stays where it is. The others get theirs.
-            var left = Set(crossing)
             for id in crossing where numbers(renewing: renewing.union(crossing).subtracting(left).union([id]), without: left.subtracting([id])) != nil {
                 left.remove(id)
             }
             return numbers(renewing: renewing.union(crossing).subtracting(left), without: left) ?? [:]
         }()
+        // One that arrives isn't left to its old numbers, which could split it. It goes beside its neighbour.
+        let stuck = left.intersection(arriving).subtracting(realOrder)
+        if !stuck.isEmpty {
+            let beside = OrderCheck.joining(
+                Array(stuck), to: wanted.filter { !stuck.contains($0) }, real: wanted.filter { !fixed.contains($0) }
+            )
+            if beside != wanted {
+                return plan(beside, in: table, arriving: arriving, renewing: renewing)
+            }
+        }
         let items = zip(wanted, groups).filter { $0.1.contains { numbers[$0] != nil } }.map(\.0)
         return (numbers, Set(items))
     }
@@ -351,6 +376,23 @@ import Observation
             }
             let left = steady.last { $0 < index } ?? -1, right = steady.first { $0 > index } ?? wanted.count
             return walls.contains { left < $0 && $0 < right }
+        }.map { wanted[$0] }
+    }
+
+    /// Those of `arriving` with a number that isn't between those of their neighbours in the menu bar. All
+    /// their icons get new ones: if some stayed, the neighbours would have to move, and an icon that
+    /// can't be moved could end up between two of one app.
+    private func outOfPlace(_ arriving: Set<String>, in wanted: [String], numbers: [[Double]]) -> [String] {
+        let real = Set(realOrder)
+        let steady = wanted.indices.filter { real.contains(wanted[$0]) && !numbers[$0].isEmpty }
+        return wanted.indices.filter { index in
+            guard arriving.contains(wanted[index]), !real.contains(wanted[index]),
+                  let low = numbers[index].min(), let high = numbers[index].max() else {
+                return false
+            }
+            let left = steady.last { $0 < index }.flatMap { numbers[$0].min() } ?? .infinity
+            let right = steady.first { $0 > index }.flatMap { numbers[$0].max() } ?? -1
+            return high >= left || low <= right
         }.map { wanted[$0] }
     }
 
@@ -451,9 +493,31 @@ import Observation
         return table.names(of: id, ownBundle: ownBundle, plainName: bundle.flatMap(plainName))
     }
 
+    /// The names of all icons in a row, from left to right. An app that only shares its switch with a helper
+    /// can have an old entry of its own and no icon, so the icons seen in the menu bar decide. Before any
+    /// was seen, every app of the row that has names counts.
+    private func names(ofRow row: String, in table: OrderTable) -> [String] {
+        let seen = owners[row]
+        let all = (seen ?? Set(helpers.filter { $0.value == row }.keys).union([row])).map { names(of: $0, in: table) }
+        guard seen == nil || !all.contains([]) else {
+            return []
+        }
+        return all.flatMap(\.self).sorted { (table.numbers[$0] ?? 0, $1) > (table.numbers[$1] ?? 0, $0) }
+    }
+
+    /// Takes the icons a read of the menu bar has.
+    func see(_ icons: [String], helpers: [String: String]) {
+        self.helpers = helpers
+        let rows = Dictionary(grouping: Set(icons)) { helpers[$0] ?? $0 }.mapValues(Set.init)
+        if rows.contains(where: { owners[$0.key] != $0.value }) {
+            owners.merge(rows) { $1 }
+            matchedFor = []
+        }
+    }
+
     private func match(_ ids: Set<String>, in table: OrderTable) {
         matchedFor = ids.union(realOrder)
-        let new = matchedFor.filter { names(of: $0, in: table).isEmpty }
+        let new = matchedFor.filter { names(ofRow: $0, in: table).isEmpty }
         if unmatched != new {
             unmatched = new
         }
@@ -515,7 +579,7 @@ import Observation
         }
         // An app with several icons stands at its leftmost one.
         func numbers(_ ids: [String]) -> [String: Double] {
-            let known = ids.compactMap { id in names(of: id, in: table).first.flatMap { table.numbers[$0] }.map { (id, $0) } }
+            let known = ids.compactMap { id in names(ofRow: id, in: table).first.flatMap { table.numbers[$0] }.map { (id, $0) } }
             return Dictionary(known) { first, _ in first }
         }
         return OrderCheck.placing(numbers(Array(hidden)), in: real, known: numbers(real))

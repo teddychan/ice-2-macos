@@ -47,6 +47,12 @@ Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built f
   themselves, except once per user, at the first takeover: then macOS's numbers place them.
 - macOS seems to renumber only the icons in sight at a Command-drag. A hidden icon keeps its old number,
   so quitting can bring it back a few places off. Ice 2 doesn't correct that: it would be a write without a click.
+- So a hidden icon's old number says nothing about its new neighbours. Show gives all icons of that app new
+  numbers unless each lies between its neighbours' (`MenuBarOrder.outOfPlace`), and moves no other icon.
+- An icon can belong to a helper that shares another app's switch, such as Orca Menu Bar. Its row has the
+  app's id, but the number to write is the helper's (`names(ofRow:in:)`): the app can have an old entry too.
+- An icon that was hidden when Ice 2 last looked has a guessed place in `seenMenuBarOrder`. Where it stands
+  after a relaunch is no move (`unseenInMenuBarOrder`), or a restored backup would lose its order.
 - An icon behind the overflow button has a known place only when macOS's numbers tell it for certain
   (`MenuBarOrder.places(of:leftOf:)`). Otherwise leave it where the profile has it.
 - On macOS 27.3 `AXIsProcessTrusted()` is also true when the user allowed only some apps. Ask

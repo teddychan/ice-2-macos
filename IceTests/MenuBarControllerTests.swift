@@ -1068,6 +1068,55 @@ struct MenuBarControllerOrderTests {
         next.quit()
     }
 
+    /// Fault B of the screen test of 1655. x was hidden when Ice 2 last looked, so its place in that order
+    /// is a guess. It came back with the backup right of a, and that was taken for a move of a.
+    @Test(arguments: [true, false]) func aHiddenIconThatComesWithABackupIsNoMove(wasShownBefore: Bool) async {
+        let bench = hidingBench("abxc", listed: "abxc")
+        defer { bench.end() }
+        await bench.start()
+        await allowOrder("abxc", in: bench)
+        if wasShownBefore {
+            let x = MenuBarItem(id: "bundle:com.example.x", name: "x")!
+            bench.model.setVisibility(.show, for: x)
+            await waitUntil { bench.mac.isOn("com.example.x") == true }
+            await bench.quiet()
+            bench.model.setVisibility(.hide, for: x)
+            await waitUntil { bench.mac.isOn("com.example.x") == false }
+            await bench.quiet()
+        }
+        // Move Right on a, past b.
+        await bench.refreshAfterOthers()
+        move("bundle:com.example.a", before: "bundle:com.example.c", in: bench)
+        await waitUntil { letters(bench.controller.order.realOrder) == "bac" }
+        await bench.quiet()
+        #expect(letters(bench.controller.order.realOrder) == "bac")
+        let writes = bench.mac.writes.filter { $0 == "order" }.count
+        bench.controller.quit()
+        // macOS's number for x is right of the new one for a.
+        bench.mac.allowOrder("baxc".map { "com.example.\($0)" })
+
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        model.setVisibility(.show, for: MenuBarItem(id: "bundle:com.example.x", name: "x")!)
+        model.takeOrder("abxc".map { "bundle:com.example.\($0)" })
+        #expect(letters(model.settings.order) == "abxc")
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { bench.mac.isOn("com.example.x") == true && next.isIdleForTesting }
+        await next.refresh()
+        await waitUntil { next.isIdleForTesting }
+        #expect(letters(next.order.realOrder) == "baxc")
+        #expect(letters(model.settings.order) == "abxc", "the backup's order stays")
+        #expect(!next.order.differing.isEmpty, "and the button is offered")
+        #expect(bench.mac.writes.filter { $0 == "order" }.count == writes)
+        // From then on a move by hand counts, also one of x.
+        bench.agent.notice(.dragBegan)
+        bench.mac.allowOrder("xbac".map { "com.example.\($0)" })
+        bench.agent.notice(.dragEnded(movedInMenuBar: true))
+        await waitUntil { next.isIdleForTesting && letters(model.settings.order) == "axbc" }
+        #expect(letters(model.settings.order) == "axbc")
+        next.quit()
+    }
+
     /// Turning a profile on writes its order, and what the menu bar shows then is no move.
     @Test func switchingProfilesTakesNothingOver() async throws {
         let bench = bench()

@@ -184,6 +184,13 @@ final class MenuBarController {
         set { newValue != nil ? defaults.set(newValue, forKey: Self.seenOrderKey) : defaults.removeObject(forKey: Self.seenOrderKey) }
     }
     private static let seenOrderKey = "seenMenuBarOrder"
+    /// Those of ``seenOrder`` that weren't in the menu bar at that look. Their place in it is a guess, so
+    /// where one stands after a relaunch is no move, such as one that a restored backup shows again.
+    @ObservationIgnored private var unseenRows: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.unseenRowsKey) ?? []) }
+        set { newValue.isEmpty ? defaults.removeObject(forKey: Self.unseenRowsKey) : defaults.set(newValue.sorted(), forKey: Self.unseenRowsKey) }
+    }
+    private static let unseenRowsKey = "unseenInMenuBarOrder"
     /// Whether the icons hidden at the first takeover got their places from macOS's numbers. That
     /// changes the Ice Bar's order, so it happens once and never again: later the user's order there wins.
     @ObservationIgnored private var hasPlacedHidden: Bool {
@@ -836,7 +843,8 @@ final class MenuBarController {
             seenOrder = seen
         }
         // At the first look every icon that came after Ice 2 would be a changed one.
-        let steady = isFirstLook ? real : real.filter { !changedRows.contains($0) }
+        let changed = isFirstLook ? unseenRows : changedRows
+        let steady = real.filter { !changed.contains($0) }
         let moved = isFirstLook || draggedAt != nil
             ? OrderMoves.moved(from: seen.filter(steady.contains), to: steady, held: order.heldBack, for: wantedOrder) : []
         guard !moved.isEmpty else {
@@ -867,9 +875,16 @@ final class MenuBarController {
     /// Where the icons stand now is known, whoever put them there. Only a change from here on counts.
     private func note(_ real: [String], seen: [String]) {
         let others = OrderMoves.moved(from: seen, to: real)
-        let order = others.isEmpty ? seen : OrderMoves.applying(others, to: seen, real: real)
+        var order = others.isEmpty ? seen : OrderMoves.applying(others, to: seen, real: real)
+        // A hidden icon isn't a new one when it comes back: the profile says where it goes.
+        let hidden = Set(rows(model.settings.order.filter(model.hiddenForSwitches.contains))).subtracting(order)
+        order = OrderCheck.joining(Array(hidden), to: order, real: rows(model.settings.order))
         if order != seenOrder {
             seenOrder = order
+        }
+        let unseen = Set(order).subtracting(real)
+        if unseen != unseenRows {
+            unseenRows = unseen
         }
         movedOrder = nil
         draggedAt = nil
@@ -889,6 +904,7 @@ final class MenuBarController {
         guard let icons = snapshot.icons else {
             return nil
         }
+        order.see(icons.visible + icons.folded, helpers: switches.groups)
         if !unconfirmedMoves.isEmpty {
             unconfirmedMoves = order.unconfirmed(unconfirmedMoves, visible: icons.visible, folded: icons.folded)
         }
@@ -1056,6 +1072,7 @@ final class MenuBarController {
         owesTakeover = false
         seenOrder = nil
         seenOrderIsOutdated = false
+        unseenRows = []
         unconfirmedMoves = []
         return true
     }
