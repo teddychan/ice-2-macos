@@ -35,6 +35,10 @@ enum WhatsNewConfig {
                 ChangeSection(kind: .changed, entries: [
                     L("app.whatsNew.changed1"),
                     L("app.whatsNew.changed2"),
+                    L("app.whatsNew.changed3"),
+                    L("app.whatsNew.changed4"),
+                    L("app.whatsNew.changed5"),
+                    L("app.whatsNew.changed6"),
                 ]),
             ]
         )

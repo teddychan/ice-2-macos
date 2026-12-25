@@ -46,6 +46,10 @@
 "app.whatsNew.added3" = "Drag icons in Settings, under General, and the menu bar follows. This needs a second folder, which you choose once. You can also move icons from the keyboard and with VoiceOver. An icon you move in the menu bar with a Command-drag changes your profile too.";
 "app.whatsNew.changed1" = "Ice 2 now hides icons with the switches under System Settings ▸ Menu Bar, so only the icons you choose go away. To hide apps, open General in Settings and choose one folder, once.";
 "app.whatsNew.changed2" = "If Ice 2 crashes or is force quit, hidden icons stay hidden. Open it again, and they come back when you quit it. Before you go back to an older version, open this one, choose the Default profile, and quit.";
+"app.whatsNew.changed3" = "macOS now calls the permission Ice 2 needs System & App Protection Override. If it’s missing, Permissions in Settings shows the steps. Ice 2 needs it for all apps.";
+"app.whatsNew.changed4" = "Weather, Spotlight, the Input Menu, Battery and Keyboard Brightness can no longer be hidden with Ice 2. Your choice for them is kept, and you can turn them off yourself under System Settings ▸ Menu Bar.";
+"app.whatsNew.changed5" = "If the menu bar stops following your changes, General in Settings says so and offers Refresh Menu Bar. It restarts only the menu bar.";
+"app.whatsNew.changed6" = "Ice 2 now needs macOS 27.3.1 or later. On an older macOS 27, use version 3.3.2.";
 "app.system.inputMenu" = "Input Menu";
 "app.system.screenSharing" = "Screen Sharing";
 "app.general.language" = "Language";

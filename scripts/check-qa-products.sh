@@ -18,7 +18,7 @@ release_version=$(plutil -extract CFBundleShortVersionString raw -o - ".build/qa
 
 expect_value "Debug identifier" "$debug_id" com.dragonapp.ice.debug
 expect_value "Release identifier" "$release_id" com.dragonapp.ice
-expect_value "Minimum macOS" "$minimum" 27.0
+expect_value "Minimum macOS" "$minimum" 27.3.1
 expect_value "Release feed" "$feed" https://raw.githubusercontent.com/teddychan/ice-2-macos/main/docs/ice-2/appcast.xml
 expect_value "Release version" "$release_version" "$version"
 

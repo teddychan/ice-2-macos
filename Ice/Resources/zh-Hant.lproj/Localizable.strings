@@ -46,6 +46,10 @@
 "app.whatsNew.added3" = "在設定的「一般」中拖移圖示，選單列的順序也會跟著改變。這需要你選擇第二個檔案夾，只需一次。你也可以使用鍵盤和旁白移動圖示。按住 Command 鍵在選單列中拖移圖示，也會更改你的設定檔。";
 "app.whatsNew.changed1" = "Ice 2 現在使用「系統設定」▸「選單列」中的開關隱藏圖示，因此只有你選擇的圖示會消失。若要隱藏 App，請在設定的「一般」中選擇一個檔案夾，只需一次。";
 "app.whatsNew.changed2" = "如果 Ice 2 當機或被強制結束，已隱藏的圖示會保持隱藏。重新打開 Ice 2，這些圖示便會在你結束它時恢復。回到舊版本之前，請先打開此版本，選擇「預設」設定檔，然後結束。";
+"app.whatsNew.changed3" = "Ice 2 所需的權限在 macOS 中現在名為「覆蓋系統與App防護」。如果缺少此權限，設定中的「權限」會顯示步驟。Ice 2 需要針對所有 App 的權限。";
+"app.whatsNew.changed4" = "Ice 2 不能再隱藏「天氣」、Spotlight、輸入法選單、「電池」和「鍵盤亮度」。你對它們的選擇會保留，你也可以自行在「系統設定」▸「選單列」中關閉它們。";
+"app.whatsNew.changed5" = "如果選單列不再跟隨你的更改，設定中的「一般」會說明這一點，並提供「重新整理選單列」。只會重新啟動選單列。";
+"app.whatsNew.changed6" = "Ice 2 現在需要 macOS 27.3.1 或以上版本。在較舊的 macOS 27 上，請使用版本 3.3.2。";
 "app.system.inputMenu" = "輸入法選單";
 "app.system.screenSharing" = "螢幕共享";
 "app.general.language" = "語言";
@@ -131,7 +135,7 @@
 "app.order.offer.title" = "同時更改選單列中的順序";
 "app.order.offer.detail" = "沒有這一步也能隱藏。macOS 將順序儲存在一個檔案夾中，Ice 2 需要你的允許才能更改。在此之前，你的順序只在 Ice Bar 中有效。";
 "app.order.sheet.title" = "更改順序";
-"app.order.sheet.detail" = "每次你在這裡更改順序或開啟設定檔時，圖示都會依這個順序排列。為此請選擇第二個檔案夾。";
+"app.order.sheet.detail" = "每次你在這裡更改順序或啟用設定檔時，圖示都會依這個順序排列。為此請選擇第二個檔案夾。";
 "app.order.sheet.wholeMac" = "這是整台 Mac 的順序。結束或刪除 Ice 2 後仍會保留。";
 "app.order.sheet.goBack" = "你可以還原：Ice 2 會保留一份現在順序的副本。";
 "app.order.didNotMove.rightOf" = "macOS 沒有移動這個圖示。它在選單列中仍在 %@ 的右邊。";

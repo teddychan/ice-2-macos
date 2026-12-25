@@ -19,7 +19,7 @@
 "app.uninstall.item.caches" = "Caches et fichiers de prise en charge";
 "app.settings.windowTitle" = "Réglages de %@";
 "app.general.startup" = "Démarrage";
-"app.whatsNew.summary" = "Masquez des icônes avec les réglages de macOS, choisissez l’ordre de la barre des menus et enregistrez vos choix sous forme de profils.";
+"app.whatsNew.summary" = "Masquez des icônes avec les interrupteurs de macOS, choisissez l’ordre de la barre des menus et enregistrez vos choix sous forme de profils.";
 "app.menuBar.needsAccessibility" = "Ice 2 a besoin de l’autorisation « %@ » pour masquer des éléments de la barre des menus. Tout reste affiché tant que vous ne l’accordez pas.";
 "app.general.items" = "Éléments de la barre des menus";
 "app.general.items.show" = "Afficher";
@@ -46,6 +46,10 @@
 "app.whatsNew.added3" = "Faites glisser les icônes dans les Réglages, sous Général, et la barre des menus suit. Il faut pour cela choisir un second dossier, une seule fois. Vous pouvez aussi déplacer les icônes au clavier et avec VoiceOver. Une icône déplacée dans la barre des menus avec la touche Commande change aussi votre profil.";
 "app.whatsNew.changed1" = "Ice 2 masque désormais les icônes avec les interrupteurs de Réglages Système ▸ Barre des menus : seules les icônes que vous choisissez disparaissent. Pour masquer des apps, ouvrez Général dans les Réglages et choisissez un dossier, une seule fois.";
 "app.whatsNew.changed2" = "Si Ice 2 plante ou si vous forcez sa fermeture, les icônes masquées le restent. Rouvrez-le : elles reviendront quand vous le quitterez. Avant de revenir à une ancienne version, ouvrez celle-ci, choisissez le profil « Par défaut », puis quittez.";
+"app.whatsNew.changed3" = "macOS appelle désormais « Ignorer les protections du système et des apps » l’autorisation dont Ice 2 a besoin. Si elle manque, Autorisations, dans les Réglages, montre les étapes. Ice 2 en a besoin pour toutes les apps.";
+"app.whatsNew.changed4" = "Ice 2 ne peut plus masquer Météo, Spotlight, le menu de saisie, Batterie ni Luminosité du clavier. Vos choix pour ces éléments sont conservés, et vous pouvez les désactiver vous-même dans Réglages Système ▸ Barre des menus.";
+"app.whatsNew.changed5" = "Si la barre des menus ne suit plus vos modifications, Général, dans les Réglages, le signale et propose « Actualiser la barre des menus ». Seule la barre des menus redémarre.";
+"app.whatsNew.changed6" = "Ice 2 nécessite désormais macOS 27.3.1 ou une version ultérieure. Sur un macOS 27 plus ancien, utilisez la version 3.3.2.";
 "app.system.inputMenu" = "Menu de saisie";
 "app.system.screenSharing" = "Partage d’écran";
 "app.general.language" = "Langue";

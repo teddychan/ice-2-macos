@@ -7,7 +7,8 @@ import Foundation
 import Testing
 @testable import Ice_2
 
-/// 3.x must only ever be offered to macOS 27: the shipped app's `LSMinimumSystemVersion` comes
+/// 3.4.0 and later must only be offered to macOS 27.3.1 and later, the oldest version its hiding was
+/// tried on. The shipped app's `LSMinimumSystemVersion` comes
 /// from `ICE_MINIMUM_SYSTEM_VERSION`, and Sparkle copies it into the appcast. Debug says 26.0 only
 /// so these tests can host on CI's macOS 26 runners, so the Release value is checked in the
 /// project file itself rather than in the (Debug) test host.
@@ -17,12 +18,12 @@ struct MinimumSystemVersionTests {
         return try String(contentsOf: root.appending(path: "Ice.xcodeproj/project.pbxproj"), encoding: .utf8)
     }
 
-    @Test func releaseRequiresMacOS27() throws {
+    @Test func theReleaseRequiresTheOldestTriedMacOS() throws {
         let project = try projectFile()
         let release = project.components(separatedBy: "/* Release */ = {").dropFirst()
             .filter { $0.contains("PRODUCT_BUNDLE_IDENTIFIER = com.dragonapp.ice;") }
         #expect(release.count == 1, "exactly one Release configuration builds the shipped app")
-        #expect(release.first?.contains("ICE_MINIMUM_SYSTEM_VERSION = 27.0;") == true)
+        #expect(release.first?.contains("ICE_MINIMUM_SYSTEM_VERSION = 27.3.1;") == true)
         #expect(release.first?.contains("PRODUCT_NAME = \"Ice 2\";") == true)
     }
 
@@ -116,7 +117,9 @@ struct ReleaseMetadataTests {
         #expect(version.wholeMatch(of: #/[0-9]+\.[0-9]+\.[0-9]+/#) != nil)
         let allowed = try allowedFeedVersions(in: changelog())
         #expect(allowed.contains(version))
-        #expect(try field("minimumSystemVersion") == "27.0")
+        // The feed still names 3.3.2 or older until the release of 3.4.0 replaces it.
+        let isBefore340 = version.compare("3.4.0", options: .numeric) == .orderedAscending
+        #expect(try field("minimumSystemVersion") == (isBefore340 ? "27.0" : "27.3.1"))
         let build = try field("version")
         #expect((Int(build) ?? 0) > 0)
         let enclosure = try #require(item.elements(forName: "enclosure").first)

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built from `Ice.xcodeproj` on the shared DragonKit package. Version 3 is a rewrite for macOS 27 and later; the design is `docs/superpowers/specs/2026-11-07-ice-2-v3-design.md`.
+Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built from `Ice.xcodeproj` on the shared DragonKit package. Version 3 is a rewrite for macOS 27, and since 3.4.0 it needs 27.3.1; the design is `docs/superpowers/specs/2026-11-07-ice-2-v3-design.md`.
 
 ## Project rules
 

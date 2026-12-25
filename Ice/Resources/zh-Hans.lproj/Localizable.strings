@@ -46,6 +46,10 @@
 "app.whatsNew.added3" = "在设置的“通用”中拖移图标，菜单栏的顺序也会随之改变。这需要你选取第二个文件夹，只需一次。你也可以使用键盘和旁白移动图标。按住 Command 键在菜单栏中拖移图标，也会更改你的配置。";
 "app.whatsNew.changed1" = "Ice 2 现在使用“系统设置”▸“菜单栏”中的开关隐藏图标，因此只有你选择的图标会消失。若要隐藏 App，请在设置的“通用”中选取一个文件夹，只需一次。";
 "app.whatsNew.changed2" = "如果 Ice 2 崩溃或被强制退出，已隐藏的图标会保持隐藏。重新打开 Ice 2，这些图标便会在你退出它时恢复。回到旧版本之前，请先打开此版本，选择“默认”配置，然后退出。";
+"app.whatsNew.changed3" = "Ice 2 所需的权限在 macOS 中现在名为“系统与App保护覆盖”。如果缺少此权限，设置中的“权限”会显示步骤。Ice 2 需要针对所有 App 的权限。";
+"app.whatsNew.changed4" = "Ice 2 不能再隐藏“天气”、“聚焦”、输入法菜单、“电池”和“键盘亮度”。你对它们的选择会保留，你也可以自行在“系统设置”▸“菜单栏”中关闭它们。";
+"app.whatsNew.changed5" = "如果菜单栏不再跟随你的更改，设置中的“通用”会说明这一点，并提供“刷新菜单栏”。只会重新启动菜单栏。";
+"app.whatsNew.changed6" = "Ice 2 现在需要 macOS 27.3.1 或更高版本。在较早的 macOS 27 上，请使用版本 3.3.2。";
 "app.system.inputMenu" = "输入法菜单";
 "app.system.screenSharing" = "屏幕共享";
 "app.general.language" = "语言";
@@ -131,7 +135,7 @@
 "app.order.offer.title" = "同时更改菜单栏中的顺序";
 "app.order.offer.detail" = "没有这一步也能隐藏。macOS 将顺序保存在一个文件夹中，Ice 2 需要你的允许才能更改。在此之前，你的顺序只在 Ice Bar 中有效。";
 "app.order.sheet.title" = "更改顺序";
-"app.order.sheet.detail" = "每次你在这里更改顺序或打开配置时，图标都会按这个顺序排列。为此请选取第二个文件夹。";
+"app.order.sheet.detail" = "每次你在这里更改顺序或启用配置时，图标都会按这个顺序排列。为此请选取第二个文件夹。";
 "app.order.sheet.wholeMac" = "这是整台 Mac 的顺序。退出或删除 Ice 2 后仍会保留。";
 "app.order.sheet.goBack" = "你可以还原：Ice 2 会保留一份现在顺序的副本。";
 "app.order.didNotMove.rightOf" = "macOS 没有移动这个图标。它在菜单栏中仍在 %@ 的右边。";

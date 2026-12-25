@@ -33,10 +33,9 @@ open Ice 2 and quit it before you remove it.
 
 Look at the top of **Settings ▸ General**. It says what is missing:
 
-- **Permission to control other apps.** On macOS 27.3 and later, open **System Settings ▸ Privacy &
+- **Permission to control other apps.** Open **System Settings ▸ Privacy &
   Security ▸ System & App Protection Override**, click **+**, choose Ice 2 and then **Override System
-  Protections**. macOS doesn't add Ice 2 to that list by itself. **Choose Apps** isn't enough. On macOS
-  27.0 to 27.2 the page is **Device Control and Data Access**.
+  Protections**. macOS doesn't add Ice 2 to that list by itself. **Choose Apps** isn't enough.
 - **A folder.** macOS keeps a switch for each app in one folder. Click **Allow…**, then **Continue**.
   A window opens with that folder already chosen; click **Allow**. Until then app icons stay in the
   menu bar. macOS items such as Wi-Fi can be hidden without it.

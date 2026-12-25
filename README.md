@@ -28,12 +28,12 @@ under the Ice icon. Click an item there to open its menu.
 
 ## Requirements
 
-- macOS 27 or later. Ice 2 2.17 remains the release for macOS 26, on the
-  [releases page](https://github.com/teddychan/ice-2-macos/releases).
+- macOS 27.3.1 or later. On macOS 27.0 to 27.3, use
+  [Ice 2 3.3.2](https://github.com/teddychan/ice-2-macos/releases/tag/v3.3.2). Ice 2 2.17 remains the
+  release for macOS 26, on the [releases page](https://github.com/teddychan/ice-2-macos/releases).
 - An Apple Silicon Mac.
-- Permission to control other apps, which System Settings calls **System & App Protection Override** on
-  macOS 27.3 and later, **Device Control and Data Access** on 27.0 to 27.2. Ice 2 uses it to find menu bar items and to open an item's menu
-  from the Ice Bar. Until it is granted, nothing is hidden.
+- Permission to control other apps, which System Settings calls **System & App Protection Override**.
+  Ice 2 uses it to find menu bar items and to open an item's menu from the Ice Bar. Until it is granted, nothing is hidden.
 - To hide apps, one folder that you choose once. To change the order of the menu bar, a second
   folder. See [The two folders](#the-two-folders). Ice 2 doesn't need Full Disk Access.
 
@@ -146,7 +146,7 @@ Before it first changes the order, Ice 2 saves the order you had. **Put Back…*
 
 ## Troubleshooting
 
-If nothing hides, check that **Settings ▸ Permissions** says Granted. On macOS 27.3 and later, click
+If nothing hides, check that **Settings ▸ Permissions** says Granted. If not, click
 **Open System Settings** there, then **+**, choose Ice 2 and **Override System Protections**. The page
 is **System Settings ▸ Privacy & Security ▸ System & App Protection Override**. **Choose Apps** isn't
 enough, because Ice 2 reads the icon of every app. Settings ▸ General says when hiding is off and why. If it asks for a folder, click **Allow…**, **Continue** and **Allow**.
@@ -168,10 +168,14 @@ switch on each app and item you want to see.
 4. Quit Ice 2 from the Ice icon's right-click menu. Your icons come back.
 5. Install the older version.
 
-### Why does Ice 2 3.0 require macOS 27?
+### Why does Ice 2 require macOS 27.3.1?
+
+Since 3.4.0, Ice 2 hides icons with the switches macOS has for its menu bar. macOS 27.3.1 is the
+oldest version this was tried on. On an older macOS 27, Ice 2 3.3.2 stays installed and isn't offered
+the update.
 
 macOS 27 draws every menu bar item into one system window, which broke the way earlier
-versions found and moved items. Ice 2 3.0 is built for the new menu bar. Ice 2 2.17 keeps
+versions found and moved items. Ice 2 3.0 and later are built for the new menu bar. Ice 2 2.17 keeps
 working on macOS 26 and is on the
 [releases page](https://github.com/teddychan/ice-2-macos/releases).
 

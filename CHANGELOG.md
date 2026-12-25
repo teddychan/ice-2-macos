@@ -5,6 +5,9 @@
 Ice 2 now hides icons with the switches macOS has under System Settings ▸ Menu Bar. You can set the
 order of the menu bar itself, and keep several sets of choices as profiles.
 
+**It needs macOS 27.3.1 or later,** the oldest version it was tried on. On macOS 27.0 to 27.3, Ice 2
+3.3.2 stays installed and doesn't offer this update.
+
 **One new step to hide apps.** Your choices stay as they were, but app icons show until you choose one
 folder. Open Settings ▸ General, click Allow…, then Continue. In the window that opens the folder is
 already chosen, so click Allow. macOS items such as Wi-Fi are hidden without it.
@@ -52,12 +55,13 @@ only the choices of the profile that was on.
   the others “Turned off in System Settings.” and offers Turn On.
 - **All icons of an app share one choice,** as they do in System Settings. If they had different
   choices, Show wins over Hide, and Hide wins over Invisible, until you choose again.
-- **Weather, Spotlight and the Input Menu can no longer be hidden with Ice 2.** macOS doesn't let
-  another app turn them off this way. Your choice is kept, and you can turn them off yourself under
+- **Weather, Spotlight, the Input Menu, Battery and Keyboard Brightness can no longer be hidden with
+  Ice 2.** The first three ignore their switch when another app turns it, and Ice 2 doesn't know the
+  switches of the other two. Your choice is kept, and you can turn them off yourself under
   System Settings ▸ Menu Bar.
 - **Settings says when an icon can't be hidden** because macOS has no switch for it, when a hidden
   icon is showing again, and when macOS's menu bar has stopped following. Refresh Menu Bar fixes that.
-- **Settings ▸ Permissions explains the new permission page of macOS 27.3.** macOS now calls it System &
+- **Settings ▸ Permissions explains the new permission page of macOS.** macOS now calls it System &
   App Protection Override and no longer lists Ice 2 there by itself. Settings opens the page and shows
   the steps. Granted now means access to all apps, which Ice 2 needs.
 - **Uninstalling turns your icons back on first.** If that fails, Ice 2 stops before it deletes
