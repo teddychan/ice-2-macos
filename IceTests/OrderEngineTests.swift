@@ -158,6 +158,91 @@ import Testing
         #expect(order.unmatched == ["bundle:com.x"] && order.state == .idle)
     }
 
+    // MARK: Icons that can't be moved
+
+    private func ids(_ letters: String) -> [String] { letters.map { "bundle:com.\($0)" } }
+
+    /// x and y have numbers macOS uses, under names Ice 2 can't be sure of. Entries of apps that are
+    /// gone stand far left.
+    private func placeUnmovable(_ letters: String) {
+        var numbers: [String: Any] = ["module:Clock": 0, "status:com.gone::Item-0": 2000, "status:com.old::Item-0": 435]
+        for (index, letter) in letters.enumerated() { numbers["status:com.\(letter)::Item-0"] = 500 - index * 50 }
+        table = numbers
+        bar = ids(letters)
+        unnamed = ["com.x", "com.y"]
+    }
+
+    /// Fault 1 of the screen test: Move Right on an icon sent its neighbour past x and y.
+    @Test(arguments: [("xyab", "xyba"), ("axyb", "bxya"), ("xab", "axb"), ("abx", "axb"), ("axb", "abx"), ("abxc", "acbx"), ("xayb", "axyb"), ("xayb", "xyab")])
+    func anIconStandsWhereItWasPutAmongThoseThatCannotMove(before: String, after: String) async {
+        placeUnmovable(before)
+        let order = order()
+        order.observe(realOrder: bar, wanted: ids(before), isFull: false)
+        #expect(!order.unmatched.isEmpty)
+        await apply(order, ids(after))
+        #expect(bar == ids(after))
+        #expect(order.state == .idle && writes == 1)
+    }
+
+    /// Nobody can tell which number is between x and y. The icon stays, and says so.
+    @Test func anIconIsNeverPutOnTheWrongSideOfOneThatCannotMove() async {
+        placeUnmovable("xyab")
+        let order = order()
+        order.observe(realOrder: bar, wanted: ids("xyab"), isFull: false)
+        await apply(order, ids("xayb"))
+        #expect(bar == ids("xyab") && writes == 0)
+        #expect(order.state == .didNotMove(["bundle:com.a": "bundle:com.y"]))
+        order.observe(realOrder: bar, wanted: ids("xayb"), isFull: false)
+        #expect(order.state == .didNotMove(["bundle:com.a": "bundle:com.y"]), "it keeps its mark")
+    }
+
+    @Test func anIconOnTheWrongSideOfOneThatCannotMoveIsSaid() {
+        placeUnmovable("bxya")
+        let order = order()
+        order.observe(realOrder: bar, wanted: ids("xyba"), isFull: false)
+        #expect(order.differing == ["bundle:com.b"])
+        // x and y stand the other way round than in the profile. Nobody can change that, so the
+        // strips show it as it is.
+        placeUnmovable("xyab")
+        order.observe(realOrder: bar, wanted: ids("yxab"), isFull: false)
+        #expect(order.differing.isEmpty)
+        #expect(order.shownOrder(of: ids("yxab")) == ids("xyab"))
+    }
+
+    /// Any menu bar and any wish: either it is so afterwards, or some icon is said to stand elsewhere.
+    @Test func noDifferenceIsEverSilent() async {
+        var random = Seeded(state: 1649)
+        for _ in 0..<400 {
+            let letters = Array("abcdxy").shuffled(using: &random).prefix(Int.random(in: 2...6, using: &random))
+            placeUnmovable(String(letters))
+            writes = 0
+            let order = order()
+            order.observe(realOrder: bar, wanted: ids(String(letters)), isFull: false)
+            let wish = ids(String(letters.shuffled(using: &random)))
+            let before = bar!
+            await apply(order, wish)
+            let shown = order.shownOrder(of: wish)
+            if bar == shown {
+                #expect(order.state == .idle)
+            } else if case let .didNotMove(icons) = order.state {
+                #expect(!icons.isEmpty && !icons.keys.contains { order.unmatched.contains($0) })
+            } else {
+                Issue.record("\(before) to \(wish) gave \(bar!) without a word")
+            }
+            order.observe(realOrder: bar, wanted: wish, isFull: false)
+            #expect((bar == shown) == (order.state == .idle && order.differing.isEmpty))
+            #expect(order.unmatched.isSubset(of: ["bundle:com.x", "bundle:com.y"]))
+        }
+    }
+
+    private struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return state ^ (state >> 29)
+        }
+    }
+
     // MARK: Not now
 
     @Test func anOpenItemMakesTheOrderWait() async {

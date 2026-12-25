@@ -61,6 +61,13 @@ final class StripsSourceTests {
         #expect(content.items(in: .shown).map(\.id) == [wifi.id, ice, notes.id, chat.id])
     }
 
+    /// Nobody can change how two icons stand that Ice 2 can't move, so the strip shows it as it is.
+    @Test func iconsThatCannotMoveStandAsInTheMenuBar() {
+        let order = StripsOrder(isAllowed: true, realOrder: [wifi.id, chat.id, ice, notes.id], unmatched: [notes.id, wifi.id])
+        let content = model().generalStrips(order: order)
+        #expect(content.items(in: .shown).map(\.id) == [wifi.id, chat.id, notes.id, ice])
+    }
+
     @Test func anIconThatDidNotMoveNamesItsNeighbour() {
         let order = StripsOrder(isAllowed: true, didNotMove: [notes.id: ice, chat.id: nil])
         let content = model().generalStrips(order: order)

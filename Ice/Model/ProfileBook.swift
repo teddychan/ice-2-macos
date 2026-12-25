@@ -518,12 +518,17 @@ extension ProfileSet: Codable {
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        /// The stored ids that name something Ice can hide.
-        func ids(_ key: CodingKeys) -> [String] {
+        /// The stored ids that name something Ice can hide, or `other`.
+        func ids(_ key: CodingKeys, or other: String? = nil) -> [String] {
             let stored = (try? container.decode([Readable<String>].self, forKey: key)) ?? []
-            return stored.compactMap(\.value).filter { MenuBarItem(id: $0, name: "") != nil }
+            return stored.compactMap(\.value).filter { $0 == other || MenuBarItem(id: $0, name: "") != nil }
         }
-        self.init(hidden: Set(ids(.hidden)), invisible: Set(ids(.invisible)), order: Self.withoutRepeats(ids(.order)))
+        // The Ice icon has a place among the others, and no choice.
+        self.init(
+            hidden: Set(ids(.hidden)),
+            invisible: Set(ids(.invisible)),
+            order: Self.withoutRepeats(ids(.order, or: SettingsModel.iceIconID))
+        )
     }
 
     func encode(to encoder: any Encoder) throws {

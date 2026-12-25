@@ -1125,6 +1125,56 @@ struct MenuBarControllerOrderTests {
         #expect(bench.mac.writes == writes)
     }
 
+    /// Fault 2 of the screen test: the strip had the Ice icon at the right end after a relaunch, and
+    /// nothing said so.
+    @Test func afterARelaunchTheIceIconStandsWhereTheMenuBarHasIt() async {
+        let ice = MenuBarAgentClient.iceIconID
+        let bench = bench()
+        defer { bench.end() }
+        bench.mac.allowOrder([Self.bundles[0], Constants.bundleIdentifier, Self.bundles[1], Self.bundles[2]])
+        await bench.start()
+        let real = [Self.ids[0], ice, Self.ids[1], Self.ids[2]]
+        #expect(bench.model.stripIDs(in: bench.model.book.active) == real)
+        bench.controller.quit()
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: UserDefaults(suiteName: bench.suite)!)
+        #expect(model.book.profile(model.book.active)?.set.order == real, "as stored, before any look")
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { next.isIdleForTesting }
+        #expect(model.stripIDs(in: model.book.active) == real)
+        next.quit()
+    }
+
+    /// A profile stored by 1649 or without the order has no place for the Ice icon. The strip would
+    /// show it at the right end, so it joins where the menu bar has it.
+    @Test func anIceIconWithoutAPlaceJoinsWhereTheMenuBarHasIt() async throws {
+        let ice = MenuBarAgentClient.iceIconID
+        let bench = bench()
+        defer { bench.end() }
+        bench.mac.allowOrder([Self.bundles[0], Constants.bundleIdentifier, Self.bundles[1], Self.bundles[2]])
+        await bench.start()
+        bench.controller.quit()
+        let defaults = try #require(UserDefaults(suiteName: bench.suite))
+        let stored = try #require(defaults.data(forKey: ProfileStorage.Part.book.rawValue))
+        guard case var .book(book) = ProfileBook.read(stored), var set = book.profile(book.active)?.set else {
+            Issue.record("no book")
+            return
+        }
+        set.order.removeAll { $0 == ice }
+        book.replaceSet(of: book.active, with: set)
+        defaults.set(try book.encoded(), forKey: ProfileStorage.Part.book.rawValue)
+
+        let model = SettingsModel(suiteName: bench.suite, legacyDefaults: defaults)
+        #expect(model.stripIDs(in: model.book.active).last == ice)
+        let next = bench.mac.controller(model: model, client: bench.agent.client())
+        next.start()
+        await waitUntil { next.isIdleForTesting }
+        await next.refresh()
+        #expect(model.stripIDs(in: model.book.active) == [Self.ids[0], ice, Self.ids[1], Self.ids[2]])
+        #expect(!bench.mac.writes.contains("order"))
+        next.quit()
+    }
+
     /// O11.
     @Test func allowingTheOrderMovesNothingAndTakesOverTheRealOne() async {
         let bench = bench(allowed: false)

@@ -249,6 +249,15 @@ struct ProfileBookCodingTests {
         ))
     }
 
+    /// Fault 2 of the screen test: after a relaunch the strip had the Ice icon at the right end.
+    @Test func theIceIconKeepsItsPlaceInTheOrderAndIsNeverHidden() throws {
+        let ice = SettingsModel.iceIconID
+        let work = #"{"id":"work","name":"Work","set":{"hidden":["\#(ice)"],"invisible":["\#(ice)"],"order":["system:6","\#(ice)","system:1"]}}"#
+        let book = try read(stored(profiles: "\(Self.normalText),\(work)"))
+        #expect(book.profile("work")?.set == ProfileSet(order: ["system:6", ice, "system:1"]))
+        #expect(try read(String(decoding: book.encoded(), as: UTF8.self)) == book)
+    }
+
     /// A move is refused in an order that holds an id twice.
     @Test func ofAnIdStoredTwiceInAnOrderTheFirstCounts() throws {
         let order = ["system:6", "system:1", "system:6", "system:5", "system:1"]

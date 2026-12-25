@@ -799,13 +799,18 @@ final class MenuBarController {
             stillArriving > .zero ? lookAgain(after: stillArriving) : takeOver(real)
             return
         }
+        // Without a place in the profile the strip would show it at the right end.
+        let ice = MenuBarAgentClient.iceIconID
+        if real.contains(ice), !wantedOrder.contains(ice) {
+            model.takeOrder(OrderCheck.joining([ice], to: wantedOrder, real: real))
+        }
         if seenOrderIsOutdated {
             noteAfterWrite(real, seen: seen)
             return
         }
         let wanted = wantedOrder
         // An icon that never had a known place joins the profile where macOS put it (O10).
-        let new = real.filter { !seen.contains($0) && (wanted.contains($0) || $0 == MenuBarAgentClient.iceIconID) }
+        let new = real.filter { !seen.contains($0) && wanted.contains($0) }
         if !new.isEmpty {
             model.takeOrder(OrderMoves.applying(Set(new), to: wanted, real: real))
             seen = OrderCheck.joining(new, to: seen, real: real)

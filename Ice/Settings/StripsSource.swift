@@ -74,7 +74,9 @@ extension SettingsModel {
         let settings = settings.grouped(by: currentGroups())
         return strips(
             profile: book.active,
-            ids: stripIDs(in: book.active),
+            ids: OrderCheck.withFixed(
+                order.isAllowed ? order.unmatched : [], in: stripIDs(in: book.active), real: order.realOrder
+            ),
             rows: listedItems,
             order: order,
             notice: notice,

@@ -37,6 +37,11 @@ Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built f
   left out. Taking a move over never writes macOS's file.
 - It isn't proven that macOS updates its order table at a Command-drag. After one, the table places no
   folded icon until it has agreed with what is seen (`MenuBarOrder.unconfirmed(_:visible:folded:)`).
+- An icon without a certain name in macOS's table (often a build signed for development, which macOS
+  lists under its display name) can't be moved. It counts all the same: orders are planned around it by
+  the menu bar and never by guessed numbers, and the strips are compared with the menu bar including it.
+- What the strips show and what `MenuBarOrder.observe` compares must be the same order
+  (`shownOrder(of:)`), or a difference goes unsaid. That includes the Ice icon.
 - An icon behind the overflow button has a known place only when macOS's numbers tell it for certain
   (`MenuBarOrder.places(of:leftOf:)`). Otherwise leave it where the profile has it.
 - On macOS 27.3 `AXIsProcessTrusted()` is also true when the user allowed only some apps. Ask

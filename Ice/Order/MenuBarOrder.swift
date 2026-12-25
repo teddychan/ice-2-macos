@@ -214,7 +214,7 @@ import Observation
         action += 1
         let mine = action
         let wanted = OrderCheck.unique(order).filter(shown.contains)
-        let changed = await write(wanted, as: mine)
+        let changed = await write(wanted, arriving: arriving, as: mine)
         thenSwitchOn()
         guard let changed, mine == action else {
             return
@@ -226,7 +226,7 @@ import Observation
     }
 
     /// The items that got new numbers; nil when no order may be written now.
-    private func write(_ wanted: [String], as mine: Int) async -> Set<String>? {
+    private func write(_ wanted: [String], arriving: Set<String>, as mine: Int) async -> Set<String>? {
         guard !isPuttingBack else {
             return nil
         }
@@ -266,10 +266,10 @@ import Observation
             return found == .idle ? [] : endWithoutCheck()
         }
         match(Set(wanted), in: agreed)
-        var plan = plan(wanted, in: agreed)
+        var plan = plan(wanted, in: agreed, arriving: arriving)
         if plan.numbers.isEmpty, !failed.isEmpty {
             // For icons that stand wrong although their numbers are right already: they get other numbers in the same order.
-            plan = self.plan(wanted, in: agreed, renewing: failed)
+            plan = self.plan(wanted, in: agreed, arriving: arriving, renewing: failed)
         }
         guard !plan.numbers.isEmpty, saveCopy(of: agreed) else {
             return []
@@ -280,7 +280,7 @@ import Observation
             return endWithoutCheck()
         }
         if !table.isSame(as: agreed) {
-            plan = self.plan(wanted, in: table)
+            plan = self.plan(wanted, in: table, arriving: arriving)
             guard !plan.numbers.isEmpty else {
                 return []
             }
@@ -315,13 +315,49 @@ import Observation
     }
 
     private func plan(
-        _ wanted: [String], in table: OrderTable, renewing: Set<String> = []
+        _ wanted: [String], in table: OrderTable, arriving: Set<String>, renewing: Set<String> = []
     ) -> (numbers: [String: Double], items: Set<String>) {
+        let wanted = shownOrder(of: wanted)
         let groups = wanted.map { names(of: $0, in: table) }
-        let again = zip(wanted, groups).filter { renewing.contains($0.0) }.flatMap(\.1)
-        let numbers = OrderPlan.changes(in: table, groups: groups, renewing: Set(again)) ?? [:]
+        let fixed = unmatched.intersection(realOrder)
+        let walls = Set(wanted.indices.filter { fixed.contains(wanted[$0]) })
+        func numbers(renewing: Set<String>, without left: Set<String> = []) -> [String: Double]? {
+            let used = zip(wanted, groups).map { left.contains($0) ? [] : $1 }
+            let again = zip(wanted, used).filter { renewing.contains($0.0) }.flatMap(\.1)
+            return OrderPlan.changes(in: table, groups: used, renewing: Set(again), walls: walls)
+        }
+        // The numbers don't tell on which side of a wall an icon stands. The menu bar does.
+        let crossing = walls.isEmpty ? [] : placedBeside(walls, in: wanted, arriving: arriving)
+        let numbers = numbers(renewing: renewing.union(crossing)) ?? {
+            // One of them has no certain place, and stays where it is. The others get theirs.
+            var left = Set(crossing)
+            for id in crossing where numbers(renewing: renewing.union(crossing).subtracting(left).union([id]), without: left.subtracting([id])) != nil {
+                left.remove(id)
+            }
+            return numbers(renewing: renewing.union(crossing).subtracting(left), without: left) ?? [:]
+        }()
         let items = zip(wanted, groups).filter { $0.1.contains { numbers[$0] != nil } }.map(\.0)
         return (numbers, Set(items))
+    }
+
+    /// The icons on the wrong side of a wall, and those that arrive next to one, in the wanted order.
+    private func placedBeside(_ walls: Set<Int>, in wanted: [String], arriving: Set<String>) -> [String] {
+        let wrong = misplaced(wanted: wanted, suspects: marked)
+        let real = Set(realOrder)
+        let steady = wanted.indices.filter { !walls.contains($0) && real.contains(wanted[$0]) && !wrong.contains(wanted[$0]) }
+        return wanted.indices.filter { index in
+            guard arriving.contains(wanted[index]), !real.contains(wanted[index]) else {
+                return wrong.contains(wanted[index])
+            }
+            let left = steady.last { $0 < index } ?? -1, right = steady.first { $0 > index } ?? wanted.count
+            return walls.contains { left < $0 && $0 < right }
+        }.map { wanted[$0] }
+    }
+
+    /// The icons that stand elsewhere in the menu bar than in `wanted`, so that one of them has to
+    /// move. Never one Ice 2 can't move.
+    private func misplaced(wanted: [String], suspects: Set<String>) -> Set<String> {
+        OrderCheck.misplaced(real: realOrder, wanted: shownOrder(of: wanted), suspects: suspects, fixed: unmatched)
     }
 
     /// Looks at the menu bar for up to 2 seconds and reports what is there.
@@ -337,7 +373,7 @@ import Observation
             let isLast = now().timeIntervalSince(start) >= 2
             if let real {
                 show(real)
-                let wrong = OrderCheck.misplaced(real: real, wanted: wanted.filter { !unmatched.contains($0) }, suspects: changed)
+                let wrong = misplaced(wanted: wanted, suspects: changed)
                 if wrong.isEmpty, isLast || arriving.isSubset(of: real) {
                     set(iceIconIsOn ? .idle : .iceIconOff)
                     return
@@ -444,6 +480,12 @@ import Observation
     /// or Ice 2 can't.
     var heldBack: Set<String> { marked.union(unmatched) }
 
+    /// `wanted` as it can be (see ``OrderCheck/withFixed(_:in:real:)``). The strips show it like this,
+    /// and the menu bar is compared with this, so that no difference goes unsaid.
+    func shownOrder(of wanted: [String]) -> [String] {
+        OrderCheck.withFixed(unmatched, in: wanted, real: realOrder)
+    }
+
     /// Those of `folded`, icons whose places can't be seen, whose place macOS's numbers tell, from
     /// left to right. They stand left of `visible`, which is in the order seen.
     ///
@@ -528,7 +570,7 @@ import Observation
         if !ids.isSubset(of: matchedFor) || (!unmatched.isEmpty && old != realOrder), let table = OrderTable(store.read(.order)) {
             match(ids, in: table)
         }
-        let wrong = OrderCheck.misplaced(real: real, wanted: wanted.filter { !unmatched.contains($0) }, suspects: marked)
+        let wrong = misplaced(wanted: wanted, suspects: marked)
         // In a bar that is too full only icons with a known place are in `real`, and nothing has a mark.
         differ(isPending ? [] : isFull ? wrong : wrong.subtracting(marked))
         guard !isFull else {

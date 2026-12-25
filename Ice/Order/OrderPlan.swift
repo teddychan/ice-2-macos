@@ -14,8 +14,12 @@ enum OrderPlan {
     private static let step = 32.0
 
     /// `groups` are the names of each item, items and names from left to right. Names in `renewing`
-    /// get a new number even if theirs is right. Nil when no such numbers exist.
-    static func changes(in table: OrderTable, groups: [[String]], renewing: Set<String> = []) -> [String: Double]? {
+    /// get a new number even if theirs is right. `walls` are the empty groups of icons that are in the
+    /// menu bar and can't be moved. Their numbers aren't known, so next to one only the place right
+    /// beside a known icon is certain. Nil when no such numbers exist.
+    static func changes(
+        in table: OrderTable, groups: [[String]], renewing: Set<String> = [], walls: Set<Int> = []
+    ) -> [String: Double]? {
         var names: [(name: String, group: Int, number: Double)] = []
         for (group, members) in groups.enumerated() {
             for name in members {
@@ -44,6 +48,21 @@ enum OrderPlan {
             }
             // New places are left of the clock and Control Center.
             let low = right < names.count ? names[right].number : rightEnd.last { $0 < high ?? .infinity } ?? 0
+            let start = left < 0 ? -1 : names[left].group, end = right < names.count ? names[right].group : groups.count
+            let between = walls.filter { start < $0 && $0 < end }
+            if let first = between.min(), let last = between.max() {
+                let run = names[(left + 1)..<right]
+                let before = run.count { $0.group < first }, after = run.count { $0.group > last }
+                guard
+                    before + after == count,
+                    let numbers = before == 0 ? [] : room.numbers(before, above: low, below: high, side: .left),
+                    let others = after == 0 ? [] : room.numbers(after, above: low, below: high, side: .right),
+                    numbers.last ?? .infinity > others.first ?? -1
+                else {
+                    return nil
+                }
+                return numbers + others
+            }
             let side: Room.Side = if left >= 0, names[left].group == names[left + 1].group {
                 .left
             } else if right < names.count, names[right].group == names[right - 1].group {

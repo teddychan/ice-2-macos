@@ -14,8 +14,11 @@ enum OrderCheck {
     }
 
     /// The icons that stand wrong: as few as possible, and rather one of `suspects` than another.
-    /// Only ids in both lists count.
-    static func misplaced(real: [String], wanted: [String], suspects: Set<String> = []) -> Set<String> {
+    /// Only ids in both lists count. One of `fixed`, which nobody can move, is never the wrong one: they
+    /// must stand in the same order in both lists (see ``withFixed(_:in:real:)``).
+    static func misplaced(
+        real: [String], wanted: [String], suspects: Set<String> = [], fixed: Set<String> = []
+    ) -> Set<String> {
         let real = unique(real), wanted = unique(wanted)
         let places = Dictionary(uniqueKeysWithValues: real.enumerated().map { ($1, $0) })
         let both = wanted.filter { places[$0] != nil }
@@ -26,7 +29,9 @@ enum OrderCheck {
         var best: [(weight: Int, previous: Int?)] = []
         for (index, id) in both.enumerated() {
             let before = (0..<index).filter { places[both[$0]]! < places[id]! }.max { best[$0].weight < best[$1].weight }
-            let own = both.count + 1 + (suspects.contains(id) ? 0 : 1)
+            // A fixed one outweighs all others together.
+            let own = fixed.contains(id)
+                ? (both.count + 2) * (both.count + 2) : both.count + 1 + (suspects.contains(id) ? 0 : 1)
             best.append(((before.map { best[$0].weight } ?? 0) + own, before))
         }
         var wrong = Set(both)
@@ -53,6 +58,12 @@ enum OrderCheck {
         var next = unique(real).filter(known.contains).makeIterator()
         let moving = Set(real)
         return order.map { moving.contains($0) ? next.next() ?? $0 : $0 }
+    }
+
+    /// `order` as it can be: the icons Ice 2 can't move stand among each other as in the menu bar.
+    /// All others keep their places.
+    static func withFixed(_ fixed: Set<String>, in order: [String], real: [String]) -> [String] {
+        takingOver(order, real: real.filter(fixed.contains))
     }
 
     /// O10: each new icon joins behind the nearest icon left of it, or before the nearest one right of it.
