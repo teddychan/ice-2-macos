@@ -128,12 +128,8 @@ extension IceSettings {
         let unordered = switchedOff.subtracting(order).sorted()
         // A helper of an added app is listed as that app, never as a row of its own.
         let helpers = Set(owners.keys.map { "bundle:\($0)" })
-        let places = Set(order)
-        var listed = Set<String>()
-        return (order + unordered).compactMap { place in
-            let id = groups.row(of: place)
-            // A row stands at its own app's place, and at its helper's only when it has none.
-            guard id == place || !places.contains(id), !helpers.contains(id), listed.insert(id).inserted else {
+        return OrderCheck.unique(groups.rows(in: order) + unordered).compactMap { id in
+            guard !helpers.contains(id) else {
                 return nil
             }
             if let item = present[id] {

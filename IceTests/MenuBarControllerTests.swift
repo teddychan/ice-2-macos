@@ -1398,6 +1398,39 @@ struct MenuBarControllerOrderTests {
         #expect(!bench.mac.writes.contains("order"))
     }
 
+    /// Seen in the screen test of 1657. h draws the icon of r, and both have a place in the profile, as
+    /// for one that comes from 3.3.2. A move changes only r's, and the menu bar was given h's.
+    @Test(arguments: [true, false]) func aHelpersIconGoesWhereItsRowWasMoved(byDrag: Bool) async {
+        let bench = hidingBench("arbcd", listed: "ahbcd")
+        defer { bench.end() }
+        bench.mac.helpers = ["com.example.h": "com.example.r"]
+        await bench.start()
+        await allowOrder("ahbcd", in: bench)
+        await bench.refreshAfterOthers()
+        #expect(letters(bench.model.settings.order) == "arhbcd")
+        #expect(letters(bench.controller.order.realOrder) == "arbcd")
+        func strip() -> String { letters(bench.model.stripIDs(in: bench.model.book.active)) }
+
+        if byDrag {
+            await drag("abchd".map { "com.example.\($0)" }, in: bench)
+        } else {
+            move("bundle:com.example.r", before: "bundle:com.example.d", in: bench)
+            await waitUntil { letters(bench.controller.order.realOrder) == "abcrd" }
+            await bench.quiet()
+        }
+        #expect(strip() == "abcrd")
+        #expect(letters(bench.controller.order.realOrder) == "abcrd")
+        #expect(!bench.controller.order.differs, "the profile has the move")
+
+        // The user moves another icon in Settings: this one stays.
+        move("bundle:com.example.d", before: "bundle:com.example.a", in: bench)
+        await waitUntil { letters(bench.controller.order.realOrder) == "dabcr" }
+        await bench.quiet()
+        #expect(letters(bench.controller.order.realOrder) == "dabcr")
+        #expect(strip() == "dabcr")
+        #expect(!bench.controller.order.differs)
+    }
+
     /// An order that waits for an open item is dropped by Put Back and with Accessibility.
     @Test(arguments: ["put back", "accessibility"])
     func aWaitingOrderIsDropped(_ way: String) async {

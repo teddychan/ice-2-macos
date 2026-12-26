@@ -51,6 +51,7 @@ Ice 2 is a macOS menu bar manager, a GPL-3.0 fork of Jordan Baird's Ice, built f
   numbers unless each lies between its neighbours' (`MenuBarOrder.outOfPlace`), and moves no other icon.
 - An icon can belong to a helper that shares another app's switch, such as Orca Menu Bar. Its row has the
   app's id, but the number to write is the helper's (`names(ofRow:in:)`): the app can have an old entry too.
+  A profile can have a place for both. Only `ItemGroups.rows(in:)` says which one counts.
 - An icon that was hidden when Ice 2 last looked has a guessed place in `seenMenuBarOrder`. Where it stands
   after a relaunch is no move (`unseenInMenuBarOrder`), or a restored backup would lose its order.
 - An icon behind the overflow button has a known place only when macOS's numbers tell it for certain

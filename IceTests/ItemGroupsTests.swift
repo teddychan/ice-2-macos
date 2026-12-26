@@ -63,6 +63,11 @@ final class ItemGroupsTests {
         #expect(settings.visibility(of: helper.id) == .hide)
     }
 
+    @Test func aRowStandsAtItsOwnPlaceAndAtAHelpersOnlyWithoutOne() {
+        #expect(groups.rows(in: [agent.id, chat.id, suiteApp.id, helper.id]) == [chat.id, suiteApp.id])
+        #expect(groups.rows(in: [agent.id, chat.id, helper.id]) == [suiteApp.id, chat.id])
+    }
+
     @Test func theAppsAreOneRowAndTheStoredChoicesStayUntilTheUserChooses() {
         let model = model(settings([(agent, .hide), (chat, .show), (suiteApp, .show)]))
         model.update(discovered: [chat, suiteApp])

@@ -31,6 +31,16 @@ struct ItemGroups: Equatable, Sendable {
         rows[id] ?? id
     }
 
+    /// The rows of a profile's `order`. A row stands at its own app's place, and at its helper's only when it
+    /// has none: a move changes the row's own place, and the helper's stays behind.
+    func rows(in order: [String]) -> [String] {
+        let places = Set(order)
+        return OrderCheck.unique(order.compactMap { id in
+            let row = row(of: id)
+            return row == id || !places.contains(row) ? row : nil
+        })
+    }
+
     /// Every item that shares the choice of the row `id`, the row's own first.
     func members(of id: String) -> [String] {
         [id] + (helpers[id] ?? [])

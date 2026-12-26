@@ -757,11 +757,16 @@ final class MenuBarController {
 
     /// The order the profile that is on has for the icons it shows, by row.
     private var wantedOrder: [String] {
-        let shown = shown
-        return rows(model.settings.order.filter(shown.contains))
+        let hidden = model.hiddenForSwitches
+        return profileRows.filter { !hidden.contains($0) }
     }
 
-    /// Each row once, at its leftmost icon. A helper's icon belongs to the row of the app whose
+    /// The rows of the profile that is on, in its order, as the strips have them.
+    private var profileRows: [String] {
+        ItemGroups(switches.groups).rows(in: model.settings.order)
+    }
+
+    /// Each row in the menu bar once, at its leftmost icon. A helper's icon belongs to the row of the app whose
     /// switch it shares (M3), and the profile orders rows.
     private func rows(_ ids: [String]) -> [String] {
         let groups = switches.groups
@@ -877,8 +882,8 @@ final class MenuBarController {
         let others = OrderMoves.moved(from: seen, to: real)
         var order = others.isEmpty ? seen : OrderMoves.applying(others, to: seen, real: real)
         // A hidden icon isn't a new one when it comes back: the profile says where it goes.
-        let hidden = Set(rows(model.settings.order.filter(model.hiddenForSwitches.contains))).subtracting(order)
-        order = OrderCheck.joining(Array(hidden), to: order, real: rows(model.settings.order))
+        let hidden = Set(profileRows.filter(model.hiddenForSwitches.contains)).subtracting(order)
+        order = OrderCheck.joining(Array(hidden), to: order, real: profileRows)
         if order != seenOrder {
             seenOrder = order
         }
@@ -1047,7 +1052,7 @@ final class MenuBarController {
         owesTakeover = false
         seenOrderIsOutdated = false
         // An icon whose place isn't known keeps the one it has in the profile, and joins once it is.
-        let hidden = Set(rows(model.settings.order.filter(model.hiddenForSwitches.contains)))
+        let hidden = Set(profileRows.filter(model.hiddenForSwitches.contains))
         if !hasPlacedHidden, seenOrder == nil, let placed = order.placing(hidden, in: realOrder) {
             model.takeOrder(placed, placing: hidden)
             hasPlacedHidden = true
