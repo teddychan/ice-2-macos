@@ -3,8 +3,10 @@
 //  Ice
 //
 
+import AppKit
 import DragonKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The General pane: Startup, Language, the Ice icon, then the menu bar items.
 struct GeneralPane: SettingsPane {
@@ -47,6 +49,7 @@ private struct GeneralPaneView: View {
     let onShowProfiles: () -> Void
     let onAllow: () -> Void
     @State private var isAddingApp = false
+    @State private var iconFailed = false
 
     var body: some View {
         DragonForm {
@@ -70,6 +73,17 @@ private struct GeneralPaneView: View {
                 Text(L("app.general.menuBar"))
             } content: {
                 Toggle(L("app.general.showInMenuBar"), isOn: $model.showInMenuBar)
+                HStack {
+                    Text(L("app.general.menuBarIcon"))
+                    Spacer()
+                    MenuBarIconPicker(
+                        icon: model.menuBarIcon,
+                        onSelect: { model.menuBarIcon = $0 },
+                        onChooseImage: chooseMenuBarImage,
+                        onReset: { model.menuBarIcon = .dot }
+                    )
+                    .fixedSize()
+                }
             } footer: {
                 Text(L("app.general.showInMenuBarHint"))
             }
@@ -122,6 +136,11 @@ private struct GeneralPaneView: View {
         // On the form, not the Add App button: the form builds rows only as they scroll in.
         .sheet(isPresented: $isAddingApp) {
             AddAppSheet(model: model)
+        }
+        .alert(L("app.general.menuBarIcon.failedTitle"), isPresented: $iconFailed) {
+            Button(L("DragonKit.ok")) {}
+        } message: {
+            Text(L("app.general.menuBarIcon.failed"))
         }
         #if DEBUG
         // A debug route (DebugLaunchRoute) asks for the sheet, as a click on Add App does.
@@ -194,6 +213,28 @@ private struct GeneralPaneView: View {
         }
     }
 
+    private func chooseMenuBarImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canCreateDirectories = false
+        panel.title = L("app.general.menuBarIcon.choose")
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
+        Task {
+            let icon = await Task.detached(priority: .userInitiated) {
+                MenuBarIcon.custom(from: url)
+            }.value
+            if let icon {
+                model.menuBarIcon = icon
+            } else {
+                iconFailed = true
+            }
+        }
+    }
+
     #if DEBUG
     private func takeDebugAddAppRequest() {
         let requests = DebugAddAppRequests.shared
@@ -203,6 +244,131 @@ private struct GeneralPaneView: View {
         }
     }
     #endif
+}
+
+private struct MenuBarIconPicker: NSViewRepresentable {
+    let icon: MenuBarIcon
+    let onSelect: (MenuBarIcon) -> Void
+    let onChooseImage: () -> Void
+    let onReset: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            icon: icon,
+            onSelect: onSelect,
+            onChooseImage: onChooseImage,
+            onReset: onReset
+        )
+    }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = IconPopUpButton(frame: .zero, pullsDown: true)
+        button.imagePosition = .imageLeading
+        button.imageScaling = .scaleProportionallyDown
+        context.coordinator.configure(button)
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.icon = icon
+        context.coordinator.onSelect = onSelect
+        context.coordinator.onChooseImage = onChooseImage
+        context.coordinator.onReset = onReset
+        context.coordinator.configure(button)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        private static let chooseTag = 10_000
+        private static let resetTag = 10_001
+
+        var icon: MenuBarIcon
+        var onSelect: (MenuBarIcon) -> Void
+        var onChooseImage: () -> Void
+        var onReset: () -> Void
+        private var cachedIcon: MenuBarIcon?
+        private var cachedImage: NSImage?
+
+        init(
+            icon: MenuBarIcon,
+            onSelect: @escaping (MenuBarIcon) -> Void,
+            onChooseImage: @escaping () -> Void,
+            onReset: @escaping () -> Void
+        ) {
+            self.icon = icon
+            self.onSelect = onSelect
+            self.onChooseImage = onChooseImage
+            self.onReset = onReset
+        }
+
+        func configure(_ button: NSPopUpButton) {
+            if cachedIcon != icon {
+                cachedIcon = icon
+                cachedImage = icon.image(displayName: nil)
+            }
+            button.title = L(icon.titleKey)
+            button.image = cachedImage
+            button.setAccessibilityLabel(L("app.general.menuBarIcon"))
+            button.setAccessibilityValue(L(icon.titleKey))
+            button.target = self
+            button.action = #selector(pick(_:))
+
+            let menu = NSMenu()
+            let current = NSMenuItem(title: L(icon.titleKey), action: nil, keyEquivalent: "")
+            current.image = cachedImage
+            current.keepImageVisible()
+            menu.addItem(current)
+            menu.addItem(.separator())
+            for (index, preset) in MenuBarIcon.presets.enumerated() {
+                let item = NSMenuItem(title: L(preset.titleKey), action: nil, keyEquivalent: "")
+                item.tag = index
+                item.image = preset.image(displayName: nil)
+                item.keepImageVisible()
+                item.state = preset == icon ? .on : .off
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            let choose = NSMenuItem(title: L("app.general.menuBarIcon.choose"), action: nil, keyEquivalent: "")
+            choose.tag = Self.chooseTag
+            choose.image = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular))
+            choose.keepImageVisible()
+            choose.state = icon.isCustom ? .on : .off
+            menu.addItem(choose)
+            if icon != .dot {
+                let reset = NSMenuItem(title: L("app.general.menuBarIcon.reset"), action: nil, keyEquivalent: "")
+                reset.tag = Self.resetTag
+                reset.image = NSImage(systemSymbolName: "arrow.counterclockwise", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular))
+                reset.keepImageVisible()
+                menu.addItem(reset)
+            }
+            button.menu = menu
+        }
+
+        @objc func pick(_ sender: NSPopUpButton) {
+            defer { configure(sender) }
+            guard let tag = sender.selectedItem?.tag else {
+                return
+            }
+            if MenuBarIcon.presets.indices.contains(tag) {
+                onSelect(MenuBarIcon.presets[tag])
+            } else if tag == Self.chooseTag {
+                onChooseImage()
+            } else if tag == Self.resetTag {
+                onReset()
+            }
+        }
+    }
+}
+
+@MainActor
+private final class IconPopUpButton: NSPopUpButton {
+    override var intrinsicContentSize: NSSize {
+        var size = super.intrinsicContentSize
+        size.width = max(size.width, 190)
+        return size
+    }
 }
 
 private struct ProfileNoticeRow: View {

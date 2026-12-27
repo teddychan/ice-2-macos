@@ -19,6 +19,9 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// Whether the Ice icon is in the menu bar. With it hidden, Settings is the way back in.
     var showInMenuBar = true
 
+    /// The image shown for Ice's own menu bar item.
+    var menuBarIcon = MenuBarIcon.dot
+
     /// Whether an item Ice finds for the first time starts as Hide ("Default for new items").
     /// Show by default. Changing it leaves the items already ordered as they are.
     var hideNewItems = false
@@ -54,6 +57,33 @@ struct IceSettings: Codable, Equatable, Sendable {
     /// The export that ``hidden``, ``invisible``, ``order`` and ``addedApps`` came from (see
     /// ``ProfileStorage``). Nil in settings an older version saved, or from before profiles.
     var exportedFor: ProfileTag?
+
+    private enum CodingKeys: String, CodingKey {
+        case launchAtLogin, language, showInMenuBar, menuBarIcon, hideNewItems
+        case hidden, invisible, order, addedApps, names
+        case pausesHidingForAppsMacOSHides, appsMacOSHides, exportedFor
+    }
+
+    init() {}
+
+    /// Settings saved before the menu bar icon setting existed carry no `menuBarIcon` key; they
+    /// keep the dot. Every other field decodes as before.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        launchAtLogin = try container.decode(Bool.self, forKey: .launchAtLogin)
+        language = try container.decodeIfPresent(String.self, forKey: .language)
+        showInMenuBar = try container.decode(Bool.self, forKey: .showInMenuBar)
+        menuBarIcon = (try? container.decode(MenuBarIcon.self, forKey: .menuBarIcon)) ?? .dot
+        hideNewItems = try container.decode(Bool.self, forKey: .hideNewItems)
+        hidden = try container.decode(Set<String>.self, forKey: .hidden)
+        invisible = try container.decode(Set<String>.self, forKey: .invisible)
+        order = try container.decode([String].self, forKey: .order)
+        addedApps = try container.decode([String: AddedApp].self, forKey: .addedApps)
+        names = try container.decode([String: String].self, forKey: .names)
+        pausesHidingForAppsMacOSHides = try container.decode(Bool.self, forKey: .pausesHidingForAppsMacOSHides)
+        appsMacOSHides = try container.decode([String: String].self, forKey: .appsMacOSHides)
+        exportedFor = try container.decodeIfPresent(ProfileTag.self, forKey: .exportedFor)
+    }
 }
 
 // MARK: Language
@@ -244,6 +274,7 @@ extension IceSettings {
         ("launchAtLogin", "app.backup.contents.launchAtLogin"),
         ("language", "app.backup.contents.language"),
         ("showInMenuBar", "app.backup.contents.showInMenuBar"),
+        ("menuBarIcon", "app.backup.contents.menuBarIcon"),
         ("hideNewItems", "app.backup.contents.hideNewItems"),
         ("hidden", "app.backup.contents.hidden"),
         ("invisible", "app.backup.contents.invisible"),
