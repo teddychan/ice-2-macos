@@ -108,8 +108,8 @@ final class FakeMenuBarAgent: @unchecked Sendable {
     static func bar(_ ids: [String]) -> MenuBarAgentClient.Snapshot {
         var rows = ids.enumerated().map { index, id in
             var row = ["name": id, "drawn": "1", "window": "1", "x": "\(100 + index * 30)", "right": "\(120 + index * 30)"]
-            if let number = MenuBarItem(id: id, name: "")?.systemNumber {
-                row["identifier"] = "com.apple.menuextra." + (MenuBarItem.systemKeys[number] ?? "")
+            if let identifier = MenuBarItem(id: id, name: "")?.systemIdentifiers.first {
+                row["identifier"] = identifier
             } else {
                 row["bundle"] = String(id.dropFirst("bundle:".count))
             }

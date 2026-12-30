@@ -55,8 +55,8 @@ Click the icon in **Settings ▸ General** and read the line under it.
 - **"This icon is showing."** The icon didn't go away, or its switch was turned on outside Ice 2.
   Click **Hide Again**.
 
-Focus, Now Playing, AirDrop, Fast User Switching, Timer, the clock and Control Center aren't listed,
-because Ice 2 can't hide them.
+Focus, Now Playing, AirDrop, Timer, the clock and Control Center aren't listed, because Ice 2 can't
+hide them.
 
 ## "The menu bar isn't following"
 

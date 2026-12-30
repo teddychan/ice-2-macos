@@ -72,9 +72,12 @@ struct OrderTable {
 
     // MARK: Names
 
-    /// macOS's items by the number in ``MenuBarItem/id``: only the names seen in macOS's table during
-    /// the trial. Battery, Keyboard Brightness and Screen Mirroring were not, so they can't be moved.
-    static let moduleNames = [1: "module:Bluetooth", 3: "module:Display", 5: "module:Sound", 6: "module:WiFi"]
+    /// macOS's items by the number in ``MenuBarItem/id``: only names known to be in macOS's table.
+    /// Battery, Keyboard Brightness and Screen Mirroring were not, so they can't be moved;
+    /// UserSwitcher was seen on macOS 27.3.1.
+    static let moduleNames = [
+        1: "module:Bluetooth", 3: "module:Display", 5: "module:Sound", 6: "module:WiFi", 9: "module:UserSwitcher",
+    ]
 
     /// Clock and Control Center, which macOS keeps at the right end.
     private static let fixedModules: Set<String> = ["clock", "controlcenter", "bentobox"]

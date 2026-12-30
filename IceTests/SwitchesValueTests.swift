@@ -77,6 +77,14 @@ struct SwitchesValueTests {
         for value: Any in [0, 24, -8, 2.5, Double.nan, Double.infinity, true, "8"] { #expect(wifi.judge(value) == nil) }
     }
 
+    @Test func userSwitcherUsesItsControlCenterSetting() throws {
+        let switcher = try #require(MacItemSwitch.byItemID["system:9"])
+        #expect(switcher.setting == MacSetting(domain: "com.apple.controlcenter", key: "UserSwitcher", thisMacOnly: true))
+        #expect(switcher.off == .number(8))
+        #expect(switcher.shown == .number(2))
+        for value in [2, 8, 18] { #expect(switcher.judge(value)?.written as? Int == value) }
+    }
+
     /// Every macOS item 3.3.2 can hide either has a switch or is known to have none.
     @Test func everySystemItemIsCovered() {
         let covered = Set(MacItemSwitch.byItemID.keys).union(MacItemSwitch.withoutSwitch)

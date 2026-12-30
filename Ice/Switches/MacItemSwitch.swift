@@ -52,6 +52,7 @@ struct MacItemSwitch: Sendable {
         controlCenter("Sound", "system:5"),
         controlCenter("Display", "system:3"),
         controlCenter("ScreenMirroring", "system:7"),
+        controlCenter("UserSwitcher", "system:9"),
     ]
 
     /// The items Ice 2 can't hide. Nothing is written for them.

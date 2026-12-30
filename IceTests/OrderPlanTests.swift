@@ -97,7 +97,8 @@ struct OrderPlanTests {
     @Test func onlyCertainMatchesAreUsed() {
         let table = table([
             name("a"): 9, "status:com.b": 8, name("b"): 7, "com.c::Item-0": 6, name("c"): 5, "status:Dee::Item-0": 4, name("d"): 3,
-            "status:com.dragonapp.ice::Ice": 2, "status:com.dragonapp.ice.debug::Ice": 1, "module:WiFi": 10, name("e"): -1, name("f"): true,
+            "status:com.dragonapp.ice::Ice": 2, "status:com.dragonapp.ice.debug::Ice": 1, "module:WiFi": 10,
+            "module:UserSwitcher": 11, name("e"): -1, name("f"): true,
         ])
         func names(_ id: String, plain: String? = "An App") -> [String] {
             table.names(of: id, ownBundle: "com.dragonapp.ice.debug", plainName: plain)
@@ -114,17 +115,24 @@ struct OrderPlanTests {
         #expect(names("bundle:com.dragonapp.ice.debug") == ["status:com.dragonapp.ice.debug::Ice"])
         #expect(names("bundle:com.dragonapp.ice").isEmpty)
         #expect(names("system:6") == ["module:WiFi"])
+        #expect(names("system:9") == ["module:UserSwitcher"])
         #expect(names("system:5").isEmpty)
         #expect(names("module:WiFi").isEmpty)
     }
 
+    @Test func userSwitcherNeedsItsOrderTableEntry() {
+        let table = table(["module:WiFi": 10])
+        #expect(table.names(of: "system:9", ownBundle: "x").isEmpty)
+        #expect(table.names(of: "system:6", ownBundle: "x") == ["module:WiFi"])
+    }
+
     @Test func onlyMacOSItemsSeenInTheTrialAreMoved() {
-        let seen = ["module:WiFi", "module:Bluetooth", "module:Sound", "module:Display"]
+        let seen = ["module:WiFi", "module:Bluetooth", "module:Sound", "module:Display", "module:UserSwitcher"]
         let others = ["module:Battery", "module:KeyboardBrightness", "module:ScreenMirroring", "module:NowPlaying", "module:FocusModes"]
         let agents = ["com.apple.campo", "com.apple.TextInputMenuAgent", "com.apple.weather.menu"]
         let names = seen + others + agents.map { "status:\($0)::Item-0" }
         let table = table(Dictionary(uniqueKeysWithValues: names.map { ($0, 5 as Any) }))
-        let moved = (0...8).flatMap { table.names(of: "system:\($0)", ownBundle: "x") }
+        let moved = MenuBarItem.systemKeys.keys.flatMap { table.names(of: "system:\($0)", ownBundle: "x") }
         #expect(Set(moved) == Set(seen))
         for agent in agents {
             #expect(table.names(of: "bundle:\(agent)", ownBundle: "x", plainName: "Agent") == ["status:\(agent)::Item-0"])

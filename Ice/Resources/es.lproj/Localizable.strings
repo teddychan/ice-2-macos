@@ -34,6 +34,7 @@
 "app.system.sound" = "Sonido";
 "app.system.wifi" = "Wi-Fi";
 "app.system.screenMirroring" = "Duplicar pantalla";
+"app.system.userSwitcher" = "Cambio rápido de usuario";
 "app.iceBar.title" = "Ice Bar";
 "app.iceBar.empty" = "No hay nada que mostrar. Los elementos que ocultes en Ajustes aparecen aquí.";
 "app.uninstall.item.settings" = "Ajustes, incluidos los elementos ocultos y su orden";
