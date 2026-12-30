@@ -76,16 +76,16 @@ import Testing
         for other in others { #expect(mac.settings[other] as? Int == 1) }
     }
 
-    @Test func userSwitcherIsHiddenAndComesBack() {
+    @Test(arguments: [2, 18, nil] as [Int?]) func userSwitcherIsHiddenAndComesBack(old: Int?) {
         let mac = SwitchMac()
         let setting = MacSetting(domain: "com.apple.controlcenter", key: "UserSwitcher", thisMacOnly: true)
-        mac.settings[setting] = 2
+        mac.settings[setting] = old
         let ice = mac.launch(hiddenAnywhere: ["system:9"])
         ice.apply(hidden: ["system:9"], revealing: nil)
         #expect(mac.settings[setting] as? Int == 8 && mac.settingWrites == 1)
         #expect(ice.notes["system:9"] == nil)
         ice.handBackAll()
-        #expect(mac.settings[setting] as? Int == 2)
+        #expect(mac.settings[setting] as? Int == old)
     }
 
     /// Their icons don't follow a setting on macOS 27.3.1, so nothing is written, not even to an

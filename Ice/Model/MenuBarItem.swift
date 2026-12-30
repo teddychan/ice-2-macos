@@ -18,9 +18,9 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
     /// Launch Services doesn't know it. Nil for every other item.
     var appPath: String?
 
-    /// The numbers of the system items in stored ids, in their order. They come from the restriction
-    /// 3.3.2 and older hid with, and stay so that every choice does. 2 (Clock) and 8 (Control
-    /// Center) have no switch, so they are never items.
+    /// The numbers of the system items in stored ids, in their order. 0–7 come from the restriction
+    /// 3.3.2 and older hid with, and stay so that every choice does; 9 is Ice's own id for Fast User
+    /// Switching. 2 (Clock) and 8 (Control Center) have no switch, so they are never items.
     static let systemKeys = [
         0: "battery", 1: "bluetooth", 3: "displays", 4: "keyboard",
         5: "sound", 6: "wifi", 7: "screenMirroring", 9: "userSwitcher",

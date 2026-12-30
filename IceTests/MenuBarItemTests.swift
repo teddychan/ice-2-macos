@@ -35,6 +35,10 @@ struct MenuBarItemTests {
         // The name in macOS 27.3.1's Control Center.
         #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.keyboard-brightness", name: "")?.id == "system:4")
         #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.user", name: "")?.id == "system:9")
+        let userSwitcher = try #require(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.user", name: ""))
+        #expect(userSwitcher.systemNameKey == "app.system.userSwitcher")
+        #expect(userSwitcher.systemIdentifiers == ["com.apple.menuextra.user"])
+        #expect(userSwitcher.systemSymbol == "person.crop.circle")
     }
 
     @Test func theClockAndControlCenterCannotBeHiddenSoAreNotListed() {

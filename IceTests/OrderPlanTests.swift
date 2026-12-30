@@ -120,13 +120,19 @@ struct OrderPlanTests {
         #expect(names("module:WiFi").isEmpty)
     }
 
+    @Test func userSwitcherNeedsItsOrderTableEntry() {
+        let table = table(["module:WiFi": 10])
+        #expect(table.names(of: "system:9", ownBundle: "x").isEmpty)
+        #expect(table.names(of: "system:6", ownBundle: "x") == ["module:WiFi"])
+    }
+
     @Test func onlyMacOSItemsSeenInTheTrialAreMoved() {
         let seen = ["module:WiFi", "module:Bluetooth", "module:Sound", "module:Display", "module:UserSwitcher"]
         let others = ["module:Battery", "module:KeyboardBrightness", "module:ScreenMirroring", "module:NowPlaying", "module:FocusModes"]
         let agents = ["com.apple.campo", "com.apple.TextInputMenuAgent", "com.apple.weather.menu"]
         let names = seen + others + agents.map { "status:\($0)::Item-0" }
         let table = table(Dictionary(uniqueKeysWithValues: names.map { ($0, 5 as Any) }))
-        let moved = (0...9).flatMap { table.names(of: "system:\($0)", ownBundle: "x") }
+        let moved = MenuBarItem.systemKeys.keys.flatMap { table.names(of: "system:\($0)", ownBundle: "x") }
         #expect(Set(moved) == Set(seen))
         for agent in agents {
             #expect(table.names(of: "bundle:\(agent)", ownBundle: "x", plainName: "Agent") == ["status:\(agent)::Item-0"])
