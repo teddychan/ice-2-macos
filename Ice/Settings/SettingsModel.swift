@@ -49,6 +49,9 @@ final class SettingsModel {
             if settings.showInMenuBar != oldValue.showInMenuBar {
                 onShowInMenuBarChange()
             }
+            if settings.menuBarIcon != oldValue.menuBarIcon {
+                onMenuBarIconChange()
+            }
         }
     }
 
@@ -105,6 +108,9 @@ final class SettingsModel {
 
     /// Called when "Show in menu bar" changes, so the Ice icon follows.
     @ObservationIgnored var onShowInMenuBarChange: () -> Void = {}
+
+    /// Called when the Ice icon's image changes.
+    @ObservationIgnored var onMenuBarIconChange: () -> Void = {}
 
     /// Called before a profile chosen by hand is turned on, so the Ice Bar closes (H6).
     @ObservationIgnored var onHandChoice: () -> Void = {}
@@ -557,6 +563,11 @@ final class SettingsModel {
     var showInMenuBar: Bool {
         get { settings.showInMenuBar }
         set { change { $1.showInMenuBar = newValue } }
+    }
+
+    var menuBarIcon: MenuBarIcon {
+        get { settings.menuBarIcon }
+        set { change { $1.menuBarIcon = newValue } }
     }
 
     var hideNewItems: Bool {
