@@ -34,6 +34,7 @@
 "app.system.sound" = "声音";
 "app.system.wifi" = "无线局域网";
 "app.system.screenMirroring" = "屏幕镜像";
+"app.system.userSwitcher" = "快速用户切换";
 "app.iceBar.title" = "Ice Bar";
 "app.iceBar.empty" = "没有可显示的项目。在设置中隐藏的项目会显示在这里。";
 "app.uninstall.item.settings" = "设置，包括隐藏的项目及其顺序";

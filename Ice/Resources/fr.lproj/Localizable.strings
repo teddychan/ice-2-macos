@@ -34,6 +34,7 @@
 "app.system.sound" = "Son";
 "app.system.wifi" = "Wi-Fi";
 "app.system.screenMirroring" = "Recopie de l’écran";
+"app.system.userSwitcher" = "Permutation d’utilisateur";
 "app.iceBar.title" = "Ice Bar";
 "app.iceBar.empty" = "Rien à afficher. Les éléments masqués dans les Réglages apparaissent ici.";
 "app.uninstall.item.settings" = "Réglages, y compris les éléments masqués et leur ordre";

@@ -34,6 +34,7 @@ struct MenuBarItemTests {
         #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.battery", name: "Battery")?.id == "system:0")
         // The name in macOS 27.3.1's Control Center.
         #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.keyboard-brightness", name: "")?.id == "system:4")
+        #expect(MenuBarItem(bundle: nil, identifier: "com.apple.menuextra.user", name: "")?.id == "system:9")
     }
 
     @Test func theClockAndControlCenterCannotBeHiddenSoAreNotListed() {
@@ -50,6 +51,7 @@ struct MenuBarItemTests {
     @Test func anIdRebuildsTheSameItem() throws {
         #expect(MenuBarItem(id: "bundle:com.getdropbox.dropbox", name: "Dropbox")?.bundleIdentifier == "com.getdropbox.dropbox")
         #expect(MenuBarItem(id: "system:6", name: "")?.systemNumber == 6)
+        #expect(MenuBarItem(id: "system:9", name: "")?.systemNumber == 9)
         #expect(MenuBarItem(id: "system:2", name: "") == nil, "the clock is never an item")
         #expect(MenuBarItem(id: "bundle:com.dragonapp.ice", name: "") == nil)
         #expect(MenuBarItem(id: "unmanaged:x", name: "") == nil)
@@ -57,7 +59,7 @@ struct MenuBarItemTests {
 
     /// The clock (2) and Control Center (8) have no switch, and nothing maps to them.
     @Test func everyMappedSystemItemIsOneIceKnows() {
-        #expect(Set(MenuBarItem.systemKeys.keys) == [0, 1, 3, 4, 5, 6, 7])
+        #expect(Set(MenuBarItem.systemKeys.keys) == [0, 1, 3, 4, 5, 6, 7, 9])
         #expect(Set(MenuBarItem.systemIdentifierSuffixes.values).isSubset(of: Set(MenuBarItem.systemKeys.keys)))
     }
 }

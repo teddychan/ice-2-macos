@@ -34,6 +34,7 @@
 "app.system.sound" = "サウンド";
 "app.system.wifi" = "Wi-Fi";
 "app.system.screenMirroring" = "画面ミラーリング";
+"app.system.userSwitcher" = "ファストユーザスイッチ";
 "app.iceBar.title" = "Ice Bar";
 "app.iceBar.empty" = "表示する項目はありません。設定で非表示にした項目がここに表示されます。";
 "app.uninstall.item.settings" = "設定（非表示の項目とその順番を含む）";

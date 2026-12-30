@@ -23,13 +23,14 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
     /// Center) have no switch, so they are never items.
     static let systemKeys = [
         0: "battery", 1: "bluetooth", 3: "displays", 4: "keyboard",
-        5: "sound", 6: "wifi", 7: "screenMirroring",
+        5: "sound", 6: "wifi", 7: "screenMirroring", 9: "userSwitcher",
     ]
 
     /// MenuBarAgent identifier suffixes (`com.apple.menuextra.<suffix>`) for each number.
     static let systemIdentifierSuffixes = [
         "battery": 0, "bluetooth": 1, "display": 3, "displays": 3, "keyboard": 4,
         "keyboard-brightness": 4, "sound": 5, "volume": 5, "wifi": 6, "screen-mirroring": 7, "screenmirroring": 7,
+        "user": 9,
     ]
 
     /// An item from a MenuBarAgent snapshot row: an owning app's bundle id, or a system
@@ -97,6 +98,7 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
         case 5: "speaker.wave.2.fill"
         case 6: "wifi"
         case 7: "rectangle.on.rectangle"
+        case 9: "person.2.fill"
         default: "menubar.rectangle"
         }
     }

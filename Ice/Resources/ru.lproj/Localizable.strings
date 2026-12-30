@@ -34,6 +34,7 @@
 "app.system.sound" = "Звук";
 "app.system.wifi" = "Wi-Fi";
 "app.system.screenMirroring" = "Повтор экрана";
+"app.system.userSwitcher" = "Быстрое переключение пользователей";
 "app.iceBar.title" = "Ice Bar";
 "app.iceBar.empty" = "Здесь пока ничего нет. Объекты, скрытые в настройках, появляются здесь.";
 "app.uninstall.item.settings" = "Настройки, включая скрытые объекты и их порядок";

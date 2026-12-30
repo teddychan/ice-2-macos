@@ -34,6 +34,7 @@
 "app.system.sound" = "사운드";
 "app.system.wifi" = "Wi-Fi";
 "app.system.screenMirroring" = "화면 미러링";
+"app.system.userSwitcher" = "빠른 사용자 전환";
 "app.iceBar.title" = "Ice Bar";
 "app.iceBar.empty" = "표시할 항목이 없습니다. 설정에서 숨긴 항목이 여기에 표시됩니다.";
 "app.uninstall.item.settings" = "숨긴 항목과 그 순서를 포함한 설정";
