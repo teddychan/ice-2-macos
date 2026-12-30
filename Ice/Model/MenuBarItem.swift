@@ -98,7 +98,7 @@ struct MenuBarItem: Identifiable, Equatable, Hashable, Sendable {
         case 5: "speaker.wave.2.fill"
         case 6: "wifi"
         case 7: "rectangle.on.rectangle"
-        case 9: "person.2.fill"
+        case 9: "person.crop.circle"
         default: "menubar.rectangle"
         }
     }

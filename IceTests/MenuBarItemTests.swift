@@ -52,6 +52,7 @@ struct MenuBarItemTests {
         #expect(MenuBarItem(id: "bundle:com.getdropbox.dropbox", name: "Dropbox")?.bundleIdentifier == "com.getdropbox.dropbox")
         #expect(MenuBarItem(id: "system:6", name: "")?.systemNumber == 6)
         #expect(MenuBarItem(id: "system:9", name: "")?.systemNumber == 9)
+        #expect(MenuBarItem(id: "system:9", name: "")?.systemSymbol == "person.crop.circle")
         #expect(MenuBarItem(id: "system:2", name: "") == nil, "the clock is never an item")
         #expect(MenuBarItem(id: "bundle:com.dragonapp.ice", name: "") == nil)
         #expect(MenuBarItem(id: "unmanaged:x", name: "") == nil)
