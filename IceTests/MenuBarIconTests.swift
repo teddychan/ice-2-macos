@@ -21,6 +21,17 @@ struct MenuBarIconTests {
         #expect(!MenuBarIcon.custom(Data([1, 2, 3])).isTemplate)
     }
 
+    @Test func arrowAndChevronAreSeparatePresets() {
+        #expect(MenuBarIcon.presets.contains(.symbol("arrow.left")))
+        #expect(MenuBarIcon.presets.contains(.symbol("chevron.left")))
+        #expect(MenuBarIcon.symbol("arrow.left").titleKey == "app.general.menuBarIcon.arrow")
+        #expect(MenuBarIcon.symbol("chevron.left").titleKey == "app.general.menuBarIcon.chevron")
+        #expect(
+            MenuBarIcon.symbol("arrow.left").image(displayName: nil).tiffRepresentation
+                != MenuBarIcon.symbol("chevron.left").image(displayName: nil).tiffRepresentation
+        )
+    }
+
     @Test func unknownOrCorruptIconsFallBackToDot() {
         let unknown = MenuBarIcon.symbol("not.a.symbol.\(UUID().uuidString)")
         let unknownImage = unknown.image(displayName: nil)

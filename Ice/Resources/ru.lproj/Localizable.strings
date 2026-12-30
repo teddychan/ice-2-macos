@@ -73,6 +73,7 @@
 "app.general.menuBarIcon.ellipses" = "Многоточие";
 "app.general.menuBarIcon.emptyEllipses" = "Пустое многоточие";
 "app.general.menuBarIcon.arrow" = "Стрелка";
+"app.general.menuBarIcon.chevron" = "Шеврон";
 "app.general.menuBarIcon.twoBoxes" = "Две коробки";
 "app.backup.contents.language" = "Язык";
 "app.backup.contents.showInMenuBar" = "Показывать в строке меню";

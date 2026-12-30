@@ -73,6 +73,7 @@
 "app.general.menuBarIcon.ellipses" = "省略記号";
 "app.general.menuBarIcon.emptyEllipses" = "空の省略記号";
 "app.general.menuBarIcon.arrow" = "矢印";
+"app.general.menuBarIcon.chevron" = "シェブロン";
 "app.general.menuBarIcon.twoBoxes" = "2 つの箱";
 "app.backup.contents.language" = "言語";
 "app.backup.contents.showInMenuBar" = "メニューバーに表示";

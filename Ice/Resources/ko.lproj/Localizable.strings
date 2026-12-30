@@ -73,6 +73,7 @@
 "app.general.menuBarIcon.ellipses" = "말줄임표";
 "app.general.menuBarIcon.emptyEllipses" = "빈 말줄임표";
 "app.general.menuBarIcon.arrow" = "화살표";
+"app.general.menuBarIcon.chevron" = "셰브론";
 "app.general.menuBarIcon.twoBoxes" = "상자 2개";
 "app.backup.contents.language" = "언어";
 "app.backup.contents.showInMenuBar" = "메뉴 막대에 표시";

@@ -23,6 +23,7 @@ enum MenuBarIcon: Codable, Hashable, Sendable {
         .symbol("ellipsis"),
         .threeDots,
         .emptyThreeDots,
+        .symbol("arrow.left"),
         .symbol("chevron.left"),
         .symbol("eyeglasses"),
         .symbol("star"),
@@ -124,7 +125,8 @@ enum MenuBarIcon: Codable, Hashable, Sendable {
         case .symbol("ellipsis"): "app.general.menuBarIcon.ellipsis"
         case .threeDots: "app.general.menuBarIcon.ellipses"
         case .emptyThreeDots: "app.general.menuBarIcon.emptyEllipses"
-        case .symbol("chevron.left"): "app.general.menuBarIcon.arrow"
+        case .symbol("arrow.left"): "app.general.menuBarIcon.arrow"
+        case .symbol("chevron.left"): "app.general.menuBarIcon.chevron"
         case .twoBoxes: "app.general.menuBarIcon.twoBoxes"
         case .symbol("eyeglasses"): "app.general.menuBarIcon.glasses"
         case .symbol("star"): "app.general.menuBarIcon.emptyStar"

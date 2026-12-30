@@ -73,6 +73,7 @@
 "app.general.menuBarIcon.ellipses" = "Ellipses";
 "app.general.menuBarIcon.emptyEllipses" = "Empty Ellipses";
 "app.general.menuBarIcon.arrow" = "Arrow";
+"app.general.menuBarIcon.chevron" = "Chevron";
 "app.general.menuBarIcon.twoBoxes" = "Two Boxes";
 "app.backup.contents.language" = "Language";
 "app.backup.contents.showInMenuBar" = "Show in menu bar";

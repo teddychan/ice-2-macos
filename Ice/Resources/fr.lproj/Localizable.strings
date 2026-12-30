@@ -73,6 +73,7 @@
 "app.general.menuBarIcon.ellipses" = "Points de suspension";
 "app.general.menuBarIcon.emptyEllipses" = "Points de suspension vides";
 "app.general.menuBarIcon.arrow" = "Flèche";
+"app.general.menuBarIcon.chevron" = "Chevron";
 "app.general.menuBarIcon.twoBoxes" = "Deux boîtes";
 "app.backup.contents.language" = "Langue";
 "app.backup.contents.showInMenuBar" = "Afficher dans la barre des menus";

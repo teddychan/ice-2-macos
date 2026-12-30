@@ -73,6 +73,7 @@
 "app.general.menuBarIcon.ellipses" = "省略號";
 "app.general.menuBarIcon.emptyEllipses" = "空心省略號";
 "app.general.menuBarIcon.arrow" = "箭頭";
+"app.general.menuBarIcon.chevron" = "V 形箭頭";
 "app.general.menuBarIcon.twoBoxes" = "兩個盒子";
 "app.backup.contents.language" = "語言";
 "app.backup.contents.showInMenuBar" = "在選單列中顯示";
